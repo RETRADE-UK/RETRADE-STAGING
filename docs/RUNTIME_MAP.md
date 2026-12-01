@@ -378,6 +378,8 @@ Cache build: `20261023-bundle-fees-partner-profit` (staging adds `-staging`).
 
 **15 October partner settlement parity:** fixed-cost amounts entered through legacy item controls are now recognised for advance payment from both partner-account payment surfaces. `payment-allocations-v2.js` remains the single eligibility/allocation owner; staging keeps its own Supabase binding and monitor runtime unchanged. Cache build: `20261015-partner-fixed-upfront-staging`.
 
+**1 December camera monitors:** [Live camera integration](features/monitors/LIVE_CAMERA_ENGINE_2026-12-01.md). The existing monitor page owns saved-URL setup, portable settings and camera-starter installation. `camera-presets.mjs`, `catalog/camera-market.json` and `engine/camera-economics.mjs` own camera aliases and evidence-aware assessment; `search-link.mjs`/`recipe-source.mjs` own exact URL scope. The staging Edge Function enables these shared modules. The restart migration rebuilds stale baselines silently. No worker code is exposed in browser assets. Cache build: `20261201-camera-monitor-engine-staging`.
+
 **8 October continuity:** [Session renewal, durable expiry and recovery](features/monitors/CONTINUITY_2026-10-08.md).
 The existing session adapter/connection/automatic worker own renewal. The shared
 `monitor_public_due` predicate governs cron, claims and session reads. Cache build:

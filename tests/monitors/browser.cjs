@@ -1,17 +1,19 @@
 const assert = require("node:assert/strict");
 const screenshotPrefix = require("node:path").join(require("node:os").tmpdir(), "monitors-");
-const { chromium } = require("playwright");
+const { chromium, webkit } = require("playwright");
+const useWebkit = process.argv.includes('--webkit');
 const { open, settled } = require("../startup-browser.cjs");
 (async () => {
   const { preset } = await import(
     "../../worker/monitors/src/service-validation.mjs"
   );
-  const browser = await chromium.launch({
+  const { parseVintedSearchUrl } = await import("../../worker/monitors/src/search-link.mjs");
+  const browser = await (useWebkit ? webkit : chromium).launch({
     headless: true,
-    ...(process.env.CHROMIUM_EXECUTABLE
+    ...(!useWebkit && process.env.CHROMIUM_EXECUTABLE
       ? { executablePath: process.env.CHROMIUM_EXECUTABLE }
       : {}),
-    args: ["--no-sandbox", "--disable-dev-shm-usage"],
+    args: useWebkit ? [] : ["--no-sandbox", "--disable-dev-shm-usage"],
   });
   try {
     for (const mobile of [false, true]) {
@@ -28,10 +30,12 @@ const { open, settled } = require("../startup-browser.cjs");
             status: "waiting",
           },
         ],
-        calls = 0, failBootstrap = true, delayedSave = null, releaseSave = null,
+        calls = 0, failBootstrap = true, delayedSave = null, releaseSave = null, releaseSearch = null,
         statusState = "blocked", feedRows = [], failState = false, deviceRegistered = false,
         connectionState = {state:'disconnected',stored:false}, connectionTests = 0, disconnects = 0,
-        sessionCapability = false, sessionMode = 'blocked', sessionCalls = 0;
+        sessionCapability = false, sessionMode = 'blocked', sessionCalls = 0, nextId = 2, saves = [], starterInstalls = 0;
+      const newId = () => String(nextId++).padStart(8,'0') + '-1111-4111-8111-111111111111';
+      const starter = {key:'camera-starter-fixture', data:{...preset(),name:'Camera starter · fixture'}, metadata:{}};
       await page.route("**/functions/v1/monitor-service", async (route) => {
         calls++;
         const d = route.request().postDataJSON();
@@ -40,7 +44,7 @@ const { open, settled } = require("../startup-browser.cjs");
         if (d.op === "bootstrap" || d.op === "status")
           response = {
             monitors,
-            capabilities: {publicCatalogue:sessionCapability,sessionCheck:sessionCapability,persistentConnection:sessionCapability,automaticMonitoring:sessionCapability},
+            capabilities: {publicCatalogue:sessionCapability,sessionCheck:sessionCapability,persistentConnection:sessionCapability,automaticMonitoring:sessionCapability,savedSearchUrls:true},
             connection: connectionState,
             canonModels: preset().recipe.models,
             anonymous: false,
@@ -56,6 +60,20 @@ const { open, settled } = require("../startup-browser.cjs");
           failBootstrap = false; status = 503; response = { error: "Temporary startup failure" };
         }
         if (d.op === "status") response.source.status = statusState;
+        if (d.op === 'parseSearchUrl') {
+          if(d.url.includes('search_id=delay')) await new Promise(resolve=>{releaseSearch=resolve;});
+          try {
+            const search=parseVintedSearchUrl(d.url);
+            response={search:{canonicalUrl:search.canonicalUrl,searchText:search.searchText,minPricePence:search.minPricePence,maxPricePence:search.maxPricePence,
+              facets:Object.fromEntries(['catalogIds','brandIds','statusIds','sizeIds','colorIds','materialIds','videoGamePlatformIds'].map(key=>[key,search[key]]))}};
+          } catch(error) {status=400;response={error:error.message};}
+        }
+        if(d.op === 'cameraPresets') response={version:1,asOf:'2026-12-01',presets:[starter]};
+        if(d.op === 'installCameraPresets') {
+          starterInstalls++;
+          if(!monitors.some(m=>m.preset_key===starter.key)) monitors.push({...starter.data,id:newId(),revision:1,preset_key:starter.key,enabled:false,notifications:false,archived:false});
+          response={message:'Camera starters added paused.'};
+        }
         if (d.op === 'catalogueTest') {
           connectionTests++;
           assert.equal(d.credentials,undefined,'No account credentials submitted');
@@ -67,7 +85,8 @@ const { open, settled } = require("../startup-browser.cjs");
         if (d.op === 'catalogueSample') {
           sessionCalls++;
           assert.equal(d.accessToken,undefined,'Saved checks never ask for an access token');
-          assert.equal(d.id,monitors[0].id); assert.equal(d.searchText,'Canon');
+          const checked=monitors.find(m=>m.id===d.id); assert(checked);
+          assert.equal(d.searchText,checked.recipe.searchUrl ? undefined : 'Canon');
           if(sessionMode === 'failure') {status=503;response={error:'Session check unavailable'};}
           else if(sessionMode === 'success') {
             feedRows=[{observed_at:'2026-10-06T10:00:00Z',baseline:true,result:{status:'match',warnings:[]},listing:{id:'67890',title:'Canon 600D session sample',itemPricePence:8000,captureMode:'session_check'}}];
@@ -98,6 +117,7 @@ const { open, settled } = require("../startup-browser.cjs");
             baselineExclusions: 0,
           };
         if (d.op === "save") {
+          saves.push(d);
           if (d.name === "Fail save") {
             status = 400;
             response = { error: "Storage rejected the save" };
@@ -108,7 +128,7 @@ const { open, settled } = require("../startup-browser.cjs");
             }
             const m = {
               ...d,
-              id: d.id || (monitors.length === 1 ? "22222222-2222-4222-8222-222222222222" : "33333333-3333-4333-8333-333333333333"),
+              id: d.id || newId(),
               revision: (d.revision || 0) + 1,
             };
             monitors = monitors.filter((x) => x.id !== m.id).concat(m);
@@ -170,7 +190,7 @@ const { open, settled } = require("../startup-browser.cjs");
       assert.equal(connectionTests,checksBefore,'Countdown never contacts Vinted');
       await page.evaluate(()=>{Date.now=window.__realNow;});
       connectionState={state:'disconnected',stored:false};
-      monitors[0].enabled=true;monitors[0].notifications=true;
+      monitors[0].enabled=true;monitors[0].notifications=false;
       await page.getByRole('button',{name:'Refresh',exact:true}).click();
       await page.getByRole('button',{name:'Check catalogue access',exact:true}).click();
       await page.getByText('Renewal test succeeded.',{exact:true}).waitFor();
@@ -180,6 +200,7 @@ const { open, settled } = require("../startup-browser.cjs");
       await page.screenshot({path:screenshotPrefix+'blocked-'+(mobile?'mobile':'desktop')+'.png',fullPage:true,animations:'disabled'});
       await page.getByRole('button',{name:'Check catalogue access',exact:true}).click();
       await page.getByText('Connection ready.',{exact:true}).waitFor();
+      assert.equal(await page.getByRole('button',{name:'Start 12-hour trial',exact:true}).isEnabled(),true,'Feed-only monitors can run with alerts off');
       await page.getByRole('button',{name:'Start 12-hour trial',exact:true}).click();
       await page.getByRole('button',{name:'Pause automatic searches',exact:true}).waitFor();
       assert.equal(await page.getByText('Monitoring is running',{exact:true}).count(),0,'Scheduled is not yet a successful scan');
@@ -264,13 +285,124 @@ const { open, settled } = require("../startup-browser.cjs");
       assert.deepEqual(monitors.find(x=>x.id.startsWith('1111')).recipe.models,['600D']);
       const searchLink = new URL(await page.getByRole('link',{name:'Search Canon on Vinted ↗'}).first().getAttribute('href'));
       assert.equal(searchLink.searchParams.get('price_from'),'51.00');
+      // Saved URLs are parsed on the server; category-only searches keep exact filters and price gaps.
+      const countBeforeUrl=monitors.length;
+      await page.getByRole('button',{name:'+ New monitor',exact:true}).click();
+      await dialog.getByLabel('Name',{exact:true}).fill('Camera URL £51.01–£99.99');
+      await dialog.getByLabel('Search method',{exact:true}).selectOption('url');
+      const urlInput=dialog.getByLabel('Vinted UK search URL',{exact:true});
+      await urlInput.fill('https://www.vinted.co.uk/catalog?unsupported_filter=1');
+      await dialog.getByRole('button',{name:'Read search filters',exact:true}).click();
+      await dialog.locator('.monitor-form-error').getByText('Unsupported search parameter: unsupported_filter',{exact:true}).waitFor();
+      assert.equal(monitors.length,countBeforeUrl,'Invalid URL never creates a monitor');
+      const savedUrl='https://www.vinted.co.uk/catalog?catalog[]=2301&brand_ids[]=25&status_ids[]=2&price_from=51.01&price_to=99.99&currency=GBP&order=newest_first';
+      const staleParse=page.waitForRequest(r=>r.url().includes('monitor-service') && r.postDataJSON().op==='parseSearchUrl' && r.postDataJSON().url.includes('search_id=delay'));
+      await urlInput.fill(savedUrl+'&search_id=delay');
+      await dialog.getByRole('button',{name:'Read search filters',exact:true}).click();
+      await staleParse;
+      await urlInput.fill(savedUrl);
+      const staleResponse=page.waitForResponse(r=>r.url().includes('monitor-service') && r.request().postDataJSON().url?.includes('search_id=delay'));
+      releaseSearch(); await staleResponse;
+      await dialog.getByText('Read the filters to check this search.',{exact:true}).waitFor();
+      await dialog.getByRole('button',{name:'Read search filters',exact:true}).click();
+      await dialog.getByRole('region',{name:'Saved search filters'}).getByText('Category IDs',{exact:true}).waitFor();
+      assert.equal(await dialog.getByLabel('Minimum £',{exact:true}).inputValue(),'51.01');
+      assert.equal(await dialog.getByLabel('Maximum £ (blank = no cap)',{exact:true}).inputValue(),'99.99');
+      assert(await dialog.getByLabel('Minimum £',{exact:true}).evaluate(e=>e.readOnly));
+      assert.equal(await dialog.getByLabel('Model names').evaluate(e=>e.required),false);
+      assert.equal(await dialog.evaluate(e=>e.scrollWidth>e.clientWidth),false,'Saved search builder fits its dialog');
+      assert.equal(await dialog.locator('.monitor-source-help').evaluate(e=>getComputedStyle(e).fontSize),'16px');
+      await page.screenshot({path:screenshotPrefix+'url-builder-'+(mobile?'mobile':'desktop')+'.png',fullPage:true,animations:'disabled'});
+      await dialog.getByLabel('Exclude titles containing').fill('case only, wanted');
+      await dialog.getByRole('button',{name:'Save monitor',exact:true}).click();
+      await dialog.waitFor({state:'detached'});
+      const urlMonitor=monitors.find(m=>m.name==='Camera URL £51.01–£99.99');
+      assert(urlMonitor);
+      assert.equal(urlMonitor.recipe.searchUrl,parseVintedSearchUrl(savedUrl).canonicalUrl);
+      assert.equal(urlMonitor.recipe.minPricePence,5101); assert.equal(urlMonitor.recipe.maxPricePence,9999);
+      assert.deepEqual(urlMonitor.recipe.searchTerms,[]); assert.deepEqual(urlMonitor.recipe.customModels,[]);
+      assert.deepEqual(urlMonitor.recipe.titleRejectTerms,['case only','wanted']);
+      assert.equal(await page.locator('[data-action="select"][data-id="'+urlMonitor.id+'"]').locator('..').getByRole('link',{name:'Open saved Vinted search ↗'}).getAttribute('href'),urlMonitor.recipe.searchUrl);
+      // Switching a duplicated URL recipe to keywords clears the old source URL.
+      await page.locator('[data-action="duplicate"][data-id="'+urlMonitor.id+'"]').click();
+      await dialog.getByLabel('Search method',{exact:true}).selectOption('keywords');
+      await dialog.getByLabel('Name',{exact:true}).fill('Camera keywords restored');
+      await dialog.getByLabel('Search terms').fill('Canon');
+      await dialog.getByLabel('Model names').fill('600D');
+      await dialog.getByRole('button',{name:'Save monitor',exact:true}).click();
+      await dialog.waitFor({state:'detached'});
+      assert.equal(monitors.find(m=>m.name==='Camera keywords restored').recipe.searchUrl,undefined);
+      // A URL check passes only the monitor ID; it never silently becomes a keyword search.
+      await page.locator('[data-action="select"][data-id="'+urlMonitor.id+'"]').click();
+      await page.getByLabel('Monitor workspace').getByRole('button',{name:'Settings',exact:true}).click();
+      if(!(await page.locator('.monitor-search-check').evaluate(e=>e.open))) await page.locator('.monitor-search-check > summary').click();
+      assert.equal(await page.getByLabel('Saved search to check',{exact:true}).isDisabled(),true);
+      await page.getByRole('button',{name:'Check saved search',exact:true}).click();
+      await page.getByText('Vinted returned listing data. 1 new sample finds saved.',{exact:true}).waitFor();
+      feedRows=[];
+      await page.getByLabel('Monitor workspace').getByRole('button',{name:'Monitors',exact:true}).click();
+      // A settings backup cannot contain account identity, evidence or credentials.
+      monitors[0].user_id='private-owner'; monitors[0].evidence=[{secret:'private-evidence'}];
+      monitors[0].recipe.secret='private-secret';
+      await page.getByRole('button',{name:'Refresh',exact:true}).click();
+      const settingsDownloadEvent=page.waitForEvent('download');
+      await page.getByRole('button',{name:'Export settings',exact:true}).click();
+      const settingsDownload=await settingsDownloadEvent;
+      const settingsText=require('node:fs').readFileSync(await settingsDownload.path(),'utf8');
+      const backup=JSON.parse(settingsText);
+      assert.equal(backup.format,'retrade-monitor-settings');
+      assert(!settingsText.includes('private-owner')); assert(!settingsText.includes('private-evidence')); assert(!settingsText.includes('private-secret'));
+      assert(!backup.monitors.some(m=>'id' in m || 'revision' in m || 'enabled' in m || 'notifications' in m));
+      assert.deepEqual(backup.monitors.find(m=>m.name===urlMonitor.name).recipe.titleRejectTerms,['case only','wanted']);
+      const importedRow={...backup.monitors.find(m=>m.name===urlMonitor.name),name:'Original camera name',id:'foreign-id',user_id:'foreign-user',enabled:true,notifications:true,evidence:[{secret:'do not copy'}]};
+      importedRow.recipe.credentials={token:'do not copy'};
+      const beforeRestore=saves.length;
+      await page.getByLabel('Monitor settings file',{exact:true}).setInputFiles({name:'saved-monitor-snapshot.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({data:{monitors:[importedRow]}}))});
+      await dialog.getByRole('heading',{name:'Restore monitor settings',exact:true}).waitFor();
+      assert.equal(saves.length,beforeRestore,'Selecting a file only previews it');
+      await dialog.getByText('Original camera name',{exact:true}).waitFor();
+      await dialog.getByRole('button',{name:'Restore 1 paused monitor',exact:true}).click();
+      await dialog.waitFor({state:'detached'});
+      const restored=monitors.find(m=>m.name==='Original camera name');
+      assert(restored); assert.equal(restored.enabled,false); assert.equal(restored.notifications,false);
+      assert.equal(restored.recipe.searchUrl,urlMonitor.recipe.searchUrl);
+      assert.deepEqual(restored.recipe.titleRejectTerms,urlMonitor.recipe.titleRejectTerms);
+      assert.equal(restored.user_id,undefined); assert.equal(restored.recipe.credentials,undefined);
+      assert.equal(saves.at(-1).id,null); assert.equal(saves.at(-1).revision,null);
+      // A partial restore is reported without automatically retrying acknowledged writes.
+      const restoreCount=monitors.length;
+      const partialRows=['First restored copy','Fail save','Never attempted'].map(name=>({...backup.monitors[0],name}));
+      await page.getByLabel('Monitor settings file',{exact:true}).setInputFiles({name:'partial.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({monitors:partialRows}))});
+      await dialog.getByRole('button',{name:'Restore 3 paused monitors',exact:true}).click();
+      await dialog.getByText('1 of 3 restores confirmed.',{exact:true}).waitFor();
+      assert.equal(monitors.length,restoreCount+1);
+      assert.equal(monitors.some(m=>m.name==='Never attempted'),false);
+      assert.equal(await dialog.getByRole('button',{name:'Restore 3 paused monitors',exact:true}).isDisabled(),true);
+      await dialog.getByRole('button',{name:'Close import preview',exact:true}).click();
+      const invalidBefore=saves.length;
+      await page.getByLabel('Monitor settings file',{exact:true}).setInputFiles({name:'names-only.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({monitors:[{name:'Unknown rules'}]}))});
+      await page.getByText('A monitor is missing its saved rules.',{exact:true}).waitFor();
+      assert.equal(saves.length,invalidBefore);
+      // Starter sets are explicit and idempotent; the old Canon monitor is preserved.
+      const originalCanon=JSON.stringify(monitors.find(m=>m.id==='11111111-1111-4111-8111-111111111111'));
+      await page.getByRole('button',{name:'Camera starter set',exact:true}).click();
+      await dialog.getByText('Camera starter · fixture',{exact:true}).waitFor();
+      assert.equal(starterInstalls,0);
+      await dialog.getByRole('button',{name:'Add 1 paused camera monitors',exact:true}).click();
+      await dialog.waitFor({state:'detached'});
+      assert.equal(starterInstalls,1);
+      assert.equal(JSON.stringify(monitors.find(m=>m.id==='11111111-1111-4111-8111-111111111111')),originalCanon);
+      assert.equal(monitors.find(m=>m.preset_key===starter.key).notifications,false);
+      await page.getByRole('button',{name:'Camera starter set',exact:true}).click();
+      assert.equal(await dialog.getByRole('button',{name:'All starter monitors are already added',exact:true}).isDisabled(),true);
+      await dialog.getByRole('button',{name:'Close camera starters',exact:true}).click();
       statusState = 'degraded';
       await page.evaluate(()=>window.__monitorPoll());
       await page.getByText("Catalogue temporarily unavailable", {exact:true}).waitFor();
       // Feed output remains text-safe and gallery preserves native disclosure state.
       feedRows = [{ listing: { id:'12345', title:'<script>hostile title</script>', itemPricePence:8500,
         imageUrls:['https://images.vinted.net/one.jpg','https://images.vinted.net/two.jpg','javascript:alert(1)'] },
-        result:{status:'match',warnings:[]}, observed_at:'2026-09-27T10:00:00Z' }];
+        result:{status:'match',warnings:[],camera:{status:'identified',model:{label:'Canon EOS 600D'}},opportunity:{decision:'review',economicStatus:'unknown',estimatedProfitPence:null,minProfitPence:4000}}, observed_at:'2026-09-27T10:00:00Z' }];
       await page.getByRole('button',{name:'Finds',exact:true}).click();
       if(mobile) {
         assert.equal(await page.locator('.monitor-search-form').isVisible(),false);
@@ -281,6 +413,9 @@ const { open, settled } = require("../startup-browser.cjs");
       await page.getByRole('button',{name:'Refresh',exact:true}).click();
       await page.getByText('<script>hostile title</script>',{exact:true}).waitFor();
       assert.equal(await page.locator('.monitor-feed script').count(),0);
+      await page.getByRole('region',{name:'Camera review'}).getByText('Review needed',{exact:true}).waitFor();
+      assert.equal(await page.locator('.monitor-opportunity dt').filter({hasText:/^Estimated profit$/}).locator('..').locator('dd').textContent(),'Unknown');
+      assert.equal(await page.locator('.monitor-opportunity dt').filter({hasText:/^Target profit$/}).locator('..').locator('dd').textContent(),'£40.00');
       await page.locator('.monitor-item-details > summary').click();
       await page.locator('.monitor-gallery summary').click();
       assert.equal(await page.locator('.monitor-gallery img').count(),2);
@@ -332,7 +467,7 @@ const { open, settled } = require("../startup-browser.cjs");
       console.log(
         "Monitor browser " +
           (mobile ? "mobile" : "desktop") +
-          ": startup retry, custom/Canon save, delayed-close race, live health, safe gallery, preview, responsive widths and disposal passed.",
+          ": startup retry, keyword/URL rules, stale parses, safe backup/paused restore, idempotent starters, unknown profit, delayed-close race, live health, safe gallery, responsive widths and disposal passed.",
       );
     }
   } finally {

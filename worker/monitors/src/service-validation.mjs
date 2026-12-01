@@ -1,6 +1,7 @@
 import { createRecipe, canonBenchmark } from "./contracts.mjs";
+import { parseVintedSearchUrl, buildVintedSearchParams } from './search-link.mjs';
 
-export function monitorInput(body) {
+export function monitorInput(body, { candidateLinkSearch = false } = {}) {
   if (
     typeof body.name !== "string" ||
     !body.name.trim() ||
@@ -8,7 +9,12 @@ export function monitorInput(body) {
   )
     throw new TypeError("Name must be 1–80 characters");
   const recipe = createRecipe(body.recipe);
-  if (!recipe.searchTerms.length || recipe.searchTerms.length > 3)
+  // This option is server-owned and deliberately absent from request bodies.
+  // Callers must opt in after validating the deployed source path.
+  if (recipe.searchUrl && candidateLinkSearch !== true)
+    throw new TypeError('URL catalogue filters are not verified for this source yet');
+  if (recipe.searchUrl) buildVintedSearchParams(parseVintedSearchUrl(recipe.searchUrl));
+  if (!recipe.searchUrl && (!recipe.searchTerms.length || recipe.searchTerms.length > 3))
     throw new TypeError("Choose 1–3 search terms");
   // MVP supports catalog evidence only. Do not offer filters that require unavailable enrichment.
   if (
