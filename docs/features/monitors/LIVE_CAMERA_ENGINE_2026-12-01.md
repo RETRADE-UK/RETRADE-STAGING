@@ -32,6 +32,31 @@ The redacted aggregate report is
 [`LIVE_SOURCE_EVIDENCE_2026-12-01.json`](LIVE_SOURCE_EVIDENCE_2026-12-01.json).
 It contains no account credentials, cookies, seller records or listing payloads.
 
+### Live collection and renewal observation
+
+A 12-hour staging trial started at 21:17:49 UTC on 1 December, ending at
+09:17:49 UTC on 2 December. All ten enabled monitors established silent baselines.
+At 21:35 UTC the service had committed 81 monitor checks with zero recorded scan
+errors, storing 112 distinct listings, including nine first observed after the
+baseline. These counts measure observed listings, not confirmed publication time.
+
+The longer observation found a renewal defect that short successful requests did
+not expose. At 21:45 a successful homepage response left the existing 21:46:11
+expiry unchanged, but the worker counted it as renewed and the database imposed a
+five-minute cooldown. Scanning then waited until 21:51. The normal bootstrap
+recovered automatically at 21:51:02, issued a session expiring at 22:51:02, and
+successful catalogue scanning resumed.
+
+The follow-up fix counts renewal only when effective expiry advances. A successful
+public-session response cannot make the database's own cooldown outlast a short
+returned expiry, subject to a one-minute minimum; explicit provider retry times
+remain authoritative. An existing session receiving successful HTML without a
+usable replacement retains its saved identity and retries after a bounded pause.
+Refusals still stop automatic access. The status projection shows an expired
+session waiting for renewal rather than reporting current successful collection.
+SQL-backed and connection regressions cover these cases. The live observation
+above establishes ordinary expiry recovery, not a completed overnight test.
+
 ## Product changes
 
 Saved UK search URLs can be pasted, previewed and saved. The parser retains the
@@ -102,6 +127,7 @@ does not rotate identities, solve challenges or add proxy services.
   and `engine/camera-economics.mjs`.
 - Hosted authenticated API: `supabase/functions/monitor-service/index.ts`.
 - Database change: `20261201204453_monitor_restart_baseline.sql`.
+- Renewal follow-up: `20261201215131_monitor_session_renewal.sql`.
 - Repeatable, bounded live diagnostic: `scripts/monitors-live-check.mjs`.
 
 Only RETRADE-STAGING and its isolated database are targets. The public browser
@@ -116,10 +142,12 @@ The API tests exercise the actual handler with substituted transports, including
 saved-filter preservation and idempotent paused starter installation. These
 offline checks are separate from the real provider observations above.
 
-The local Chromium download was unavailable; WebKit downloaded but initially
-lacked system dependencies. Browser CI and the deployed-page review are required
-before treating the visual changes as verified. Record deployment/CI outcomes in
-the pull request rather than inferring them from syntax checks.
+The full monitor browser suite passed locally in WebKit on desktop and mobile,
+including saved URLs, exact filter previews, backup/paused restore, camera
+starters and explicit unknown-profit display. Official Debian dependencies were
+extracted into a user-local runtime after the normal host lacked them. Chromium
+remained unavailable locally. GitHub browser CI and the deployed-page review are
+separate release checks; their final outcomes are recorded in the pull request.
 
 Still not established by the short source test: overnight access, marketplace-wide
 coverage, a latency advantage over Resell Locker, physical-device receipt of a new

@@ -7,7 +7,7 @@ const {PGlite}=require('@electric-sql/pglite');
  create function auth.uid() returns uuid language sql stable as $$ select null::uuid $$;
  grant usage on schema auth to authenticated;
  insert into auth.users values('11111111-1111-4111-8111-111111111111'),('22222222-2222-4222-8222-222222222222');`);
- for(const path of ['20260924092111_monitor_mvp.sql','20260928230920_monitor_recovery_audit.sql','20261005205508_monitor_history_inbox.sql','20261006073348_monitor_session_check.sql','20261006202339_monitor_connection.sql','20261006211333_monitor_automatic.sql','20261007015143_monitor_matching_only.sql','20261007102423_monitor_bounded_trial.sql','20261007112431_monitor_connection_health.sql','20261007212645_monitor_public_catalogue.sql','20261007214530_monitor_catalogue_overlap.sql','20261008060431_monitor_session_continuity.sql','20261201204453_monitor_restart_baseline.sql']) await db.exec(fs.readFileSync('supabase/migrations/'+path,'utf8'));
+ for(const path of ['20260924092111_monitor_mvp.sql','20260928230920_monitor_recovery_audit.sql','20261005205508_monitor_history_inbox.sql','20261006073348_monitor_session_check.sql','20261006202339_monitor_connection.sql','20261006211333_monitor_automatic.sql','20261007015143_monitor_matching_only.sql','20261007102423_monitor_bounded_trial.sql','20261007112431_monitor_connection_health.sql','20261007212645_monitor_public_catalogue.sql','20261007214530_monitor_catalogue_overlap.sql','20261008060431_monitor_session_continuity.sql','20261201204453_monitor_restart_baseline.sql','20261201215131_monitor_session_renewal.sql']) await db.exec(fs.readFileSync('supabase/migrations/'+path,'utf8'));
  const a='11111111-1111-4111-8111-111111111111',b='22222222-2222-4222-8222-222222222222',token='33333333-3333-4333-8333-333333333333';
  const rpc=async(name,args=[]) => (await db.query('select public.'+name+'('+args.map((_,i)=>'$'+(i+1)).join(',')+') as result',args)).rows[0]?.result;
  const {preset}=await import('../../worker/monitors/src/service-validation.mjs');
@@ -186,8 +186,105 @@ const {PGlite}=require('@electric-sql/pglite');
  assert.deepEqual((await resumeOutbox()).map(row=>({listing_id:row.listing_id,revision:row.revision})),[{listing_id:'9011',revision:resumeMonitor.revision}],'only the new post-rename listing queues an alert');
  assert.deepEqual((await db.query('select catalog_seen_ids from public.monitor_recipes where id=$1',[resumeMonitor.id])).rows[0].catalog_seen_ids,['9011',...beforeRename.catalog_seen_ids],'a short post-rename scan still merges preceding overlap');
  assert.deepEqual((await rpc('monitor_history',[b,resumeMonitor.id,'all','',null])).rows.map(row=>row.listing_id).sort(),['9001','9002','9003','9010','9011'],'rename and subsequent scan retain the full current history');
+
+ // Freeze PostgreSQL's transaction clock; advance persisted deadlines instead of sleeping.
+ await db.exec('begin');
+ const renewalTimes=(await db.query("select now() as now,now()+interval '20 seconds' as near,now()+interval '75 seconds' as short,now()+interval '1 minute' as floor,now()+interval '5 minutes' as ordinary,now()+interval '10 minutes' as provider,now()+interval '1 hour' as extended")).rows[0];
+ const renewalIdentity={v:1,data:'same-public-identity'};
+ const renewalTime=value=>new Date(value).getTime();
+ const renewalRow=async()=>(await db.query('select * from monitor_private.connections where user_id=$1',[b])).rows[0];
+ const beginRenewal=async()=>{
+  // Each independent finish case starts after a prior cooldown, with a usable saved identity.
+  await db.query("update monitor_private.connections set source_mode='public',state='verified',auto_enabled=true,trial_ends_at=now()+interval '1 hour',retry_at=now()-interval '1 second',scan_retry_at=null,attempt=null,lease_until=null where user_id=$1",[b]);
+  const attempt=await rpc('monitor_public_begin',[b,false]);assert.equal(attempt.accepted,true);
+  return attempt;
+ };
+ const finishRenewal=(attempt,state,expires=null,retry=null,user=b)=>rpc('monitor_connection_finish',[user,attempt.attempt,attempt.generation,state,state==='verified'?renewalIdentity:null,expires,retry]);
+ await db.query("update monitor_private.connections set ciphertext=$2,expires_at=$3,scan_status='ready',scan_message='Previous scan succeeded.',scan_errors=2,scan_failures=3 where user_id=$1",[b,renewalIdentity,renewalTimes.short]);
+ const shortRenewal=await beginRenewal();
+ assert.deepEqual((await renewalRow()).ciphertext,renewalIdentity,'begin retains the encrypted anonymous identity');
+ assert.equal(await finishRenewal(shortRenewal,'verified',renewalTimes.short,null,a),false,'renewal completion is owner scoped');
+ assert.equal(await finishRenewal({...shortRenewal,attempt:token},'verified',renewalTimes.short),false,'wrong attempt cannot complete renewal');
+ assert.equal(await finishRenewal({...shortRenewal,generation:token},'verified',renewalTimes.short),false,'wrong generation cannot complete renewal');
+ assert.equal(await finishRenewal(shortRenewal,'verified',renewalTimes.short),true);
+ let sessionRow=await renewalRow();
+ assert.equal(renewalTime(sessionRow.expires_at),renewalTime(renewalTimes.short),'HTML success does not fabricate a later session expiry');
+ assert.equal(renewalTime(sessionRow.retry_at),renewalTime(renewalTimes.short),'unchanged short expiry bounds our own five-minute cooldown');
+ assert.deepEqual(sessionRow.ciphertext,renewalIdentity);
+ const shortDeferred=await rpc('monitor_public_begin',[b,false]);
+ assert.equal(shortDeferred.accepted,false,'bounded cooldown still prevents rapid renewal attempts');
+ assert.equal(renewalTime(shortDeferred.retryAt),renewalTime(renewalTimes.short));
+
+ const nearRenewal=await beginRenewal();
+ assert.equal(await finishRenewal(nearRenewal,'verified',renewalTimes.near),true);
+ await db.query("update monitor_private.connections set search_status='ready',search_checked_at=now() where user_id=$1",[b]);
+ sessionRow=await renewalRow();
+ assert.equal(renewalTime(sessionRow.retry_at),renewalTime(renewalTimes.floor),'very short sessions retain a one-minute retry floor');
+ const waitingStatus=await rpc('monitor_connection_status',[b]);
+ assert.equal(waitingStatus.state,'verified','display projection does not revoke the stored session');
+ assert.equal(waitingStatus.automatic,true);
+ assert.equal(waitingStatus.canStart,false,'nearly expired session cannot start a fresh trial');
+ assert.equal(waitingStatus.scanStatus,'degraded','nearly expired automatic session no longer appears ready');
+ assert.match(waitingStatus.scanMessage,/Waiting for the scheduled renewal retry/);
+ assert.equal(renewalTime(waitingStatus.retryAt),renewalTime(sessionRow.retry_at),'raw cooldown remains visible');
+ assert.equal(renewalTime(waitingStatus.scanRetryAt),renewalTime(sessionRow.retry_at),'display uses the actual renewal deadline');
+ assert.deepEqual(await renewalRow(),sessionRow,'status projection changes no identity, authorization, counters or persisted state');
+ await db.query('update monitor_private.connections set auto_enabled=false where user_id=$1',[b]);
+ assert.equal((await rpc('monitor_connection_status',[b])).scanStatus,'ready','paused monitoring does not claim an automatic renewal is scheduled');
+ await db.query("update monitor_private.connections set auto_enabled=true,trial_ends_at=now()-interval '1 second' where user_id=$1",[b]);
+ assert.equal((await rpc('monitor_connection_status',[b])).scanStatus,'ready','expired trial does not claim an automatic renewal is scheduled');
+ await db.query("update monitor_private.connections set trial_ends_at=now()+interval '1 hour' where user_id=$1",[b]);
+ await db.query('update monitor_private.connections set scan_retry_at=$2 where user_id=$1',[b,renewalTimes.provider]);
+ assert.equal(renewalTime((await rpc('monitor_connection_status',[b])).scanRetryAt),renewalTime(renewalTimes.provider),'a later scan/provider retry remains visible');
+ await db.query("update monitor_private.connections set expires_at=now()-interval '1 second',retry_at=now()-interval '1 second',scan_retry_at=null where user_id=$1",[b]);
+ const expiredStatus=await rpc('monitor_connection_status',[b]);
+ assert.equal(expiredStatus.scanStatus,'degraded');assert.equal(expiredStatus.scanRetryAt,null,'due renewal does not invent a future retry time');
+ assert.match(expiredStatus.scanMessage,/next automatic check/);
+ assert.equal(await rpc('monitor_public_due',[b]),true,'expiry does not stop the authorized automatic recovery');
+ const afterExpiry=await rpc('monitor_public_begin',[b,false]);
+ assert.equal(afterExpiry.accepted,true,'renewal can retry after the bounded expiry deadline');
+ assert.notEqual(afterExpiry.generation,nearRenewal.generation,'a new attempt fences earlier completions');
+ assert.deepEqual((await renewalRow()).ciphertext,renewalIdentity,'expired-cookie renewal keeps the saved anonymous identity');
+ assert.equal(await finishRenewal(nearRenewal,'verified',renewalTimes.extended),false,'stale completion cannot replace a new renewal attempt');
+ assert.equal(await finishRenewal(afterExpiry,'verified',renewalTimes.extended),true);
+ sessionRow=await renewalRow();
+ assert.equal(renewalTime(sessionRow.retry_at),renewalTime(renewalTimes.ordinary),'genuine long renewal retains the normal five-minute cooldown');
+ assert.equal((await rpc('monitor_connection_status',[b])).scanStatus,'ready','a usable session keeps the existing successful-scan display');
+ assert.equal(sessionRow.scan_errors,2);assert.equal(sessionRow.scan_failures,3,'renewal display never adds failures');
+
+ const hintedRenewal=await beginRenewal();
+ assert.equal(await finishRenewal(hintedRenewal,'verified',renewalTimes.short,renewalTimes.provider),true);
+ assert.equal(renewalTime((await renewalRow()).retry_at),renewalTime(renewalTimes.provider),'explicit retry hint is never shortened on verified success');
+ // Provider 429/403 map to rate_limited/blocked; every unsuccessful result keeps the original rule.
+ for(const [state,retry,expected] of [['rate_limited',renewalTimes.provider,renewalTimes.provider],['rate_limited',renewalTimes.near,renewalTimes.ordinary],['blocked',null,renewalTimes.ordinary],['unavailable',null,renewalTimes.ordinary],['reconnect',null,renewalTimes.ordinary]]){
+  const attempted=await beginRenewal();
+  assert.equal(await finishRenewal(attempted,state,null,retry),true);
+  sessionRow=await renewalRow();
+  assert.equal(renewalTime(sessionRow.retry_at),renewalTime(expected),state+' retains its existing provider/cooldown bound');
+  assert.deepEqual(sessionRow.ciphertext,renewalIdentity,state+' retains the saved encrypted identity');
+  const refusalStatus=await rpc('monitor_connection_status',[b]);
+  assert.equal(refusalStatus.state,state);assert.equal(refusalStatus.scanStatus,sessionRow.scan_status,'renewal projection does not replace provider state');
+  assert.equal(await rpc('monitor_public_due',[b]),false,state+' cannot run before its allowed retry');
+  if(state==='blocked'){
+   await db.query("update monitor_private.connections set retry_at=now()-interval '1 second' where user_id=$1",[b]);
+   assert.equal(await rpc('monitor_public_due',[b]),false,'403 refusal stays stopped after cooldown');
+  }
+ }
+ const expiredLease=await beginRenewal();
+ await db.query("update monitor_private.connections set lease_until=now()-interval '1 second' where user_id=$1",[b]);
+ const beforeLateFinish=await renewalRow();
+ assert.equal(await finishRenewal(expiredLease,'verified',renewalTimes.extended),false,'an expired renewal lease cannot complete');
+ assert.deepEqual(await renewalRow(),beforeLateFinish,'late completion changes no persisted connection fields');
+ await db.query("update monitor_private.connections set source_mode='account',state='verified',retry_at=now()-interval '1 second',lease_until=null,attempt=null where user_id=$1",[b]);
+ const legacyRenewal=await rpc('monitor_connection_begin',[b,renewalIdentity]);
+ assert.equal(await finishRenewal(legacyRenewal,'verified',renewalTimes.near),true);
+ assert.equal(renewalTime((await renewalRow()).retry_at),renewalTime(renewalTimes.ordinary),'legacy account sessions retain the original five-minute rule');
+ await db.exec('rollback');
+ await db.exec('reset role;set role anon');
+ for(const [fn,args] of [['monitor_connection_status',[b]],['monitor_connection_finish',[b,token,token,'verified',{},renewalTimes.extended,null]]])await assert.rejects(rpc(fn,args),/permission denied/);
  await db.exec('reset role;set role authenticated');
+ for(const [fn,args] of [['monitor_connection_status',[b]],['monitor_connection_finish',[b,token,token,'verified',{},renewalTimes.extended,null]]])await assert.rejects(rpc(fn,args),/permission denied/);
  for(const [fn,args] of [['monitor_public_due',[a]],['monitor_public_session_save',[a,token,{},expiry]]])await assert.rejects(rpc(fn,args),/permission denied/);
  for(const [fn,args] of [['monitor_public_snapshot',[a]],['monitor_public_begin',[a,true]],['monitor_public_persist',[a,token,{}]],['monitor_public_failure',[a,token,'blocked','blocked',null,true,403,1]],['monitor_connection_snapshot',[a]],['monitor_connection_access',[a,token,'sample_received',200]],['monitor_saved_session_finish',[a,token,token,m.id,1,'sample_received',200,0,[],null]],['monitor_trial_start',[a]],['monitor_connection_automatic',[a,true]],['monitor_connection_worker',[a]],['monitor_auto_claim',[token]],['monitor_push_status',[a]],['monitor_push_receipt',[token,token,'displayed']]])await assert.rejects(rpc(fn,args),/permission denied/);
- await db.close();console.log('Automatic DB: ownership, leases, silent baseline, stale resume, rename overlap, fanout, deduplication, disconnect and receipts passed');
+ await db.close();console.log('Automatic DB: ownership, leases, silent baseline, stale resume, rename overlap, session renewal, fanout, deduplication, disconnect and receipts passed');
 })().catch(e=>{console.error(e);process.exit(1);});
