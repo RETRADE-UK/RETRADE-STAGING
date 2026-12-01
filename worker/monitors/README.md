@@ -1,5 +1,7 @@
 # Monitor engine foundation
 
+**Current status, 1 December:** [Live camera integration and verification](../../docs/features/monitors/LIVE_CAMERA_ENGINE_2026-12-01.md) supersedes the dated source-access statements below. The public-session path is `https://api.vinted.co.uk/svc-catalogue/items`; real staging requests succeeded. URL query planning, camera recognition and restart protection extend the same server modules. Use `scripts/monitors-live-check.mjs` for explicit bounded live diagnostics; normal tests remain offline.
+
 **7 October catalogue update:** [Public sessions, current listing fields and setup](../../docs/features/monitors/PUBLIC_CATALOGUE_2026-10-07.md).
 
 This directory owns the shared server-side monitor modules, deployed through

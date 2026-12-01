@@ -1,4 +1,5 @@
 import { canon, createRecipe } from '../contracts.mjs';
+import { classifyCamera, assessCameraOpportunity } from './camera-economics.mjs';
 
 const normalize = value => String(value ?? '').normalize('NFKC').toLowerCase().replace(/[–—]/g, '-').replace(/\s+/g, ' ').trim();
 export function hasTerm(text, term) {
@@ -38,7 +39,9 @@ export function matchListing(listing, input) {
     || /\b(?:lens|charger|battery|manual|box|strap|bag) only\b/.test(title)
   );
   if (accessoryOnly) warnings.push('possible_accessory_only');
-  const result = (status, reason, matchedModels = []) => ({ status, reason, matchedModels, warnings });
+  let camera=null;
+  const result = (status, reason, matchedModels = []) => ({ status, reason, matchedModels, warnings,
+    ...(camera?{camera,opportunity:assessCameraOpportunity(listing,{minProfitPence:recipe.minProfitPence,minRoiPercent:recipe.minRoiPercent})}:{}) });
   if (recipe.setupRequired) return result('reject', 'setup_required');
   if (accessoryOnly) return result('reject', 'accessory_only');
   if (listing.platform !== 'vinted' || !listing.id) return result('reject', 'identity');
@@ -50,19 +53,28 @@ export function matchListing(listing, input) {
   if (rejected) return result('reject', `reject_term:${rejected}`);
   const rejectedTitle = recipe.titleRejectTerms.find(term => hasTerm(listing.title, term));
   if (rejectedTitle) return result('reject', `title_reject_term:${rejectedTitle}`);
+  if (recipe.cameraMode) {
+    camera=classifyCamera(listing);
+    warnings.push(...camera.warnings.filter(w=>!warnings.includes(w)));
+    if (camera.status==='reject') return result('reject','camera_'+camera.reason);
+    if (recipe.cameraMode==='models' && !camera.modelId)
+      return result(listing.detailComplete?'reject':'pending','camera_model_unknown');
+  }
   const bundle=isCameraBundle(listing.title);
   if (recipe.bundleMode==='require' && !bundle) return result('reject','bundle_evidence');
   if (recipe.bundleMode==='exclude' && bundle) return result('reject','bundle_tier');
   const matchedModels = recipe.models.filter(model => recipe.kind === 'canon'
     ? canon.models.find(m => m.id === model).aliases.some(alias => hasTerm(text, alias)) : hasTerm(text, model));
   matchedModels.push(...recipe.customModels.filter(model => hasTerm(text, model)));
-  if (!matchedModels.length) return result(listing.detailComplete ? 'reject' : 'pending', 'model');
+  const requiresModel = recipe.models.length || recipe.customModels.length;
+  if (requiresModel && !matchedModels.length) return result(listing.detailComplete ? 'reject' : 'pending', 'model');
   const kitAllowance = includesKitLens(title) ? recipe.kitAllowancePence : 0;
-  if (matchedModels.every(model => recipe.modelMaxPricePence[model] !== undefined && listing.itemPricePence > recipe.modelMaxPricePence[model]+kitAllowance)) return result('reject', 'model_price', matchedModels);
+  if (matchedModels.length && matchedModels.every(model => recipe.modelMaxPricePence[model] !== undefined && listing.itemPricePence > recipe.modelMaxPricePence[model]+kitAllowance)) return result('reject', 'model_price', matchedModels);
   if (recipe.conditions.length && !listing.condition) return result(listing.detailComplete ? 'reject' : 'pending', 'missing_condition', matchedModels);
   if (recipe.conditions.length && !recipe.conditions.includes(listing.condition)) return result('reject', 'condition', matchedModels);
   // Restrictive buying rules need a complete description before final acceptance.
   if (recipe.rejectTerms.length && !listing.detailComplete) return result('pending', 'description_required', matchedModels);
   // Pending candidates remain internal until their required evidence is present.
-  return result('match', 'model', [...new Set(matchedModels)]);
+  if (camera?.modelId) matchedModels.push(camera.modelId);
+  return result('match', camera?.modelId?'camera_model':requiresModel ? 'model' : 'source_filters', [...new Set(matchedModels)]);
 }

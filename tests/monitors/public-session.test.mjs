@@ -83,3 +83,12 @@ test('current condition cards normalise exactly and never infer from a title or 
  assert.equal(normalized({status:'Unknown',item_box:{item_id:123,second_line:'Good'}}),null);
  assert.equal(normalized({}),null);
 });
+
+test('current catalogue display brand is accepted only from the matching card',()=>{
+ const base={id:123,title:'EOS 600D',price:{amount:'60',currency_code:'GBP'}};
+ const brand=extra=>normalizeListing({...base,...extra},{observedAt:new Date(now).toISOString()}).brand;
+ assert.equal(brand({item_box:{item_id:123,first_line:'Canon'}}),'Canon');
+ assert.equal(brand({item_box:{item_id:456,first_line:'Sony'}}),null);
+ assert.equal(brand({brand_title:'Canon',item_box:{item_id:123,first_line:'Sony'}}),'Canon');
+ assert.equal(brand({}),null);
+});

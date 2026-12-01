@@ -1,5 +1,7 @@
 # Next feature: Vinted monitor
 
+**Current continuation — 1 December:** see [Live camera engine integration](features/monitors/LIVE_CAMERA_ENGINE_2026-12-01.md) for current source evidence, file ownership, restart migration and rollout limitations. The older entries below are historical and do not describe today's source availability.
+
 The user's priority is Vinted monitoring, followed by API work. Gestures are paused. Neither new feature is implemented by the repository cleanup.
 
 The recovery/audit workstream is `feature/vinted-monitor`, based on staging `4d5b71f`. All three original packages and the older Git branch have now been inspected. Read [the takeover](features/monitors/README.md), [audit](features/monitors/AUDIT.md) and [implementation plan](features/monitors/IMPLEMENTATION_PLAN.md) before development. The recovered Canon £51–£100 benchmark requirements are known; do not ask the user to repeat them. Source feasibility, deployed database state and actual Discord action behaviour remain unverified.

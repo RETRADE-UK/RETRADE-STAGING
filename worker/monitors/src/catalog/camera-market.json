@@ -1,0 +1,1300 @@
+{
+  "version": 1,
+  "asOf": "2026-12-01",
+  "market": "UK",
+  "currency": "GBP",
+  "researchStatus": "starter_incomplete",
+  "policy": {
+    "status": "proposed_target_policy",
+    "hardAcquisitionCapPence": 50000,
+    "bands": [
+      {
+        "id": "camera-0-50-v1",
+        "name": "Cameras · up to £50",
+        "minPricePence": 0,
+        "maxPricePence": 5000,
+        "minProfitPence": 3000
+      },
+      {
+        "id": "camera-50-100-v1",
+        "name": "Cameras · £50.01–£100",
+        "minPricePence": 5001,
+        "maxPricePence": 10000,
+        "minProfitPence": 3000
+      },
+      {
+        "id": "camera-100-200-v1",
+        "name": "Cameras · £100.01–£200",
+        "minPricePence": 10001,
+        "maxPricePence": 20000,
+        "minProfitPence": 5000
+      },
+      {
+        "id": "camera-200-350-v1",
+        "name": "Cameras · £200.01–£350",
+        "minPricePence": 20001,
+        "maxPricePence": 35000,
+        "minProfitPence": 7500
+      },
+      {
+        "id": "camera-350-500-v1",
+        "name": "Cameras · £350.01–£500",
+        "minPricePence": 35001,
+        "maxPricePence": 50000,
+        "minProfitPence": 10000
+      }
+    ],
+    "sourceBands": "Search URLs use item asking price. Economic targets and the £500 cap use acquisition cost including buyer protection and inbound delivery; preparation costs are also checked against available capital.",
+    "coverage": "Every model is eligible in every lower price band. Search scope and alias coverage are a starter set, not a guarantee of all listings or all camera models.",
+    "valuation": "No seeded valuation is approved. Unknown, stale or provisional resale evidence produces review rather than a profitable-deal claim.",
+    "evidenceMaxAgeDays": 90,
+    "valuationMaxAgeDays": 30,
+    "minimumComparableCount": 3
+  },
+  "models": [
+    {
+      "id": "canon_500d",
+      "label": "Canon EOS 500D",
+      "brand": "Canon",
+      "lensType": "interchangeable",
+      "aliases": [
+        "500d",
+        "eos 500d",
+        "eos500d",
+        "500 d",
+        "rebel t1i"
+      ]
+    },
+    {
+      "id": "canon_550d",
+      "label": "Canon EOS 550D",
+      "brand": "Canon",
+      "lensType": "interchangeable",
+      "aliases": [
+        "550d",
+        "eos 550d",
+        "eos550d",
+        "550 d",
+        "rebel t2i"
+      ]
+    },
+    {
+      "id": "canon_600d",
+      "label": "Canon EOS 600D",
+      "brand": "Canon",
+      "lensType": "interchangeable",
+      "aliases": [
+        "600d",
+        "eos 600d",
+        "eos600d",
+        "600 d",
+        "rebel t3i"
+      ]
+    },
+    {
+      "id": "canon_650d",
+      "label": "Canon EOS 650D",
+      "brand": "Canon",
+      "lensType": "interchangeable",
+      "aliases": [
+        "650d",
+        "eos 650d",
+        "eos650d",
+        "650 d",
+        "rebel t4i"
+      ]
+    },
+    {
+      "id": "canon_700d",
+      "label": "Canon EOS 700D",
+      "brand": "Canon",
+      "lensType": "interchangeable",
+      "aliases": [
+        "700d",
+        "eos 700d",
+        "eos700d",
+        "700 d",
+        "rebel t5i"
+      ]
+    },
+    {
+      "id": "canon_1000d",
+      "label": "Canon EOS 1000D",
+      "brand": "Canon",
+      "lensType": "interchangeable",
+      "aliases": [
+        "1000d",
+        "eos 1000d",
+        "eos1000d",
+        "1000 d",
+        "rebel xs"
+      ]
+    },
+    {
+      "id": "canon_1100d",
+      "label": "Canon EOS 1100D",
+      "brand": "Canon",
+      "lensType": "interchangeable",
+      "aliases": [
+        "1100d",
+        "eos 1100d",
+        "eos1100d",
+        "1100 d",
+        "rebel t3"
+      ]
+    },
+    {
+      "id": "canon_1200d",
+      "label": "Canon EOS 1200D",
+      "brand": "Canon",
+      "lensType": "interchangeable",
+      "aliases": [
+        "1200d",
+        "eos 1200d",
+        "eos1200d",
+        "1200 d",
+        "rebel t5"
+      ]
+    },
+    {
+      "id": "canon_1300d",
+      "label": "Canon EOS 1300D",
+      "brand": "Canon",
+      "lensType": "interchangeable",
+      "aliases": [
+        "1300d",
+        "eos 1300d",
+        "eos1300d",
+        "1300 d",
+        "rebel t6"
+      ]
+    },
+    {
+      "id": "canon_2000d",
+      "label": "Canon EOS 2000D",
+      "brand": "Canon",
+      "lensType": "interchangeable",
+      "aliases": [
+        "2000d",
+        "eos 2000d",
+        "eos2000d",
+        "2000 d",
+        "rebel t7"
+      ]
+    },
+    {
+      "id": "canon_4000d",
+      "label": "Canon EOS 4000D",
+      "brand": "Canon",
+      "lensType": "interchangeable",
+      "aliases": [
+        "4000d",
+        "eos 4000d",
+        "eos4000d",
+        "4000 d",
+        "rebel t100"
+      ]
+    },
+    {
+      "id": "canon_100d",
+      "label": "Canon EOS 100D",
+      "brand": "Canon",
+      "lensType": "interchangeable",
+      "aliases": [
+        "100d",
+        "eos 100d",
+        "eos100d",
+        "100 d",
+        "rebel sl1"
+      ]
+    },
+    {
+      "id": "canon_200d",
+      "label": "Canon EOS 200D",
+      "brand": "Canon",
+      "lensType": "interchangeable",
+      "aliases": [
+        "200d",
+        "eos 200d",
+        "eos200d",
+        "200 d",
+        "rebel sl2"
+      ],
+      "excludedAliases": [
+        "200d ii",
+        "200d mark ii",
+        "200d mark 2",
+        "200d mk2",
+        "200d mkii"
+      ]
+    },
+    {
+      "id": "canon_250d",
+      "label": "Canon EOS 250D",
+      "brand": "Canon",
+      "lensType": "interchangeable",
+      "aliases": [
+        "250d",
+        "eos 250d",
+        "eos250d",
+        "250 d",
+        "rebel sl3"
+      ]
+    },
+    {
+      "id": "canon_750d",
+      "label": "Canon EOS 750D",
+      "brand": "Canon",
+      "lensType": "interchangeable",
+      "aliases": [
+        "750d",
+        "eos 750d",
+        "eos750d",
+        "750 d",
+        "rebel t6i"
+      ]
+    },
+    {
+      "id": "canon_760d",
+      "label": "Canon EOS 760D",
+      "brand": "Canon",
+      "lensType": "interchangeable",
+      "aliases": [
+        "760d",
+        "eos 760d",
+        "eos760d",
+        "760 d",
+        "rebel t6s"
+      ]
+    },
+    {
+      "id": "canon_800d",
+      "label": "Canon EOS 800D",
+      "brand": "Canon",
+      "lensType": "interchangeable",
+      "aliases": [
+        "800d",
+        "eos 800d",
+        "eos800d",
+        "800 d",
+        "rebel t7i"
+      ]
+    },
+    {
+      "id": "canon_60d",
+      "label": "Canon EOS 60D",
+      "brand": "Canon",
+      "lensType": "interchangeable",
+      "aliases": [
+        "60d",
+        "eos 60d",
+        "eos60d",
+        "60 d"
+      ]
+    },
+    {
+      "id": "canon_70d",
+      "label": "Canon EOS 70D",
+      "brand": "Canon",
+      "lensType": "interchangeable",
+      "aliases": [
+        "70d",
+        "eos 70d",
+        "eos70d",
+        "70 d"
+      ]
+    },
+    {
+      "id": "canon_80d",
+      "label": "Canon EOS 80D",
+      "brand": "Canon",
+      "lensType": "interchangeable",
+      "aliases": [
+        "80d",
+        "eos 80d",
+        "eos80d",
+        "80 d"
+      ]
+    },
+    {
+      "id": "sony_rx100_m1",
+      "label": "Sony RX100 I",
+      "brand": "Sony",
+      "family": "sony_rx100",
+      "lensType": "integrated",
+      "aliases": [
+        "rx100 i",
+        "rx100i",
+        "rx100 m1",
+        "rx100m1",
+        "dsc-rx100m1",
+        "rx100 mark 1",
+        "rx100 mark i",
+        "rx100 mk1",
+        "rx100 mki",
+        "rx 100 m 1"
+      ]
+    },
+    {
+      "id": "sony_rx100_m2",
+      "label": "Sony RX100 II",
+      "brand": "Sony",
+      "family": "sony_rx100",
+      "lensType": "integrated",
+      "aliases": [
+        "rx100 ii",
+        "rx100ii",
+        "rx100 m2",
+        "rx100m2",
+        "dsc-rx100m2",
+        "rx100 mark 2",
+        "rx100 mark ii",
+        "rx100 mk2",
+        "rx100 mkii",
+        "rx 100 m 2"
+      ]
+    },
+    {
+      "id": "sony_rx100_m3",
+      "label": "Sony RX100 III",
+      "brand": "Sony",
+      "family": "sony_rx100",
+      "lensType": "integrated",
+      "aliases": [
+        "rx100 iii",
+        "rx100iii",
+        "rx100 m3",
+        "rx100m3",
+        "dsc-rx100m3",
+        "rx100 mark 3",
+        "rx100 mark iii",
+        "rx100 mk3",
+        "rx100 mkiii",
+        "rx 100 m 3"
+      ]
+    },
+    {
+      "id": "sony_rx100_m4",
+      "label": "Sony RX100 IV",
+      "brand": "Sony",
+      "family": "sony_rx100",
+      "lensType": "integrated",
+      "aliases": [
+        "rx100 iv",
+        "rx100iv",
+        "rx100 m4",
+        "rx100m4",
+        "dsc-rx100m4",
+        "rx100 mark 4",
+        "rx100 mark iv",
+        "rx100 mk4",
+        "rx100 mkiv",
+        "rx 100 m 4"
+      ]
+    },
+    {
+      "id": "sony_rx100_m5",
+      "label": "Sony RX100 V",
+      "brand": "Sony",
+      "family": "sony_rx100",
+      "lensType": "integrated",
+      "aliases": [
+        "rx100 v",
+        "rx100v",
+        "rx100 m5",
+        "rx100m5",
+        "dsc-rx100m5",
+        "rx100 mark 5",
+        "rx100 mark v",
+        "rx100 mk5",
+        "rx100 mkv",
+        "rx 100 m 5"
+      ]
+    },
+    {
+      "id": "sony_rx100_m6",
+      "label": "Sony RX100 VI",
+      "brand": "Sony",
+      "family": "sony_rx100",
+      "lensType": "integrated",
+      "aliases": [
+        "rx100 vi",
+        "rx100vi",
+        "rx100 m6",
+        "rx100m6",
+        "dsc-rx100m6",
+        "rx100 mark 6",
+        "rx100 mark vi",
+        "rx100 mk6",
+        "rx100 mkvi",
+        "rx 100 m 6"
+      ]
+    },
+    {
+      "id": "sony_rx100_m7",
+      "label": "Sony RX100 VII",
+      "brand": "Sony",
+      "family": "sony_rx100",
+      "lensType": "integrated",
+      "aliases": [
+        "rx100 vii",
+        "rx100vii",
+        "rx100 m7",
+        "rx100m7",
+        "dsc-rx100m7",
+        "rx100 mark 7",
+        "rx100 mark vii",
+        "rx100 mk7",
+        "rx100 mkvii",
+        "rx 100 m 7"
+      ]
+    },
+    {
+      "id": "sony_rx100_m5a",
+      "label": "Sony RX100 VA",
+      "brand": "Sony",
+      "family": "sony_rx100",
+      "lensType": "integrated",
+      "aliases": [
+        "rx100 va",
+        "rx100va",
+        "rx100m5a",
+        "rx100 m5a",
+        "dsc-rx100m5a"
+      ]
+    },
+    {
+      "id": "sony_a6000",
+      "label": "Sony A6000",
+      "brand": "Sony",
+      "lensType": "interchangeable",
+      "aliases": [
+        "a6000",
+        "a 6000",
+        "alpha 6000",
+        "alpha a6000",
+        "ilce-6000",
+        "ilce6000"
+      ]
+    },
+    {
+      "id": "sony_a6100",
+      "label": "Sony A6100",
+      "brand": "Sony",
+      "lensType": "interchangeable",
+      "aliases": [
+        "a6100",
+        "a 6100",
+        "alpha 6100",
+        "alpha a6100",
+        "ilce-6100",
+        "ilce6100"
+      ]
+    },
+    {
+      "id": "sony_a6300",
+      "label": "Sony A6300",
+      "brand": "Sony",
+      "lensType": "interchangeable",
+      "aliases": [
+        "a6300",
+        "a 6300",
+        "alpha 6300",
+        "alpha a6300",
+        "ilce-6300",
+        "ilce6300"
+      ]
+    },
+    {
+      "id": "sony_a6400",
+      "label": "Sony A6400",
+      "brand": "Sony",
+      "lensType": "interchangeable",
+      "aliases": [
+        "a6400",
+        "a 6400",
+        "alpha 6400",
+        "alpha a6400",
+        "ilce-6400",
+        "ilce6400"
+      ]
+    },
+    {
+      "id": "sony_a6500",
+      "label": "Sony A6500",
+      "brand": "Sony",
+      "lensType": "interchangeable",
+      "aliases": [
+        "a6500",
+        "a 6500",
+        "alpha 6500",
+        "alpha a6500",
+        "ilce-6500",
+        "ilce6500"
+      ]
+    },
+    {
+      "id": "canon_g7x_m1",
+      "label": "Canon PowerShot G7 X Mark I",
+      "brand": "Canon",
+      "family": "canon_g7x",
+      "lensType": "integrated",
+      "aliases": [
+        "g7x i",
+        "g7 x i",
+        "g7x mark 1",
+        "g7x mark i",
+        "g7 x mark i",
+        "g7 x mark 1",
+        "g7x mk1",
+        "g7x mki",
+        "g7x m1"
+      ]
+    },
+    {
+      "id": "canon_g7x_m2",
+      "label": "Canon PowerShot G7 X Mark II",
+      "brand": "Canon",
+      "family": "canon_g7x",
+      "lensType": "integrated",
+      "aliases": [
+        "g7x ii",
+        "g7 x ii",
+        "g7x mark 2",
+        "g7x mark ii",
+        "g7 x mark ii",
+        "g7 x mark 2",
+        "g7x mk2",
+        "g7x mkii",
+        "g7x m2"
+      ]
+    },
+    {
+      "id": "canon_g7x_m3",
+      "label": "Canon PowerShot G7 X Mark III",
+      "brand": "Canon",
+      "family": "canon_g7x",
+      "lensType": "integrated",
+      "aliases": [
+        "g7x iii",
+        "g7 x iii",
+        "g7x mark 3",
+        "g7x mark iii",
+        "g7 x mark iii",
+        "g7 x mark 3",
+        "g7x mk3",
+        "g7x mkiii",
+        "g7x m3"
+      ]
+    },
+    {
+      "id": "canon_g5x_m1",
+      "label": "Canon PowerShot G5 X Mark I",
+      "brand": "Canon",
+      "family": "canon_g5x",
+      "lensType": "integrated",
+      "aliases": [
+        "g5x i",
+        "g5 x i",
+        "g5x mark 1",
+        "g5x mark i",
+        "g5 x mark i",
+        "g5x mk1",
+        "g5x mki"
+      ]
+    },
+    {
+      "id": "canon_g5x_m2",
+      "label": "Canon PowerShot G5 X Mark II",
+      "brand": "Canon",
+      "family": "canon_g5x",
+      "lensType": "integrated",
+      "aliases": [
+        "g5x ii",
+        "g5 x ii",
+        "g5x mark 2",
+        "g5x mark ii",
+        "g5 x mark ii",
+        "g5x mk2",
+        "g5x mkii"
+      ]
+    },
+    {
+      "id": "canon_g9x_m1",
+      "label": "Canon PowerShot G9 X Mark I",
+      "brand": "Canon",
+      "family": "canon_g9x",
+      "lensType": "integrated",
+      "aliases": [
+        "g9x i",
+        "g9 x i",
+        "g9x mark 1",
+        "g9x mark i",
+        "g9 x mark i",
+        "g9x mk1",
+        "g9x mki"
+      ]
+    },
+    {
+      "id": "canon_g9x_m2",
+      "label": "Canon PowerShot G9 X Mark II",
+      "brand": "Canon",
+      "family": "canon_g9x",
+      "lensType": "integrated",
+      "aliases": [
+        "g9x ii",
+        "g9 x ii",
+        "g9x mark 2",
+        "g9x mark ii",
+        "g9 x mark ii",
+        "g9x mk2",
+        "g9x mkii"
+      ]
+    },
+    {
+      "id": "nikon_d3100",
+      "label": "Nikon D3100",
+      "brand": "Nikon",
+      "lensType": "interchangeable",
+      "aliases": [
+        "d3100",
+        "d 3100",
+        "nikon d3100"
+      ]
+    },
+    {
+      "id": "nikon_d3200",
+      "label": "Nikon D3200",
+      "brand": "Nikon",
+      "lensType": "interchangeable",
+      "aliases": [
+        "d3200",
+        "d 3200",
+        "nikon d3200"
+      ]
+    },
+    {
+      "id": "nikon_d3300",
+      "label": "Nikon D3300",
+      "brand": "Nikon",
+      "lensType": "interchangeable",
+      "aliases": [
+        "d3300",
+        "d 3300",
+        "nikon d3300"
+      ]
+    },
+    {
+      "id": "nikon_d3400",
+      "label": "Nikon D3400",
+      "brand": "Nikon",
+      "lensType": "interchangeable",
+      "aliases": [
+        "d3400",
+        "d 3400",
+        "nikon d3400"
+      ]
+    },
+    {
+      "id": "nikon_d3500",
+      "label": "Nikon D3500",
+      "brand": "Nikon",
+      "lensType": "interchangeable",
+      "aliases": [
+        "d3500",
+        "d 3500",
+        "nikon d3500"
+      ]
+    },
+    {
+      "id": "nikon_d5100",
+      "label": "Nikon D5100",
+      "brand": "Nikon",
+      "lensType": "interchangeable",
+      "aliases": [
+        "d5100",
+        "d 5100",
+        "nikon d5100"
+      ]
+    },
+    {
+      "id": "nikon_d5200",
+      "label": "Nikon D5200",
+      "brand": "Nikon",
+      "lensType": "interchangeable",
+      "aliases": [
+        "d5200",
+        "d 5200",
+        "nikon d5200"
+      ]
+    },
+    {
+      "id": "nikon_d5300",
+      "label": "Nikon D5300",
+      "brand": "Nikon",
+      "lensType": "interchangeable",
+      "aliases": [
+        "d5300",
+        "d 5300",
+        "nikon d5300"
+      ]
+    },
+    {
+      "id": "nikon_d5500",
+      "label": "Nikon D5500",
+      "brand": "Nikon",
+      "lensType": "interchangeable",
+      "aliases": [
+        "d5500",
+        "d 5500",
+        "nikon d5500"
+      ]
+    },
+    {
+      "id": "nikon_d5600",
+      "label": "Nikon D5600",
+      "brand": "Nikon",
+      "lensType": "interchangeable",
+      "aliases": [
+        "d5600",
+        "d 5600",
+        "nikon d5600"
+      ]
+    },
+    {
+      "id": "nikon_d7100",
+      "label": "Nikon D7100",
+      "brand": "Nikon",
+      "lensType": "interchangeable",
+      "aliases": [
+        "d7100",
+        "d 7100",
+        "nikon d7100"
+      ]
+    },
+    {
+      "id": "nikon_d7200",
+      "label": "Nikon D7200",
+      "brand": "Nikon",
+      "lensType": "interchangeable",
+      "aliases": [
+        "d7200",
+        "d 7200",
+        "nikon d7200"
+      ]
+    },
+    {
+      "id": "panasonic_tz60",
+      "label": "Panasonic Lumix TZ60",
+      "brand": "Panasonic",
+      "lensType": "integrated",
+      "aliases": [
+        "tz60",
+        "tz 60",
+        "lumix tz60",
+        "dmc-tz60",
+        "dc-tz60"
+      ]
+    },
+    {
+      "id": "panasonic_tz70",
+      "label": "Panasonic Lumix TZ70",
+      "brand": "Panasonic",
+      "lensType": "integrated",
+      "aliases": [
+        "tz70",
+        "tz 70",
+        "lumix tz70",
+        "dmc-tz70",
+        "dc-tz70"
+      ]
+    },
+    {
+      "id": "panasonic_tz80",
+      "label": "Panasonic Lumix TZ80",
+      "brand": "Panasonic",
+      "lensType": "integrated",
+      "aliases": [
+        "tz80",
+        "tz 80",
+        "lumix tz80",
+        "dmc-tz80",
+        "dc-tz80"
+      ]
+    },
+    {
+      "id": "panasonic_tz90",
+      "label": "Panasonic Lumix TZ90",
+      "brand": "Panasonic",
+      "lensType": "integrated",
+      "aliases": [
+        "tz90",
+        "tz 90",
+        "lumix tz90",
+        "dmc-tz90",
+        "dc-tz90"
+      ]
+    },
+    {
+      "id": "panasonic_tz100",
+      "label": "Panasonic Lumix TZ100",
+      "brand": "Panasonic",
+      "lensType": "integrated",
+      "aliases": [
+        "tz100",
+        "tz 100",
+        "lumix tz100",
+        "dmc-tz100",
+        "dc-tz100"
+      ]
+    },
+    {
+      "id": "panasonic_tz200",
+      "label": "Panasonic Lumix TZ200",
+      "brand": "Panasonic",
+      "lensType": "integrated",
+      "aliases": [
+        "tz200",
+        "tz 200",
+        "lumix tz200",
+        "dmc-tz200",
+        "dc-tz200"
+      ]
+    },
+    {
+      "id": "panasonic_gx80",
+      "label": "Panasonic Lumix GX80",
+      "brand": "Panasonic",
+      "lensType": "interchangeable",
+      "aliases": [
+        "gx80",
+        "gx 80",
+        "lumix gx80",
+        "dmc-gx80",
+        "dc-gx80"
+      ]
+    },
+    {
+      "id": "panasonic_gx9",
+      "label": "Panasonic Lumix GX9",
+      "brand": "Panasonic",
+      "lensType": "interchangeable",
+      "aliases": [
+        "gx9",
+        "gx 9",
+        "lumix gx9",
+        "dmc-gx9",
+        "dc-gx9"
+      ]
+    },
+    {
+      "id": "panasonic_g80",
+      "label": "Panasonic Lumix G80",
+      "brand": "Panasonic",
+      "lensType": "interchangeable",
+      "aliases": [
+        "g80",
+        "g 80",
+        "lumix g80",
+        "dmc-g80",
+        "dc-g80"
+      ]
+    },
+    {
+      "id": "fujifilm_xt20",
+      "label": "Fujifilm X-T20",
+      "brand": "Fujifilm",
+      "lensType": "interchangeable",
+      "aliases": [
+        "xt20",
+        "x-t20",
+        "x t20"
+      ]
+    },
+    {
+      "id": "fujifilm_xt30",
+      "label": "Fujifilm X-T30",
+      "brand": "Fujifilm",
+      "lensType": "interchangeable",
+      "aliases": [
+        "xt30",
+        "x-t30",
+        "x t30"
+      ],
+      "excludedAliases": [
+        "x-t30 ii",
+        "xt30 ii",
+        "xt30ii",
+        "xt30 mark ii"
+      ]
+    },
+    {
+      "id": "fujifilm_xt30ii",
+      "label": "Fujifilm X-T30 II",
+      "brand": "Fujifilm",
+      "lensType": "interchangeable",
+      "aliases": [
+        "xt30ii",
+        "x-t30 ii",
+        "x t30 ii",
+        "xt30 ii",
+        "xt30 mark ii",
+        "x-t30 mark ii"
+      ]
+    },
+    {
+      "id": "fujifilm_xt2",
+      "label": "Fujifilm X-T2",
+      "brand": "Fujifilm",
+      "lensType": "interchangeable",
+      "aliases": [
+        "xt2",
+        "x-t2",
+        "x t2"
+      ]
+    },
+    {
+      "id": "fujifilm_xe2",
+      "label": "Fujifilm X-E2",
+      "brand": "Fujifilm",
+      "lensType": "interchangeable",
+      "aliases": [
+        "xe2",
+        "x-e2",
+        "x e2"
+      ]
+    },
+    {
+      "id": "fujifilm_xe3",
+      "label": "Fujifilm X-E3",
+      "brand": "Fujifilm",
+      "lensType": "interchangeable",
+      "aliases": [
+        "xe3",
+        "x-e3",
+        "x e3"
+      ]
+    },
+    {
+      "id": "olympus_em10_m2",
+      "label": "Olympus OM-D E-M10 Mark II",
+      "brand": "Olympus",
+      "family": "olympus_em10",
+      "lensType": "interchangeable",
+      "aliases": [
+        "e-m10 ii",
+        "em10 ii",
+        "em10ii",
+        "e-m10 mark ii",
+        "em10 mark 2",
+        "e m10 mark 2",
+        "em10 mk2"
+      ]
+    },
+    {
+      "id": "olympus_em10_m3",
+      "label": "Olympus OM-D E-M10 Mark III",
+      "brand": "Olympus",
+      "family": "olympus_em10",
+      "lensType": "interchangeable",
+      "aliases": [
+        "e-m10 iii",
+        "em10 iii",
+        "em10iii",
+        "e-m10 mark iii",
+        "em10 mark 3",
+        "e m10 mark 3",
+        "em10 mk3"
+      ]
+    },
+    {
+      "id": "olympus_em10_m4",
+      "label": "Olympus OM-D E-M10 Mark IV",
+      "brand": "Olympus",
+      "family": "olympus_em10",
+      "lensType": "interchangeable",
+      "aliases": [
+        "e-m10 iv",
+        "em10 iv",
+        "em10iv",
+        "e-m10 mark iv",
+        "em10 mark 4",
+        "e m10 mark 4",
+        "em10 mk4"
+      ]
+    },
+    {
+      "id": "ricoh_gr_m2",
+      "label": "Ricoh GR II",
+      "brand": "Ricoh",
+      "family": "ricoh_gr",
+      "lensType": "integrated",
+      "aliases": [
+        "ricoh gr ii",
+        "ricoh grii",
+        "gr ii",
+        "grii"
+      ]
+    },
+    {
+      "id": "ricoh_gr_m3",
+      "label": "Ricoh GR III",
+      "brand": "Ricoh",
+      "family": "ricoh_gr",
+      "lensType": "integrated",
+      "aliases": [
+        "ricoh gr iii",
+        "ricoh griii",
+        "gr iii",
+        "griii"
+      ],
+      "excludedAliases": [
+        "gr iiix",
+        "griiix",
+        "gr iii x",
+        "gr3x"
+      ]
+    }
+  ],
+  "ambiguousFamilies": [
+    {
+      "id": "sony_rx100",
+      "aliases": [
+        "rx100",
+        "rx 100"
+      ],
+      "note": "Generation missing; do not assume Mark I."
+    },
+    {
+      "id": "canon_g7x",
+      "aliases": [
+        "g7x",
+        "g7 x"
+      ],
+      "note": "Generation missing; do not assume Mark I."
+    },
+    {
+      "id": "canon_g5x",
+      "aliases": [
+        "g5x",
+        "g5 x"
+      ],
+      "note": "Generation missing; do not assume Mark I."
+    },
+    {
+      "id": "canon_g9x",
+      "aliases": [
+        "g9x",
+        "g9 x"
+      ],
+      "note": "Generation missing; do not assume Mark I."
+    },
+    {
+      "id": "olympus_em10",
+      "aliases": [
+        "e-m10",
+        "em10",
+        "e m10"
+      ],
+      "note": "Generation missing; do not assume Mark I."
+    },
+    {
+      "id": "ricoh_gr",
+      "aliases": [
+        "ricoh gr"
+      ],
+      "note": "Generation missing; distinguish GR, GR Digital and GR IIIx."
+    }
+  ],
+  "evidence": [
+    {
+      "id": "ebay-rx100iii-800772850968",
+      "modelId": "sony_rx100_m3",
+      "configuration": "integrated_lens",
+      "kind": "sold",
+      "status": "observed_sold_price",
+      "priceConfirmed": true,
+      "url": "https://www.ebay.co.uk/itm/800772850968",
+      "soldAt": "2026-10-15",
+      "observedAt": "2026-12-01",
+      "currency": "GBP",
+      "itemPricePence": 22260,
+      "condition": "used",
+      "format": "auction",
+      "bids": 38,
+      "sellerType": "private",
+      "location": "United Kingdom",
+      "buyerProtectionExcluded": true,
+      "notes": "Public sold page; displayed total and protection fee vary by retrieval location. Their difference is £222.60. Completion/payment and full condition have not been independently verified."
+    },
+    {
+      "id": "ebay-rx100iii-307200778841",
+      "modelId": "sony_rx100_m3",
+      "configuration": "integrated_lens",
+      "kind": "sold",
+      "status": "observed_sold_price",
+      "priceConfirmed": true,
+      "url": "https://www.ebay.co.uk/itm/307200778841",
+      "soldAt": "2026-09-27",
+      "observedAt": "2026-12-01",
+      "currency": "GBP",
+      "itemPricePence": 26499,
+      "condition": "used",
+      "format": "fixed_price",
+      "sellerType": "business",
+      "location": "United Kingdom",
+      "notes": "Page explicitly says sold at £264.99. Dealer presentation and actual condition may differ from an individual resale."
+    },
+    {
+      "id": "ebay-rx100iii-127722811579",
+      "modelId": "sony_rx100_m3",
+      "configuration": "integrated_lens",
+      "kind": "sold",
+      "status": "observed_sold_price",
+      "priceConfirmed": true,
+      "url": "https://www.ebay.co.uk/itm/127722811579",
+      "soldAt": "2026-10-06",
+      "observedAt": "2026-12-01",
+      "currency": "GBP",
+      "itemPricePence": 31695,
+      "condition": "used",
+      "format": "fixed_price",
+      "sellerType": "private",
+      "location": "United Kingdom",
+      "buyerProtectionExcluded": true,
+      "notes": "Displayed £330.10 included £13.15 protection in one retrieval. Higher observation is not the proposed resale floor; condition/completion still need review."
+    },
+    {
+      "id": "ebay-d5300-kit-178527023650",
+      "modelId": "nikon_d5300",
+      "configuration": "kit_18_55",
+      "kind": "sold",
+      "status": "observed_sold_price",
+      "priceConfirmed": true,
+      "url": "https://www.ebay.co.uk/itm/178527023650",
+      "soldAt": "2026-10-03",
+      "observedAt": "2026-12-01",
+      "currency": "GBP",
+      "itemPricePence": 20000,
+      "condition": "used",
+      "format": "auction",
+      "bids": 12,
+      "sellerType": "business",
+      "location": "United Kingdom",
+      "notes": "Includes Nikkor 18–55mm VR. Does not establish a body-only price or the value of other lens bundles."
+    },
+    {
+      "id": "ebay-d5300-kit-287619859007",
+      "modelId": "nikon_d5300",
+      "configuration": "kit_18_55",
+      "kind": "sold",
+      "status": "observed_sold_price",
+      "priceConfirmed": true,
+      "url": "https://www.ebay.co.uk/itm/287619859007",
+      "soldAt": "2026-10-02",
+      "observedAt": "2026-12-01",
+      "currency": "GBP",
+      "itemPricePence": 22000,
+      "condition": "used",
+      "format": "fixed_price",
+      "sellerType": "private",
+      "location": "United Kingdom",
+      "buyerProtectionExcluded": true,
+      "notes": "£229.58 displayed includes £9.58 protection. Nikkor 18–55mm VR and two batteries; seller described good working order."
+    },
+    {
+      "id": "ebay-200d-kit-178518799683",
+      "modelId": "canon_200d",
+      "configuration": "kit_18_55",
+      "kind": "sold",
+      "status": "price_unconfirmed",
+      "priceConfirmed": false,
+      "url": "https://www.ebay.co.uk/itm/178518799683",
+      "soldAt": "2026-09-27",
+      "observedAt": "2026-12-01",
+      "currency": "GBP",
+      "displayedItemPricePence": 28779,
+      "condition": "used",
+      "format": "best_offer_available",
+      "location": "United Kingdom",
+      "notes": "Sold page with Best Offer available; actual transaction price is not established. Excluded from approved comparable counts."
+    },
+    {
+      "id": "ebay-g7xii-398304583182",
+      "modelId": "canon_g7x_m2",
+      "configuration": "integrated_lens",
+      "kind": "sold",
+      "status": "observed_sold_price",
+      "priceConfirmed": true,
+      "url": "https://www.ebay.co.uk/itm/398304583182",
+      "soldAt": "2026-08-26",
+      "observedAt": "2026-12-01",
+      "currency": "GBP",
+      "itemPricePence": 75814,
+      "condition": "used",
+      "format": "auction",
+      "bids": 4,
+      "sellerType": "private",
+      "location": "United Kingdom",
+      "buyerProtectionExcluded": true,
+      "notes": "Includes tripod. Older than the 90-day default evidence window on the research date; retained as context, not a current approved valuation."
+    },
+    {
+      "id": "ebay-g7xii-880064324895",
+      "modelId": "canon_g7x_m2",
+      "configuration": "integrated_lens",
+      "kind": "sold",
+      "status": "relisted",
+      "priceConfirmed": false,
+      "relisted": true,
+      "url": "https://www.ebay.co.uk/itm/880064324895",
+      "soldAt": "2026-11-06",
+      "observedAt": "2026-12-01",
+      "currency": "GBP",
+      "displayedItemPricePence": 82000,
+      "condition": "used",
+      "format": "auction",
+      "bids": 41,
+      "sellerType": "business",
+      "location": "United Kingdom",
+      "notes": "Page says the item or one like it was relisted. Not counted as a price-confirmed comparable."
+    }
+  ],
+  "estimates": [
+    {
+      "modelId": "sony_rx100_m3",
+      "configuration": "integrated_lens",
+      "currency": "GBP",
+      "resaleValuePence": 22000,
+      "status": "provisional",
+      "asOf": "2026-12-01",
+      "validUntil": "2026-12-31",
+      "evidenceIds": [
+        "ebay-rx100iii-800772850968",
+        "ebay-rx100iii-307200778841",
+        "ebay-rx100iii-127722811579"
+      ],
+      "notes": "Judgment rounded below the lowest inspected auction. Public-page evidence and full condition still require review; never auto-approve from this seed."
+    },
+    {
+      "modelId": "nikon_d5300",
+      "configuration": "kit_18_55",
+      "currency": "GBP",
+      "resaleValuePence": 19000,
+      "status": "provisional",
+      "asOf": "2026-12-01",
+      "validUntil": "2026-12-31",
+      "evidenceIds": [
+        "ebay-d5300-kit-178527023650",
+        "ebay-d5300-kit-287619859007"
+      ],
+      "notes": "Conservative working estimate below two October kit observations. Only two comparable records; no body-only value inferred."
+    }
+  ],
+  "notes": [
+    "Existing Canon presets and their 7 October 2026 trial asking caps are maintained separately.",
+    "Sold-page evidence is not a promise of payment completion or a future resale price.",
+    "Best Offer accepted, active multi-quantity sold counters, dealer asking prices and ended-unavailable listings do not establish a known sold amount.",
+    "All source observations were checked read-only. No purchases, notifications or saved search activation were performed."
+  ]
+}

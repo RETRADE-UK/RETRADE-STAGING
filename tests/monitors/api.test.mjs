@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import { publicSession } from './public-fixtures.mjs';
 import { seal } from '../../worker/monitors/src/connection.mjs';
-import { canonBenchmark } from '../../worker/monitors/src/contracts.mjs';
+import { canonBenchmark, createRecipe } from '../../worker/monitors/src/contracts.mjs';
+import { cameraPresetManifest } from '../../worker/monitors/src/camera-presets.mjs';
 
 // Execute the actual handler with all transport substituted. No staging account,
 // source traffic, subscription secrets or notification provider is contacted.
@@ -32,6 +33,65 @@ function transport(respond) {
   };
   return calls;
 }
+test('saved-search parsing preserves filters and refuses unsupported facets before any provider request',async()=>{
+ const calls=transport(path=>path==='/auth/v1/user'?{id:user}:undefined);
+ const url='https://www.vinted.co.uk/catalog?catalog[]=3075&brand_ids[]=217414&status_ids[]=2&price_from=50.01&price_to=100&currency=GBP&order=newest_first';
+ assert.equal((await post({op:'parseSearchUrl',url},false)).status,401);
+ const response=await post({op:'parseSearchUrl',url});
+ assert.equal(response.status,200);
+ const {search}=await response.json();
+ assert.equal(search.searchText,'');
+ assert.equal(search.minPricePence,5001);
+ assert.equal(search.maxPricePence,10000);
+ assert.deepEqual(search.facets.catalogIds,[3075]);
+ assert.deepEqual(search.facets.brandIds,[217414]);
+ assert.deepEqual(search.facets.statusIds,[2]);
+ assert.equal((await post({op:'parseSearchUrl',url:url+'&video_game_platform_ids[]=8'})).status,400);
+ assert.equal((await post({op:'parseSearchUrl',url:'https://example.com/catalog'})).status,400);
+ assert(calls.every(c=>c.path==='/auth/v1/user'));
+});
+test('camera starter installation is owner-scoped, idempotent and creates paused recipes',async()=>{
+ const saved=[];
+ const calls=transport((path,body)=>{
+  if(path==='/auth/v1/user')return {id:user};
+  if(path.startsWith('/rest/v1/monitor_recipes?')){assert(path.includes('user_id=eq.'+user));return saved;}
+  if(path.endsWith('/rpc/monitor_save')){
+   assert.equal(body.p_user,user);assert.equal(body.p_data.enabled,false);assert.equal(body.p_data.notifications,false);
+   const row={id:String(saved.length),preset_key:body.p_preset};saved.push(row);return row;
+  }
+ });
+ const preview=await (await post({op:'cameraPresets'})).json();
+ assert.equal(preview.presets.length,6);assert.equal(saved.length,0);
+ const first=await (await post({op:'installCameraPresets',user_id:'foreign'})).json();
+ assert.equal(first.created,cameraPresetManifest().presets.length);
+ const repeat=await (await post({op:'installCameraPresets'})).json();
+ assert.equal(repeat.created,0);assert.equal(repeat.existing,6);
+ assert.equal(calls.filter(c=>c.path.endsWith('/rpc/monitor_save')).length,6);
+});
+test('manual URL check uses its saved prices even when a wider peer is enabled',async()=>{
+ const key=Buffer.alloc(32,42).toString('base64');
+ const ciphertext=await seal(publicSession(),key,user);
+ const recipe=max=>createRecipe({searchUrl:'https://www.vinted.co.uk/catalog?catalog[]=3075&price_from=51&price_to='+max+'&currency=GBP&order=newest_first'});
+ const selected={id,user_id:user,revision:1,recipe:recipe(100)};
+ const calls=transport((path,body)=>{
+  if(path==='/auth/v1/user')return {id:user};
+  if(path.startsWith('/rest/v1/monitor_recipes?'))return path.includes('enabled=eq.true')?[{...selected,id:'peer',recipe:recipe(500)}]:[selected];
+  if(path.endsWith('/rpc/monitor_session_claim'))return {accepted:true,checkId:id};
+  if(path.endsWith('/rpc/monitor_public_snapshot'))return {mode:'public',state:'verified',ciphertext,generation:id,expiresAt:new Date(Date.now()+3600000).toISOString()};
+  if(path.endsWith('/rpc/monitor_connection_key'))return key;
+  if(path.startsWith('/svc-catalogue/items?')){
+   const params=new URL('https://fixture.test'+path).searchParams;
+   assert.equal(params.get('price_from'),'51.00');assert.equal(params.get('price_to'),'100.00');assert.equal(params.has('search_text'),false);
+   return {items:[{id:123,title:'Sony RX100 III',price:{amount:'80',currency_code:'GBP'}}]};
+  }
+  if(path.endsWith('/rpc/monitor_public_session_save'))return true;
+  if(path.endsWith('/rpc/monitor_saved_session_finish')){assert.equal(body.p_items.length,1);return {saved:1};}
+  if(path.endsWith('/rpc/monitor_connection_status'))return {state:'verified',canStart:true};
+ });
+ const response=await post({op:'catalogueSample',id});
+ assert.equal(response.status,200);assert.equal((await response.json()).saved,1);
+ assert.equal(calls.filter(c=>c.path.startsWith('/svc-catalogue/items?')).length,1);
+});
 test('user and cron routes reject unauthenticated calls without source traffic', async () => {
   const calls = transport(path => path.endsWith('/rpc/monitor_config') ? config : undefined);
   assert.equal((await post({ op: 'feed', id }, false)).status, 401);

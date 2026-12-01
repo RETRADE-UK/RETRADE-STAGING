@@ -97,7 +97,8 @@ export function normalizeListing(raw, { observedAt, detailComplete = false, rati
     // Provider 'total_item_price' has no validated delivery-cost guarantee.
     // Do not present it as landed cost or use it for buy scoring.
     condition: listingCondition(raw, listingId),
-    brand: text(first(raw.brand_title, raw.brand?.title, raw.brand)), imageUrls: images,
+    brand: text(first(raw.brand_title, raw.brand?.title, typeof raw.brand==='string'?raw.brand:null,
+      isRecord(raw.item_box) && id(raw.item_box.item_id)===listingId?raw.item_box.first_line:null)), imageUrls: images,
     seller: normalizeSeller(first(raw.user, raw.seller), { ratingScale }),
     observedAt: new Date(observedAt).toISOString(), detailComplete: detailComplete === true
   };

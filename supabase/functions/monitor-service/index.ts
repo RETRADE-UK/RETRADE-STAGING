@@ -18,6 +18,9 @@ import { managedPublicConnection, persistPublicSession, publicConnectionDiagnost
 import { createPublicSession } from "../../../worker/monitors/src/adapters/vinted-public-session.mjs";
 import { automaticScan } from "../../../worker/monitors/src/automatic.mjs";
 import { canonTierPresets } from "../../../worker/monitors/src/presets.mjs";
+import { parseVintedSearchUrl, buildVintedSearchParams } from "../../../worker/monitors/src/search-link.mjs";
+import { groupSourcePriceScope } from "../../../worker/monitors/src/recipe-source.mjs";
+import { cameraPresetManifest } from "../../../worker/monitors/src/camera-presets.mjs";
 const url = Deno.env.get("SUPABASE_URL")!;
 const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const cors = {
@@ -159,8 +162,8 @@ async function pushBatch(c: any) {
 async function checkOwnedCatalogue(userId: string,input: any) {
   const monitor=input.id?await own(userId,input.id):(await db("monitor_recipes?user_id=eq."+eq(userId)+"&archived=eq.false&order=created_at.asc&limit=1"))[0];
   if(!monitor || monitor.archived) throw new TypeError("Create a monitor before checking catalogue access.");
-  const searchText=input.op==='catalogueSample'?input.searchText:monitor.recipe.searchTerms[0];
-  if(!monitor.recipe.searchTerms.includes(searchText)) throw new TypeError("Choose a saved search from this monitor.");
+  const searchText=monitor.recipe.searchUrl?undefined:input.op==='catalogueSample'?input.searchText:monitor.recipe.searchTerms[0];
+  if(!monitor.recipe.searchUrl && !monitor.recipe.searchTerms.includes(searchText)) throw new TypeError("Choose a saved search from this monitor.");
   const claim=await rpc("monitor_session_claim",{p_user:userId});
   if(!claim.accepted) return {status:'rate_limited',message:'Please wait before checking again.',retryAt:claim.retryAt,connection:await rpc('monitor_connection_status',{p_user:userId})};
   const managed=await managedPublicConnection({rpc,request:fetch,userId,manual:true});
@@ -171,12 +174,13 @@ async function checkOwnedCatalogue(userId: string,input: any) {
       ...(input.op==='catalogueCheck'?{diagnostics:{stage:'renewal',httpStatus:managed.httpStatus||null,failure:managed.diagnostics||null}}:{}),
       retryAt:managed.retryAt||claim.retryAt,connection:await rpc('monitor_connection_status',{p_user:userId})};
   }
-  const peers=(await db('monitor_recipes?user_id=eq.'+eq(userId)+'&archived=eq.false&enabled=eq.true'))
-    .filter((m:any)=>JSON.stringify(m.recipe.searchTerms)===JSON.stringify(monitor.recipe.searchTerms));
+  const peers=await db('monitor_recipes?user_id=eq.'+eq(userId)+'&archived=eq.false&enabled=eq.true');
   peers.push(monitor);
-  const sourceRecipe={...monitor.recipe,minPricePence:Math.min(...peers.map((m:any)=>m.recipe.minPricePence)),
-    maxPricePence:peers.some((m:any)=>m.recipe.maxPricePence===null)?null:Math.max(...peers.map((m:any)=>m.recipe.maxPricePence))};
-  const result=await checkSession({request:fetch,publicSession:managed.session,recipe:monitor.recipe,sourceRecipe,searchText});
+  // Manual URL checks inspect the exact saved filters. A widened URL would
+  // contradict its own immutable price fields; only keyword diagnostics share
+  // their peer price scope. Automatic scans widen query parameters separately.
+  const sourceRecipe=monitor.recipe.searchUrl?monitor.recipe:{...monitor.recipe,...groupSourcePriceScope(peers,monitor)};
+  const result=await checkSession({request:fetch,publicSession:managed.session,recipe:monitor.recipe,sourceRecipe,searchText,candidateLinkSearch:true});
   if(result.httpStatus===200 && !await persistPublicSession({rpc,userId,generation:managed.generation,session:managed.session}))
     throw new Error('Catalogue connection changed during the check. Refresh its status.');
   const saved=await rpc('monitor_saved_session_finish',{p_user:userId,p_generation:managed.generation,p_check:claim.checkId,
@@ -200,7 +204,7 @@ async function tick(c: any) {
     return { busy: true };
   try {
     let scan: any;
-    try { scan = await automaticScan({ rpc, db, request: fetch, token }); }
+    try { scan = await automaticScan({ rpc, request: fetch, token, candidateLinkSearch:true }); }
     catch { scan = { error: "scan_unavailable" }; }
     await pushBatch(c);
     return { ok: true, ...scan };
@@ -261,10 +265,16 @@ Deno.serve(async (req) => {
         // Explicit operator diagnostic only. Never clears the activation gate,
         // starts jobs, retries a refusal or accepts an arbitrary destination.
         try {
+          const linkSearch=input.searchUrl?parseVintedSearchUrl(input.searchUrl):null;
+          if (linkSearch) buildVintedSearchParams(linkSearch);
           const {session}=await createPublicSession({request:fetch});
-          const source = createVintedSource({ request: fetch, publicSession:session, timeoutMs: 10000 });
-          const page = await source.searchPage({ searchText: "Canon", minPricePence:0,maxPricePence:16000,perPage:50 });
-          return reply({ reachable: true, count: page.rawCount, conditions:page.listings.filter(x=>x.condition).length, checkedAt: new Date().toISOString() });
+          const source = createVintedSource({ request: fetch, publicSession:session, timeoutMs: 10000, candidateLinkSearch:true });
+          const page = await source.searchPage({ ...(linkSearch?{linkSearch}:{searchText:"Canon",minPricePence:0,maxPricePence:16000}),perPage:50 });
+          const prices=page.listings.map(x=>x.itemPricePence).filter(x=>Number.isSafeInteger(x));
+          return reply({ reachable: true, count: page.rawCount, conditions:page.listings.filter(x=>x.condition).length,
+            minPricePence:prices.length?Math.min(...prices):null,maxPricePence:prices.length?Math.max(...prices):null,
+            currencies:[...new Set(page.listings.map(x=>x.currency))],
+            checkedAt: new Date().toISOString() });
         } catch (error) {
           return reply({ reachable: false, httpStatus: (error as any).status ?? null,
             reason: (error as any).code || "contract_failure", checkedAt: new Date().toISOString() });
@@ -284,6 +294,25 @@ Deno.serve(async (req) => {
     const user = await auth.json();
     if (!user.id) return reply({ error: "Unauthorized" }, 401);
     const anonymous = user.is_anonymous === true;
+    if (input.op === "parseSearchUrl") {
+      const search=parseVintedSearchUrl(input.url);
+      buildVintedSearchParams(search); // Refuse any facet the catalogue cannot carry.
+      const facets=Object.fromEntries(Object.entries(search).filter(([key])=>key.endsWith('Ids')));
+      return reply({search:{canonicalUrl:search.canonicalUrl,searchText:search.searchText,
+        minPricePence:search.minPricePence,maxPricePence:search.maxPricePence,facets}});
+    }
+    if (input.op === "cameraPresets") return reply(cameraPresetManifest());
+    if (input.op === "installCameraPresets") {
+      const manifest=cameraPresetManifest();
+      const previous=await db("monitor_recipes?user_id=eq."+user.id+"&select=id,preset_key");
+      const keys=new Set(previous.map((m:any)=>m.preset_key));
+      const missing=manifest.presets.filter(tier=>!keys.has(tier.key));
+      if (previous.length+missing.length>30) throw new TypeError("Monitor limit reached (30). The camera set needs "+missing.length+" free slots.");
+      for (const tier of missing) await rpc("monitor_save",{p_user:user.id,p_id:null,p_revision:null,
+        p_data:monitorInput({...tier.data,enabled:false,notifications:false},{candidateLinkSearch:true}),p_preset:tier.key});
+      return reply({created:missing.length,existing:manifest.presets.length-missing.length,
+        message:missing.length?"Added "+missing.length+" paused camera monitors. Review their rules, then enable the searches you want.":"The camera starter set is already saved. Existing settings were kept."});
+    }
     if (input.op === "connectionAutomatic") {
       if (anonymous || typeof input.enabled !== 'boolean') return reply({error:'Registered account and enabled setting required'},403);
       if (input.enabled) await rpc("monitor_trial_start",{p_user:user.id});
@@ -327,7 +356,7 @@ Deno.serve(async (req) => {
       }
       return reply({
         monitors,
-        capabilities: { sessionCheck: true, persistentConnection: true, publicCatalogue:true, automaticMonitoring: true },
+        capabilities: { sessionCheck: true, persistentConnection: true, publicCatalogue:true, automaticMonitoring: true, savedSearchUrls:true, cameraPresets:true },
         connection,
         pushDevices: anonymous ? [] : await rpc("monitor_push_status",{p_user:user.id}),
         canonModels: canon.models.map((model: any) => model.id),
@@ -343,7 +372,7 @@ Deno.serve(async (req) => {
       });
     }
     if (input.op === "save") {
-      const data = monitorInput(input);
+      const data = monitorInput(input,{candidateLinkSearch:true});
       if (anonymous) {
         data.enabled = false;
         data.notifications = false;
