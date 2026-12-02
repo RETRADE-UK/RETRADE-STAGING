@@ -3,6 +3,19 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const {chromium}=require('playwright'),XLSX=require('../assets/vendor/sheetjs-0.20.3/xlsx.full.min.js');
 const {open,settled}=require('./startup-browser.cjs');
 
+async function chooseReportFormat(page,label,context,consoleErrors){
+  console.log('EXPORT',context,label);
+  const dialog=page.locator('#tax-export-dialog');
+  try{
+    await dialog.waitFor({state:'visible'});
+    const [download]=await Promise.all([page.waitForEvent('download'),dialog.getByRole('button',{name:new RegExp('^'+label)}).click()]);
+    // close() removes the open state before its queued close event removes the
+    // node. The next programmatic legacy opener must await the real cleanup.
+    await dialog.waitFor({state:'detached'});
+    return download;
+  }catch(error){throw new Error(context+' '+label+' download failed: '+error.message+'; browser console: '+JSON.stringify(consoleErrors));}
+}
+
 async function downloadBytes(download,page){
   const failure=await download.failure();
   if(!failure)return fs.readFileSync(await download.path());
@@ -332,6 +345,7 @@ async function chooseMonth(page,value){
   try{
     for(const mobile of [false,true]){
       const {page,context,errors}=await open(browser,{signedIn:true,mobile,timezoneId:mobile?'America/Los_Angeles':'Europe/London'});await settled(page);await page.evaluate(()=>window.__rtEnsureView('tax'));
+      const exportConsoleErrors=[];page.on('console',message=>{if(message.type()==='error')exportConsoleErrors.push(message.text());});
       if(process.env.RETRADE_CAPTURE_BLOBS==='1')await page.evaluate(()=>{const create=URL.createObjectURL.bind(URL);URL.createObjectURL=function(blob){window.__periodLastBlob=blob;return create(blob);};});
       await page.evaluate(()=>window.dispatchEvent(new Event('retrade:data-ready')));
       if(!mobile){await purchasePaymentCases(page);await listingFeeCases(page);await financialCases(page);}
@@ -383,8 +397,8 @@ async function chooseMonth(page,value){
         await page.keyboard.press('Escape');await dialog.waitFor({state:'detached'});assert(await button.evaluate(e=>e===document.activeElement),'Chooser restores focus');
         const report=await page.evaluate(b=>window._taxPeriodReports[b],basis);
         for(const [label,extension] of [['PDF','pdf'],['CSV','csv'],['Excel','xlsx']]){
-          await button.focus();await page.evaluate(b=>openTaxPeriodDownload(b),basis);const pending=page.waitForEvent('download');await page.locator('#tax-export-dialog').getByRole('button',{name:new RegExp('^'+label)}).click();
-          const download=await pending,name=download.suggestedFilename();
+          await button.focus();await page.evaluate(b=>openTaxPeriodDownload(b),basis);
+          const download=await chooseReportFormat(page,label,(mobile?'mobile':'desktop')+' '+basis,exportConsoleErrors),name=download.suggestedFilename();
           const bytes=await downloadBytes(download,page);
           assert(name.includes('2026-05-01')&&name.includes('2026-05-31'),'Filename identifies exact dates: '+name);assert(name.endsWith('.'+extension));assert(name.toLowerCase().includes(basis),'Filename identifies report basis');assert(bytes.length>100);
           if(extension==='pdf'){
@@ -411,8 +425,7 @@ async function chooseMonth(page,value){
       // Chooser owns a snapshot even when a background refresh replaces the displayed reports.
       await page.evaluate(()=>openTaxPeriodDownload('hmrc'));
       await page.evaluate(()=>{window._taxPeriodReports.hmrc={...window._taxPeriodReports.hmrc,from:'2099-01-01',to:'2099-01-31',profit:999999};});
-      const pending=page.waitForEvent('download');await page.locator('#tax-export-dialog').getByRole('button',{name:/^CSV/}).click();
-      const snapshot=await pending;assert(snapshot.suggestedFilename().includes('2026-05-01'),'Download uses chooser snapshot');
+      const snapshot=await chooseReportFormat(page,'CSV',(mobile?'mobile':'desktop')+' snapshot',exportConsoleErrors);assert(snapshot.suggestedFilename().includes('2026-05-01'),'Download uses chooser snapshot');
       assert(!(await downloadBytes(snapshot,page)).toString('utf8').includes('999999'));
       await page.locator('#tax-report-mode-custom').click();
       await page.locator('#tax-report-from').fill('2026-05-01');await page.locator('#tax-report-from').dispatchEvent('change');

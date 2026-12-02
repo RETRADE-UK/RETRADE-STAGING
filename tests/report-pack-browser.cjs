@@ -155,6 +155,19 @@ async function financialCases(page){
   return checks.length;
 }
 
+async function chooseReportFormat(page,label,context,consoleErrors){
+  console.log('EXPORT',context,label);
+  const dialog=page.locator('#tax-export-dialog');
+  try{
+    await dialog.waitFor({state:'visible'});
+    const [download]=await Promise.all([page.waitForEvent('download'),dialog.getByRole('button',{name:new RegExp('^'+label)}).click()]);
+    // close() removes the open state before its queued close event removes the
+    // node. The next programmatic legacy opener must await the real cleanup.
+    await dialog.waitFor({state:'detached'});
+    return download;
+  }catch(error){throw new Error(context+' '+label+' download failed: '+error.message+'; browser console: '+JSON.stringify(consoleErrors));}
+}
+
 async function bytes(download,page){
   const failure=await download.failure();
   if(!failure)return fs.readFileSync(await download.path());
@@ -171,6 +184,7 @@ async function main(){
   const browser=await (useWebkit?webkit:chromium).launch({headless:true,...(!useWebkit&&process.env.CHROMIUM_EXECUTABLE?{executablePath:process.env.CHROMIUM_EXECUTABLE}:{}),...(!useWebkit?{args:['--no-sandbox','--disable-dev-shm-usage']}:{})});
   try{
     const {page,context,errors}=await open(browser,{signedIn:true,mobile:true,timezoneId:'Europe/London'});await settled(page);await page.evaluate(()=>window.__rtEnsureView('tax'));
+    const exportConsoleErrors=[];page.on('console',message=>{if(message.type()==='error')exportConsoleErrors.push(message.text());});
     console.log('PASS report-pack calculations',await financialCases(page));
     assert.equal(await page.evaluate(async()=>{try{await exportPeriodReport('csv',_buildReportPack('2026-06-01','2026-05-31'));return false;}catch(_){return true;}}),true,'Invalid pack cannot reach an export');
     await page.evaluate(()=>{window.dispatchEvent(new Event('retrade:data-ready'));goToTab('tax');renderTax();setTaxWorkspaceView('reports');setTaxReportSelection('month','2026-05');});
@@ -180,8 +194,8 @@ async function main(){
     assert(await button.isEnabled(),'Draft pack can be downloaded before UC dates are confirmed');
     assert.equal(await page.locator('#tax-assessment-confirmed').isChecked(),false);
     for(const [label,extension] of [['PDF','pdf'],['CSV','csv'],['Excel','xlsx']]){
-      await button.click();const pending=page.waitForEvent('download');await page.locator('#tax-export-dialog').getByRole('button',{name:new RegExp('^'+label)}).click();
-      const download=await pending,buffer=await bytes(download,page);
+      await button.click();
+      const download=await chooseReportFormat(page,label,(useWebkit?'WebKit':'Chromium')+' pack',exportConsoleErrors),buffer=await bytes(download,page);
       assert(download.suggestedFilename().includes('Report_Pack_2026-05-01_to_2026-05-31'));assert(download.suggestedFilename().endsWith('.'+extension));
       if(extension==='xlsx'){
         const book=workbook(buffer);assertSheets(book);
@@ -205,8 +219,7 @@ async function main(){
     }
     assert.equal(await page.evaluate(()=>JSON.stringify([DB,_accounts])),sourceBefore,'Reports and downloads are read only');
     await button.click();await page.evaluate(()=>{window._taxReportPack={...window._taxReportPack,from:'2099-01-01',to:'2099-01-31',rows:[['Changed',999999]]};});
-    let pending=page.waitForEvent('download');await page.locator('#tax-export-dialog').getByRole('button',{name:/^CSV/}).click();
-    const snapshot=await pending;assert(snapshot.suggestedFilename().includes('2026-05-01'));assert(!(await bytes(snapshot,page)).toString('utf8').includes('999999'),'Chooser retains captured source');
+    let pending;const snapshot=await chooseReportFormat(page,'CSV','Pack snapshot',exportConsoleErrors);assert(snapshot.suggestedFilename().includes('2026-05-01'));assert(!(await bytes(snapshot,page)).toString('utf8').includes('999999'),'Chooser retains captured source');
 
     // Existing financial workbook entrypoints keep their detail sheets and add
     // the same named pack sheets; stock-only exports are outside this feature.
