@@ -146,7 +146,7 @@ window.__rtRegisterView("sales", {
       <div class="card kpi kpi-realised rt-overview-primary">
         <div class="kpi-label">Net Profit</div>
         <div class="kpi-value num ${stats.netProfit<0?'negative':''}">${fmtK(stats.netProfit)}</div>
-        <div class="kpi-foot">${fmtK(stats.grossProfit)} gross · ${fmtK(stats.overheads)} overheads</div>
+        <div class="kpi-foot">${fmtK(stats.grossProfit)} − ${fmtK(stats.overheads)} overheads</div>
       </div>
       <div class="card kpi">
         <div class="kpi-label">Net Margin</div>

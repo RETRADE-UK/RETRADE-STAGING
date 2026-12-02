@@ -2383,3 +2383,234 @@ function _buildPeriodReport(basis,from,to,options){
   return _freezeReport(report);
 }
 
+// Report-pack presentation is a read-only view of the existing dated engines.
+// Reclassification below moves an amount between headings; it never creates a
+// payment, repairs a record or changes management profit or cash-basis totals.
+function _reportPackMoney(value){return Math.round((Number(value)||0)*100)/100;}
+function _reportPackLine(key,label,value,extra){
+  return Object.assign({key:key,label:label,value:_reportPackMoney(value),unit:'GBP',kind:'expense',note:''},extra||{});
+}
+function _reportPackReviewItems(items){
+  const names=new Map(allItems().map(function(item){return [String(item.id),item.item||item.gid||String(item.id)];}));
+  (_accounts||[]).forEach(function(account){(account.settlements||[]).forEach(function(payment){if(payment.id)names.set(String(payment.id),(account.name||'Supplier')+' payment'+(payment.date?' — '+payment.date:''));});});
+  return (items||[]).map(function(item){return Object.assign({},item,{itemName:names.get(String(item.itemId))||'Saved payment record'});});
+}
+function _reportPackCategories(cash,report){
+  const round=_reportPackMoney,boxes=Object.assign({},cash.byBox),uc=report.basis==='uc';
+  const claimedMileage=cash.motorMethod==='actual'?0:round(cash.mileage.cost);
+  boxes[20]=round((boxes[20]||0)-claimedMileage-(uc&&cash.motorMethod==='actual'?cash.motorActual:0));
+  if(uc)boxes[25]=report.loanInterestAllowed;
+  // Software has a historical internal Box-30 label. The reporting headings
+  // use office/software while preserving that saved category and its amount.
+  const software=round((cash.byCategory['Software & subscriptions']||{}).amount);
+  boxes[30]=round((boxes[30]||0)-software);
+  boxes[23]=round((boxes[23]||0)+software);
+  let promotions=0,returnPostage=0,partsPostage=0;
+  (cash.tradingCashEvents||[]).forEach(function(event){
+    const signed=(event.direction==='in'?-1:1)*(Number(event.amount)||0);
+    if(event.type==='promo_fee'||(event.type==='fee_refund'&&event.component==='promotion'))promotions+=signed;
+    if(event.type==='return_postage')returnPostage+=signed;
+  });
+  // A legacy part explicitly named Return postage is a postal cost. Only this
+  // exact recorded label is recognised; arbitrary descriptions are not guessed.
+  allItems().forEach(function(item){
+    if(!item||!item.id||(item.item||'').trim().toUpperCase()==='MONTH END')return;
+    (item.parts||[]).forEach(function(part){
+      const date=part.date||item.dateSourced||null;
+      if(date&&date>=report.from&&date<=report.to&&String(part.description||'').trim().toLowerCase()==='return postage')partsPostage+=Number(part.cost)||0;
+    });
+  });
+  promotions=round(promotions);returnPostage=round(returnPostage);partsPostage=round(partsPostage);
+  boxes[24]=round((boxes[24]||0)+promotions);
+  boxes[26]=round((boxes[26]||0)-promotions);
+  boxes[30]=round((boxes[30]||0)-returnPostage);
+  boxes[23]=round((boxes[23]||0)+returnPostage+partsPostage);
+  // The saved marketplace charge does not identify a separate bank/processor
+  // service. Present bundled selling/listing charges as other business costs;
+  // separately recorded financial charges retain their existing Box-26 amount.
+  const marketplace=round(cash.selling.platformFees+cash.selling.listingFees-promotions);
+  const values={goods:round(cash.box17-partsPostage),travel:round(boxes[20]),premises:round(boxes[21]),repairs:round(boxes[22]),office:round(boxes[23]),marketing:round(boxes[24]),interest:round(boxes[25]),financial:round(boxes[26]-(uc?0:marketplace)),marketplace:uc?0:marketplace,professional:round(boxes[28]),staff:round(boxes[19]),other:round(boxes[30])};
+  Object.keys(boxes).forEach(function(box){if(![19,20,21,22,23,24,25,26,28,30].includes(Number(box)))values.other=round(values.other+boxes[box]);});
+  if(uc){values.office=round(values.office+values.repairs);values.repairs=0;}
+  const definitions=[
+    ['goods','Goods and materials','11','17','Stock bought for resale, including unsold stock, and recorded supplier payments.'],
+    ['travel','Other business travel','12','20','Recorded fares, parking and other travel. Vehicle mileage is separate.'],
+    ['premises','Business premises','14','21','Recorded business rent, utilities and insurance.'],
+    ['repairs','Repairs and equipment','15','22','Recorded repairs and equipment costs.'],
+    ['office','Office, equipment, postage and software','18','23','Includes postage, packaging, stationery and software subscriptions.'],
+    ['marketing','Advertising and marketing','19','24','Includes marketplace promotion charges and recorded advertising.'],
+    ['interest','Business loan interest','17','25',uc?'Eligible business loan interest, capped at £41 for this assessment period.':'Recorded business loan interest.'],
+    ['financial',uc?'Marketplace, payment and listing fees':'Bank and payment processing charges','17','26',uc?'RETRADE breakdown of selling expenses. Match to the relevant expense field in your form.':'Separately recorded bank and payment-processing charges. Check their description and evidence.'],
+    ['marketplace','Marketplace selling and listing fees','19','30','Bundled marketplace selling costs, excluding promotion charges. Check separately itemised payment-processing fees against their evidence.'],
+    ['professional','Legal and professional costs','16','28','Recorded accountancy, legal and professional fees.'],
+    ['staff','Staff costs','13','19','Recorded eligible staff costs.'],
+    ['other','Other recorded business expenses','19','30','Includes customer refunds. Review eligibility and any uncategorised costs.']
+  ];
+  const lines=definitions.filter(function(d){return values[d[0]]!==0;}).map(function(d){return _reportPackLine(d[0],d[1],values[d[0]],{shortBox:d[2],fullBox:d[3],note:d[4]});});
+  return {lines:lines,total:round(lines.reduce(function(sum,line){return sum+line.value;},0)),software:software,promotions:promotions,marketplace:marketplace,partsPostage:partsPostage,returnPostage:returnPostage};
+}
+function _hmrcReportingExpenses(cash){
+  const categories=_reportPackCategories(cash,{basis:'hmrc',from:cash.from,to:cash.to});
+  const mileageCost=cash.motorMethod==='actual'?0:_reportPackMoney(cash.mileage.cost);
+  const lines=categories.lines.slice();
+  if(mileageCost)lines.push(_reportPackLine('mileage_allowance','Vehicle mileage allowance',mileageCost,{kind:'expense',shortBox:'12',fullBox:'20',note:cash.mileage.miles+' business miles; the rate and allowance follow the tax year.'}));
+  const notes=[];
+  if(categories.marketplace)notes.push('Classification judgement: bundled marketplace selling and listing charges are grouped as other business expenses (SA103F 30 / SA103S 19). The saved totals do not separately identify bank or payment-processing services. Check any separately itemised processor charge against its evidence. Promotion fees remain advertising; separately recorded bank/payment charges remain financial costs.');
+  return {lines:lines,total:_reportPackMoney(categories.total+mileageCost),mileageCost:mileageCost,notes:notes};
+}
+function _reportPackFilingLines(report){
+  const round=_reportPackMoney;
+  const shortDefs=[['11','goods','Costs of goods bought for resale or goods used'],['12','travel','Car, van and travel expenses'],['13','staff','Wages, salaries and other staff costs'],['14','premises','Rent, rates, power and insurance costs'],['15','repairs','Repairs and maintenance of property and equipment'],['16','professional','Accountancy, legal and other professional fees'],['17','financial','Interest, bank and other financial charges'],['18','office','Phone, fax, stationery and other office costs'],['19','other','Other allowable business expenses']];
+  const fullDefs=[['17','goods','Cost of goods bought for resale or goods used'],['19','staff','Wages, salaries and other staff costs'],['20','travel','Car, van and travel expenses'],['21','premises','Rent, rates, power and insurance costs'],['22','repairs','Repairs and maintenance of property and equipment'],['23','office','Phone, fax, stationery and other office costs'],['24','marketing','Advertising and marketing costs'],['25','interest','Interest on bank and other loans'],['26','financial','Bank, credit card and other financial charges'],['28','professional','Accountancy, legal and other professional fees'],['30','other','Other business expenses']];
+  const build=function(form,defs){
+    const short=form==='short',boxField=short?'shortBox':'fullBox';
+    const line=function(key,label,value,box,kind,note){return _reportPackLine(key,label,value,{box:box,kind:kind,note:note||'',total:kind==='total'||kind==='result'});};
+    const income=report.incomeLines.find(function(entry){return entry.key==='sales_receipts';});
+    const other=report.incomeLines.find(function(entry){return entry.key==='supplier_refunds';});
+    const out=[line('turnover','Turnover',income?income.value:0,short?'9':'15','income','Gross business sales receipts, including buyer-paid postage.'),line('other_income','Other business income',other?other.value:0,short?'10':'16','income','Supplier refunds and other recorded business income.')];
+    defs.forEach(function(def){
+      const components=report.entryLines.filter(function(entry){return entry.kind==='expense'&&entry[boxField]===def[0];});
+      const amount=round(components.reduce(function(sum,entry){return sum+entry.value;},0));
+      if(amount!==0)out.push(line(def[1],def[2],amount,def[0],'expense',components.map(function(entry){return entry.label;}).join('; ')));
+    });
+    out.push(line('total_expenses','Total allowable expenses',report.totalExpenses,short?'20':'31','total','Total of the expense boxes above; not an additional expense.'));
+    out.push(line('profit','Net profit',Math.max(0,report.profit),short?'21':'47','result','Bookkeeping profit before any further tax adjustments.'));
+    out.push(line('loss','Net loss',Math.max(0,-report.profit),short?'22':'48','result','Enter the loss as a positive amount when applicable.'));
+    return out;
+  };
+  return {short:build('short',shortDefs),full:build('full',fullDefs)};
+}
+function _reportPackHmrcRows(report){
+  const rows=[['HMRC — CASH-BASIS WORKING FIGURES'],['Period start',report.from],['Period end (inclusive)',report.to],['Reporting basis',report.scopeLabel],['Status',report.statusLabel],[],['Use the section for your form: SA103S or SA103F. The sections are alternatives, not two sets of expenses to add together.'],['Box references below use the published 2025/26 forms. Check the form for the tax year you file.']];
+  [['short','SA103S — SHORT FORM WORKING ENTRIES'],['full','SA103F — FULL FORM WORKING ENTRIES']].forEach(function(form){
+    rows.push([],[form[1]],['Category','Amount (GBP)','What is included']);
+    report.filingLines[form[0]].forEach(function(line){rows.push(['Box '+line.box+' — '+line.label,line.value,line.note]);});
+  });
+  rows.push([],['WORKING CALCULATION'],['Total business income',report.income],['Total business expenses',report.totalExpenses],['Business profit / (loss)',report.profit],[],['REPORTING NOTES']);
+  report.notes.forEach(function(note){rows.push([note]);});
+  return rows;
+}
+function _reportPackEnrich(source,cash,options){
+  const report=JSON.parse(JSON.stringify(source)),round=_reportPackMoney,uc=report.basis==='uc';
+  report.entryLines=[];report.incomeLines=[];report.calculatedLines=[];
+  report.assessmentConfirmed=uc&&!!options.assessmentConfirmed;
+  report.isTaxYear=!uc&&/^\d{4}-04-06$/.test(report.from||'')&&report.to===(Number(report.from.slice(0,4))+1)+'-04-05';
+  report.scopeLabel=uc?'One Universal Credit assessment period':report.isTaxYear?'Full tax year — cash-basis working figures':'Selected-period working figures — use the full tax year for filing';
+  report.reviewItems=_reportPackReviewItems(report.reviewItems);
+  report.statusLabel=(uc&&!report.assessmentConfirmed?'Draft — assessment dates unconfirmed':'Working figures')+(report.reviewItems.length?' — review '+report.reviewItems.length+' records':'');
+  if(!report.valid){
+    report.rows=[[uc?'UNIVERSAL CREDIT':'HMRC'],['Period start',report.from],['Period end (inclusive)',report.to],[],['NOT AVAILABLE']].concat(report.errors.map(function(error){return [error];}));
+    return report;
+  }
+  const categories=_reportPackCategories(cash,report);
+  if(Math.abs(round(categories.total+report.mileageCost-report.totalExpenses))>0.01){
+    report.valid=false;report.errors.push('The reporting headings do not reconcile to the recorded expenses. Review the source records.');
+    return report;
+  }
+  report.incomeLines=[_reportPackLine('sales_receipts','Sales receipts',cash.revenue,{kind:'income',shortBox:'9',fullBox:'15',note:'Includes buyer-paid postage; marketplace fees are shown as expenses.'})];
+  if(cash.otherBusinessIncome)report.incomeLines.push(_reportPackLine('supplier_refunds','Supplier refunds and other business income',cash.otherBusinessIncome,{kind:'income',shortBox:'10',fullBox:'16',note:'Refunds of business purchases are separate from customer sales.'}));
+  report.incomeLines.push(_reportPackLine('business_income','Total business income',report.income,{kind:'income',total:true,note:uc?'Income to reconcile to your Universal Credit reporting period.':'Turnover plus other recorded business income.'}));
+  report.entryLines=categories.lines;
+  if(uc){
+    report.entryLines.push(_reportPackLine('business_miles','Business miles',report.mileageMiles,{kind:'mileage',unit:'miles',note:'Enter miles when UC asks for business travel. UC calculates the allowance; do not also enter it as an expense.'}));
+    [['tax_paid','Income Tax paid','taxPaid'],['ni_paid','National Insurance paid','niPaid'],['pension_paid','Pension contributions paid','pensionPaid']].forEach(function(d){report.entryLines.push(_reportPackLine(d[0],d[1],report[d[2]],{kind:'deduction',note:'Eligible amount actually paid during these dates, entered separately.'}));});
+  }else{
+    const hmrcExpenses=_hmrcReportingExpenses(cash);report.entryLines=hmrcExpenses.lines;report.notes=report.notes.concat(hmrcExpenses.notes);
+  }
+  report.calculatedLines=[
+    _reportPackLine('expenses_before_mileage','Expenses excluding mileage',report.expensesBeforeMileage,{kind:'calculated'}),
+    _reportPackLine('mileage_allowance','Calculated mileage allowance',report.mileageCost,{kind:'calculated',note:uc?'For checking only. Enter the miles above, not this allowance again.':'Included once in allowable expenses.'}),
+    _reportPackLine('total_expenses','Total business expenses',report.totalExpenses,{kind:'calculated',total:true}),
+    _reportPackLine('business_profit','Business profit / (loss)',report.profit,{kind:'calculated',total:true})
+  ];
+  if(uc)report.calculatedLines.push(_reportPackLine('reportable_earnings','Income less expenses and paid deductions',report.reportableEarnings,{kind:'calculated',total:true,note:'This is a working earnings figure, not your UC award.'}));
+  report.notes.unshift(uc?'Categories follow public UC guidance. Field wording in your signed-in account may differ; marketplace fees are a RETRADE breakdown of selling expenses.':'Box references follow the published 2025/26 SA103S and SA103F forms. Check the form for the tax year you file. Monthly figures are working records, not a separate return.');
+  if(uc&&!report.assessmentConfirmed)report.notes.unshift('Assessment dates have not been confirmed. Check the exact start and end dates in your UC account before entering these figures.');
+  if(categories.partsPostage)report.notes.push('Parts explicitly recorded as Return postage are shown under postage for reporting. Their saved amount and date are unchanged.');
+  if(!uc){report.filingLines=_reportPackFilingLines(report);report.rows=_reportPackHmrcRows(report);return report;}
+  const rows=[[uc?'UNIVERSAL CREDIT — ENTRY WORKSHEET':'HMRC — CASH-BASIS WORKING FIGURES'],['Period start',report.from],['Period end (inclusive)',report.to],['Reporting basis',report.scopeLabel],['Status',report.statusLabel],[],['INCOME'],['Category','Amount (GBP)','Reference / guidance']];
+  report.incomeLines.forEach(function(line){rows.push([line.label,line.value,!uc&&line.shortBox?'SA103S '+line.shortBox+' / SA103F '+line.fullBox:line.note]);});
+  rows.push([],['BUSINESS EXPENSES'],['Category','Amount (GBP)','Reference / guidance']);
+  report.entryLines.filter(function(line){return line.kind==='expense';}).forEach(function(line){rows.push([line.label,line.value,!uc?'SA103S '+line.shortBox+' / SA103F '+line.fullBox:line.note]);});
+  if(uc){
+    rows.push([],['BUSINESS TRAVEL'],['Business miles',report.mileageMiles,'Enter miles. Do not enter the calculated allowance as another expense.']);
+    rows.push(['Calculated mileage allowance',report.mileageCost,'For checking only; included in total business expenses.'],[],['PAYMENTS ENTERED SEPARATELY']);
+    report.entryLines.filter(function(line){return line.kind==='deduction';}).forEach(function(line){rows.push([line.label,line.value,line.note]);});
+  }
+  rows.push([],['RESULT'],['Total business expenses',report.totalExpenses,uc?'Includes the calculated mileage allowance once.':'SA103S 20 / SA103F 31']);
+  rows.push(['Business profit / (loss)',report.profit,uc?'Before the separate tax, NI and pension payments.':report.profit<0?'SA103S 22 / SA103F 48':'SA103S 21 / SA103F 47']);
+  if(uc)rows.push(['Income less expenses and paid deductions',report.reportableEarnings,'Working earnings figure, not a benefit award.']);
+  rows.push([],['REPORTING NOTES']);report.notes.forEach(function(note){rows.push([note]);});
+  report.rows=rows;
+  return report;
+}
+function _reportPackPnL(source){
+  const round=_reportPackMoney;
+  let customerRefunds=0,returnPostage=0;
+  source.events.forEach(function(event){const b=_saleBreakdown(event);customerRefunds+=(Number(b.returnRefund)||0)+(Number(b.partialRefund)||0);returnPostage+=Number(b.returnPostage)||0;});
+  customerRefunds=round(customerRefunds);returnPostage=round(returnPostage);
+  const revenue=round(source.revenue-customerRefunds),grossProfit=round(revenue-source.cogs),sellingCosts=round(source.selling.total-customerRefunds);
+  const report={valid:true,errors:[],basis:'pnl',title:'General profit and loss',from:source.from,to:source.to,scopeLabel:'Sales and costs matched to the items sold',revenue:revenue,grossReceipts:source.revenue,customerRefunds:customerRefunds,cogs:source.cogs,grossProfit:grossProfit,sellingCosts:sellingCosts,overheads:source.overheads.total,netProfit:source.netProfit,salesCardGrossProfit:round(source.operatingProfit+source.selling.manual),entryLines:[],notes:[]};
+  const line=function(key,label,value,extra){return _reportPackLine(key,label,value,Object.assign({kind:'pnl'},extra||{}));};
+  report.entryLines=[line('gross_receipts','Sales receipts',source.revenue),line('customer_refunds','Customer refunds',-customerRefunds),line('net_revenue','Net sales revenue',revenue,{total:true}),line('cogs','Cost of goods sold',-source.cogs),line('gross_profit','Gross profit before selling costs',grossProfit,{total:true}),line('platform_fees','Platform and promotion fees',-source.selling.platformFees),line('listing_fees','Listing fees matched to sales',-source.selling.listingFees),line('sale_shipping','Sale postage and packaging',-source.selling.postPkg),line('partner_costs','Partner and consignor costs',-source.selling.partner),line('return_postage','Return postage',-returnPostage),line('manual_selling','Other recorded selling costs',-source.selling.manual),line('operating_profit','Operating profit',source.operatingProfit,{total:true}),line('overheads','Overheads and stock write-offs',-source.overheads.total),line('net_profit','Net profit before tax',source.netProfit,{total:true})];
+  const rowTotal=round(report.entryLines.filter(function(entry){return !entry.total;}).reduce(function(sum,entry){return sum+entry.value;},0));
+  if(Math.abs(round(rowTotal-report.netProfit))>0.01){report.valid=false;report.errors.push('The profit and loss lines do not reconcile to the recorded net profit.');}
+  report.notes=['Stock costs are matched to the sale. Buying unsold stock does not reduce this period\'s profit.','General P&L uses sale dates and includes actual recorded expenses and stock write-offs. Tax and UC use payment timing and their own mileage allowances.','The Sales card\'s gross profit is profit after item selling costs. The P&L gross profit above is before selling costs; both reach the same net profit.'];
+  report.rows=[['GENERAL PROFIT AND LOSS'],['Period start',report.from],['Period end (inclusive)',report.to],['Basis',report.scopeLabel],[],['PROFIT AND LOSS'],['Line','Amount (GBP)','Explanation']];
+  report.entryLines.filter(function(entry){return entry.value!==0||entry.total;}).forEach(function(entry){report.rows.push([entry.label,entry.value,entry.note]);});
+  report.rows.push([],['SALES SCREEN COMPARISON'],['Sales card gross profit (after item selling costs)',report.salesCardGrossProfit],['Net profit on both views',report.netProfit],[],['NOTES']);
+  report.notes.forEach(function(note){report.rows.push([note]);});
+  return report;
+}
+function _reportPackBridge(management,cash,report){
+  if(!report.valid)return {lines:[],total:null,difference:null,valid:false};
+  const round=_reportPackMoney,uc=report.basis==='uc';
+  const adjustments=[
+    ['Receipt date and amount differences',round(cash.revenue-management.revenue)],
+    ['Supplier refunds and other business income',round(cash.otherBusinessIncome)],
+    ['Stock purchase payment timing',round(management.cogs-cash.cashGoodsPaid)],
+    ['Partner payment timing',round(management.selling.partner-cash.cashPartnerPaid)],
+    ['Remove stock write-offs already covered by purchases',round(management.archiveLoss)],
+    ['Listing charge timing',round(management.selling.listingFees-cash.selling.listingFees)],
+    ['Platform and promotion charge timing',round(management.selling.platformFees-cash.selling.platformFees)],
+    ['Postage and packaging payment timing',round(management.selling.postPkg-cash.selling.postPkg)],
+    ['Refund and return payment timing',round(management.selling.returns-cash.selling.returns)],
+    ['Exclude vehicle running costs covered by mileage',round(uc||cash.motorMethod!=='actual'?management.motorActual:0)],
+    ['Deduct mileage allowance',round(-report.mileageCost)],
+    ['Apply UC business loan interest limit',round(uc?report.loanInterestExcluded:0)],
+    ['Income Tax, NI and pension paid',round(uc?-report.taxPaid-report.niPaid-report.pensionPaid:0)]
+  ];
+  const lines=[{label:'Sales / P&L net profit',value:round(management.netProfit),total:true}];
+  adjustments.forEach(function(row){if(row[1]!==0)lines.push({label:row[0],value:row[1]});});
+  const calculated=round(lines.reduce(function(sum,line){return sum+line.value;},0)),total=round(uc?report.reportableEarnings:report.profit),difference=round(total-calculated);
+  lines.push({label:uc?'Universal Credit working earnings':'HMRC cash-basis profit / (loss)',value:total,total:true});
+  return {lines:lines,total:total,difference:difference,valid:Math.abs(difference)<=0.01};
+}
+function _buildReportPack(from,to,options){
+  options=options||{};
+  const pack={basis:'pack',title:'RETRADE report pack',from:from,to:to,generatedAt:new Date().toISOString(),valid:false,errors:[],uc:null,hmrc:null,pnl:null,reconciliation:{},sheets:[]};
+  const hmrc=_buildPeriodReport('hmrc',from,to,options),uc=_buildPeriodReport('uc',from,to,options);
+  if(!hmrc.valid){pack.errors=hmrc.errors.slice();pack.hmrc=hmrc;pack.uc=uc;return _freezeReport(pack);}
+  const cash=_buildTaxCashSummary(from,to,'Report pack'),management=_buildPnLSummary(from,to,'Report pack');
+  pack.hmrc=_reportPackEnrich(hmrc,cash,options);pack.uc=_reportPackEnrich(uc,cash,options);pack.pnl=_reportPackPnL(management);
+  pack.reconciliation={hmrc:_reportPackBridge(management,cash,pack.hmrc),uc:_reportPackBridge(management,cash,pack.uc)};
+  if(!pack.hmrc.valid)pack.errors=pack.errors.concat(pack.hmrc.errors);
+  if(uc.valid&&!pack.uc.valid)pack.errors=pack.errors.concat(pack.uc.errors);
+  if(!pack.pnl.valid)pack.errors=pack.errors.concat(pack.pnl.errors);
+  ['hmrc','uc'].forEach(function(basis){const bridge=pack.reconciliation[basis];if(bridge.total!==null&&!bridge.valid)pack.errors.push('The '+basis.toUpperCase()+' reconciliation does not match its recorded result.');});
+  const checkRows=[['REPORT CHECKS AND RECONCILIATION'],['Period start',from],['Period end (inclusive)',to],['Generated (UTC)',pack.generatedAt],[],['HOW TO USE THIS PACK'],['Universal Credit: use one exact assessment period. Enter the business miles, not the calculated allowance again.'],['HMRC: monthly figures support record keeping. File using the complete tax year and any required adjustments.'],['Profit and Loss: measures trading performance using the stock costs of items sold.'],[],['SALES TO HMRC']];
+  pack.reconciliation.hmrc.lines.forEach(function(line){checkRows.push([line.label,line.value]);});
+  checkRows.push(['Reconciliation difference',pack.reconciliation.hmrc.difference],[],['SALES TO UNIVERSAL CREDIT']);
+  if(pack.uc.valid){pack.reconciliation.uc.lines.forEach(function(line){checkRows.push([line.label,line.value]);});checkRows.push(['Reconciliation difference',pack.reconciliation.uc.difference]);}
+  else pack.uc.errors.forEach(function(error){checkRows.push([error]);});
+  const review=pack.hmrc.reviewItems;
+  checkRows.push([],['RECORDS TO REVIEW'],['Record','Amount (GBP)','Reason']);
+  if(!review.length)checkRows.push(['No missing dates or estimated charges were flagged by the saved records.']);
+  review.forEach(function(item){checkRows.push([item.itemName,_reportPackMoney(item.amount),item.reason]);});
+  checkRows.push([],['CATEGORY GUIDANCE'],['https://www.gov.uk/government/publications/universal-credit-for-the-self-employed/business-expenses-you-can-report-to-universal-credit-if-you-are-self-employed'],['https://www.gov.uk/simpler-income-tax-cash-basis/income-and-expenses-under-cash-basis'],['https://www.gov.uk/simpler-income-tax-simplified-expenses/vehicles'],['https://www.gov.uk/government/publications/self-assessment-self-employment-short-sa103s'],['https://www.gov.uk/government/publications/self-assessment-self-employment-full-sa103f']);
+  pack.sheets=[{name:'Universal Credit',title:'Universal Credit',rows:pack.uc.rows},{name:'HMRC',title:'HMRC working figures',rows:pack.hmrc.rows},{name:'Profit and Loss',title:'General profit and loss',rows:pack.pnl.rows},{name:'Checks',title:'Checks and reconciliation',rows:checkRows}].map(function(sheet){return Object.assign({moneyCols:[1],numberRows:sheet.rows.reduce(function(out,row,index){if(row[0]==='Business miles')out.push(index);return out;},[])},sheet);});
+  pack.rows=pack.sheets.reduce(function(rows,sheet,index){if(index)rows.push([],[]);return rows.concat(sheet.rows);},[]);
+  pack.valid=!pack.errors.length;
+  return _freezeReport(pack);
+}
+
