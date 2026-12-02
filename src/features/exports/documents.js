@@ -181,36 +181,71 @@
   }
   async function reportPack(report){
     var p=await startPdf(),doc=p.doc,y=0,title='';
+    var guidanceLabels={
+      'https://www.gov.uk/government/publications/universal-credit-for-the-self-employed/business-expenses-you-can-report-to-universal-credit-if-you-are-self-employed':'DWP: business expenses for Universal Credit (GOV.UK)',
+      'https://www.gov.uk/simpler-income-tax-cash-basis/income-and-expenses-under-cash-basis':'HMRC: cash-basis income and expenses (GOV.UK)',
+      'https://www.gov.uk/simpler-income-tax-simplified-expenses/vehicles':'HMRC: vehicle mileage allowances (GOV.UK)',
+      'https://www.gov.uk/government/publications/self-assessment-self-employment-short-sa103s':'HMRC: SA103S short self-employment form (GOV.UK)',
+      'https://www.gov.uk/government/publications/self-assessment-self-employment-full-sa103f':'HMRC: SA103F full self-employment form (GOV.UK)'
+    };
     function ensure(height){if(y+height>277)y=newPage(doc,p.logo,title+' - continued');}
-    function paragraph(value){
+    function paragraphLayout(value){
+      var text=String(value||''),url=guidanceLabels[text]?text:null;
       doc.setFont('helvetica','normal');doc.setFontSize(7.6);
-      var lines=doc.splitTextToSize(String(value||''),W-4);
-      lines.forEach(function(line){ensure(5);doc.setFont('helvetica','normal');doc.setFontSize(7.6);colour(doc,doc.setTextColor,C.muted);doc.text(line,L+2,y);y+=3.8;});
-      y+=3;
+      var lines=doc.splitTextToSize(url?guidanceLabels[url]:text,W-4);
+      return {lines:lines,url:url,height:lines.length*3.8+(url?0.7:3)};
+    }
+    function paragraph(value){
+      var layout=paragraphLayout(value);ensure(Math.min(layout.height,222));
+      layout.lines.forEach(function(line){
+        ensure(5);doc.setFont('helvetica','normal');doc.setFontSize(7.6);colour(doc,doc.setTextColor,layout.url?C.navy:C.muted);
+        if(layout.url)doc.textWithLink(line,L+2,y,{url:layout.url});else doc.text(line,L+2,y);
+        y+=3.8;
+      });
+      y+=layout.url?0.7:3;
+    }
+    function heading(label){return /^[A-Z0-9 &/—()-]+$/.test(label)&&label.length<65;}
+    function rowLayout(row){
+      var label=String(row[0]||'');
+      if(!row.length||['Category','Line','Record'].indexOf(label)!==-1)return {height:0};
+      if(row.length===1)return {height:heading(label)?8:paragraphLayout(label).height};
+      var value=typeof row[1]==='number'?(label==='Business miles'?String(row[1])+' miles':(row[1]<0?'-':'')+gbp(Math.abs(row[1]))):String(row[1]==null?'':row[1]);
+      var bold=/^(Total business|Business profit|Income less|Net sales|Gross profit|Operating profit|Net profit|Sales \/ P&L|Universal Credit working|HMRC cash-basis)/.test(label);
+      doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(8.3);
+      var left=doc.splitTextToSize(label,108),right=doc.splitTextToSize(value,65),lineCount=Math.max(left.length,right.length);
+      return {left:left,right:right,bold:bold,lineCount:lineCount,height:lineCount*4.2+2.3+(row[2]?paragraphLayout(row[2]).height:0)};
     }
     report.sheets.forEach(function(sheet,index){
       if(index)doc.addPage();title=sheet.title.toUpperCase();
       y=shell(doc,p.logo,title,friendlyDate(report.from)+' to '+friendlyDate(report.to)+' (inclusive)','');
-      sheet.rows.slice(1).forEach(function(row){
+      var rows=sheet.rows.slice(1);
+      rows.forEach(function(row,rowIndex){
         if(!row.length){y+=3;return;}
         var label=String(row[0]||'');
         if(row.length===1){
-          if(/^[A-Z0-9 &/—()-]+$/.test(label)&&label.length<65){ensure(14);y=section(doc,label,y);}
+          if(heading(label)){
+            // Keep the alternative full form together, and keep every heading
+            // with the first complete entry, including its explanatory note.
+            if(/^SA103F\s/.test(label)&&y>70)y=newPage(doc,p.logo,title+' - continued');
+            var nextHeight=0;
+            for(var next=rowIndex+1;next<rows.length&&!nextHeight;next++)nextHeight=rowLayout(rows[next]).height;
+            if(label==='CATEGORY GUIDANCE'){
+              nextHeight=0;
+              for(var link=rowIndex+1;link<rows.length&&guidanceLabels[rows[link][0]];link++)nextHeight+=rowLayout(rows[link]).height;
+            }
+            ensure(Math.min(8+nextHeight,222));y=section(doc,label,y);
+          }
           else paragraph(label);
           return;
         }
         if(['Category','Line','Record'].indexOf(label)!==-1)return;
-        var value=typeof row[1]==='number'?(label==='Business miles'?String(row[1])+' miles':(row[1]<0?'-':'')+gbp(Math.abs(row[1]))):String(row[1]==null?'':row[1]);
-        var bold=/^(Total business|Business profit|Income less|Net sales|Gross profit|Operating profit|Net profit|Sales \/ P&L|Universal Credit working|HMRC cash-basis)/.test(label);
-        doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(8.3);
-        var left=doc.splitTextToSize(label,108),right=doc.splitTextToSize(value,65),lineCount=Math.max(left.length,right.length);
-        ensure(Math.min(lineCount*4.2+3,20));
-        for(var lineIndex=0;lineIndex<lineCount;lineIndex++){
-          ensure(6);doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(8.3);
-          if(bold){colour(doc,doc.setFillColor,C.pale);doc.rect(L,y-3.5,W,4.5,'F');}
+        var layout=rowLayout(row);ensure(Math.min(layout.height,222));
+        for(var lineIndex=0;lineIndex<layout.lineCount;lineIndex++){
+          ensure(6);doc.setFont('helvetica',layout.bold?'bold':'normal');doc.setFontSize(8.3);
+          if(layout.bold){colour(doc,doc.setFillColor,C.pale);doc.rect(L,y-3.5,W,4.5,'F');}
           colour(doc,doc.setTextColor,C.text);
-          if(left[lineIndex])doc.text(left[lineIndex],L+2,y);
-          if(right[lineIndex])doc.text(right[lineIndex],R-2,y,{align:'right'});
+          if(layout.left[lineIndex])doc.text(layout.left[lineIndex],L+2,y);
+          if(layout.right[lineIndex])doc.text(layout.right[lineIndex],R-2,y,{align:'right'});
           y+=4.2;
         }
         y+=2.3;
