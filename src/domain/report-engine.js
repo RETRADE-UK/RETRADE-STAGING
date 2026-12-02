@@ -321,6 +321,7 @@ function downloadMonthlyExcel(m){
   const _last3=new Date(mYear3,mIdx3+1,0).getDate();
   const mTo3=mYear3+'-'+_pad3(mIdx3+1)+'-'+_pad3(_last3);
   const pnl=_buildPnLSummary(mFrom3,mTo3,keyName(m));
+  const reportPack=_buildReportPack(mFrom3,mTo3);
 
   const summaryRows=_pnlSummarySheetRows(pnl,'Profit & Loss — '+keyName(m));
 
@@ -350,11 +351,13 @@ function downloadMonthlyExcel(m){
   if(expBreak.rows.length){expRows.push([]);expRows.push(['TOTAL','','','','','','','','',+expBreak.total.toFixed(2)]);}
 
   // Build multi-sheet workbook
-  withExcel(() => _writeMonthlyExcelBook(m,salesRows,expRows,summaryRows,pnl));
+  withExcel(() => _writeMonthlyExcelBook(m,salesRows,expRows,summaryRows,pnl,reportPack));
 }
-function _writeMonthlyExcelBook(m,salesRows,expRows,summaryRows,pnl){
+function _writeMonthlyExcelBook(m,salesRows,expRows,summaryRows,pnl,reportPack){
   const today=new Date().toLocaleDateString('en-GB',{year:'numeric',month:'short',day:'numeric'});
   const wb=XLSX.utils.book_new();
+  const year=keyYear(m),month=MONTHS.indexOf(keyCode(m))+1,prefix=year+'-'+String(month).padStart(2,'0')+'-';
+  _appendReportPackSheets(wb,reportPack||_buildReportPack(prefix+'01',prefix+String(new Date(year,month,0).getDate()).padStart(2,'0')));
   const meta=[['Monthly Statement — '+keyName(m)],['Exported '+today+' from RETRADE'],[]];
   // Sheet 0 — P&L summary (only if we were passed one; older callers still work)
   if(summaryRows&&summaryRows.length){
@@ -364,9 +367,8 @@ function _writeMonthlyExcelBook(m,salesRows,expRows,summaryRows,pnl){
     XLSX.utils.book_append_sheet(wb,ws0,'P&L Summary');
   }
   if(pnl){
-    // Calendar-month exports are management statements, not HMRC filing periods.
-    // Do not include an SA103 sheet here: the dedicated Tax/FY export owns the
-    // cash-basis working and prevents sale-matched management COGS leaking into tax.
+    // The named HMRC working sheet uses the cash engine; existing detail sheets
+    // below remain sale-matched management records.
     const bc=_expensesByCategoryRows(pnl).rows;
     if(bc.length>2){
       const wsBC=XLSX.utils.aoa_to_sheet(bc);
@@ -410,6 +412,7 @@ function downloadAnnualExcel(fyStart){
   const label=_getFYLabel(fyStart);
   const fyFrom0=fyStart+'-04-06', fyTo0=(fyStart+1)+'-04-05';
   const pnl=_buildPnLSummary(fyFrom0,fyTo0,'FY '+label);
+  const reportPack=_buildReportPack(fyFrom0,fyTo0);
 
   const summaryRows=_pnlSummarySheetRows(pnl,'Annual Profit & Loss — FY '+label);
 
@@ -455,11 +458,12 @@ function downloadAnnualExcel(fyStart){
       +dtTotCosts.toFixed(2),+dtNet.toFixed(2),'','']);
   }
 
-  withExcel(() => _writeAnnualExcelBook(fyStart,label,salesRows,expRows,summaryRows,pnl,salesDetailRows));
+  withExcel(() => _writeAnnualExcelBook(fyStart,label,salesRows,expRows,summaryRows,pnl,salesDetailRows,reportPack));
 }
-function _writeAnnualExcelBook(fyStart,label,salesRows,expRows,summaryRows,pnl,salesDetailRows){
+function _writeAnnualExcelBook(fyStart,label,salesRows,expRows,summaryRows,pnl,salesDetailRows,reportPack){
   const today=new Date().toLocaleDateString('en-GB',{year:'numeric',month:'short',day:'numeric'});
   const wb=XLSX.utils.book_new();
+  _appendReportPackSheets(wb,reportPack||_buildReportPack(fyStart+'-04-06',(Number(fyStart)+1)+'-04-05'));
   const meta=[['Annual P&L Summary — FY '+label],['Exported '+today+' from RETRADE'],[]];
   // Sheet 0 — P&L summary (only if we were passed one; older callers still work)
   if(summaryRows&&summaryRows.length){
@@ -470,10 +474,8 @@ function _writeAnnualExcelBook(fyStart,label,salesRows,expRows,summaryRows,pnl,s
   }
   if(pnl){
     const wsSA=XLSX.utils.aoa_to_sheet(_buildSA103Rows(pnl));
-    wsSA['!cols']=[{wch:12},{wch:52},{wch:16},{wch:20}];
-    _styleReportSheet(wsSA,_buildSA103Rows(pnl),{headerRows:[4],freezeRow:5,moneyCols:[2,3]});
-    // HMRC filing column is deliberately whole pounds; the Books column retains pence.
-    if(wsSA['!ref']){const _rg=XLSX.utils.decode_range(wsSA['!ref']);for(let _r=_rg.s.r;_r<=_rg.e.r;_r++){const _c=wsSA[XLSX.utils.encode_cell({r:_r,c:3})];if(_c&&typeof _c.v==='number')_c.z='£#,##0;[Red]-£#,##0';}}
+    wsSA['!cols']=[{wch:16},{wch:62},{wch:18}];
+    _styleReportSheet(wsSA,_buildSA103Rows(pnl),{headerRows:[4],freezeRow:5,moneyCols:[2]});
     XLSX.utils.book_append_sheet(wb,wsSA,'SA103 Tax Summary');
     const bc=_expensesByCategoryRows(pnl).rows;
     if(bc.length>2){
@@ -483,11 +485,12 @@ function _writeAnnualExcelBook(fyStart,label,salesRows,expRows,summaryRows,pnl,s
       XLSX.utils.book_append_sheet(wb,wsBC,'Expenses by Category');
     }
   }
-  const rollupAll=meta.concat(salesRows);
+  const rollupMeta=[['Calendar-month sales comparison — '+fyStart+'-04-01 to '+(Number(fyStart)+1)+'-03-31'],['Whole April–March months; tax-year report sheets and Sales Detail use 6 April–5 April.'],[]];
+  const rollupAll=rollupMeta.concat(salesRows);
   const ws1=XLSX.utils.aoa_to_sheet(rollupAll);
   ws1['!cols']=salesRows[0]?salesRows[0].map(function(){return{wch:18};}):[];
   _styleReportSheet(ws1,rollupAll,{headerRows:[3],freezeRow:4,autoFilterRow:3,moneyCols:[1,2,3]});
-  XLSX.utils.book_append_sheet(wb,ws1,'Monthly Rollup');
+  XLSX.utils.book_append_sheet(wb,ws1,'Apr-Mar Sales Rollup');
   // Full transaction detail sheet
   if(salesDetailRows&&salesDetailRows.length>1){
     const detailAll=meta.concat(salesDetailRows);
@@ -662,8 +665,9 @@ function _taxSummaryRows(d,numeric){
   }else d.expenseLines.filter(r=>r[1]!==0).forEach(r=>rows.push([r[0],money(r[1])]));
   rows.push([d.method.indexOf('Trading')===0?'Trading income allowance':'Total allowable expenses',money(d.box16)]);
   rows.push([]);
-  rows.push(['TAXABLE PROFIT — HMRC CASH BASIS']);
-  rows.push(['Taxable profit / (loss)',money(d.box23)]);
+  rows.push(['BUSINESS PROFIT — HMRC CASH BASIS']);
+  rows.push(['Business profit / (loss)',money(d.box23)]);
+  rows.push(['Bookkeeping result before any further tax adjustments.']);
   rows.push([]);
   rows.push(['ESTIMATED TAX (self-employment'+(d.otherIncome>0?' + £'+(+d.otherIncome).toFixed(0)+' other income':'')+')']);
   rows.push(['Income Tax',money(d.incomeTax)]);
@@ -671,6 +675,7 @@ function _taxSummaryRows(d,numeric){
   rows.push(['Class 4 NI',money(d.class4)]);
   rows.push(['Total estimated tax',money(d.totalTax)]);
   rows.push([]);
+  (d.reportingNotes||[]).forEach(function(note){rows.push([note]);});
   rows.push(['For reference only — verify with a qualified accountant before filing.']);
   return rows;
 }
@@ -698,7 +703,7 @@ function downloadTaxSummary(format,source){
 // Every selected-period format consumes the same captured numeric rows. A lazy
 // library load must never change the selected dates or recalculate later data.
 function _periodReportFilename(report){
-  return 'RETRADE_'+(report.basis==='uc'?'UC':'HMRC')+'_'+report.from+'_to_'+report.to;
+  return 'RETRADE_'+(report.basis==='pack'?'Report_Pack':report.basis==='uc'?'UC':'HMRC')+'_'+report.from+'_to_'+report.to;
 }
 function _periodReportCsv(rows){
   return rows.map(function(row){return row.map(function(value){
@@ -706,6 +711,31 @@ function _periodReportCsv(rows){
     // shared spreadsheet-formula protection.
     return typeof value==='number'&&Number.isFinite(value)?String(value):_csvCell(value);
   }).join(',');}).join('\r\n');
+}
+function _reportPackExcelSheet(sheet){
+  const rows=sheet.rows,ws=XLSX.utils.aoa_to_sheet(rows);
+  const headerRows=rows.reduce(function(out,row,index){if(['Category','Line','Record'].includes(row[0]))out.push(index);return out;},[]);
+  _styleReportSheet(ws,rows,{headerRows:headerRows,freezeRow:5,moneyCols:sheet.moneyCols||[1]});
+  ws['!cols']=[{wch:55},{wch:22},{wch:82}];ws['!merges']=[];ws['!rows']=[];
+  rows.forEach(function(row,index){
+    const label=String(row[0]||''),section=row.length===1&&/^[A-Z0-9 &/—()-]+$/.test(label)&&label.length<65;
+    if(row.length===1)ws['!merges'].push({s:{r:index,c:0},e:{r:index,c:2}});
+    else if(row.length===2&&typeof row[1]==='string')ws['!merges'].push({s:{r:index,c:1},e:{r:index,c:2}});
+    const lines=row.length===1?Math.ceil(label.length/145):Math.max(Math.ceil(label.length/53),Math.ceil(String(row[2]||'').length/79),typeof row[1]==='string'?Math.ceil(row[1].length/(row.length===2?100:20)):1);
+    ws['!rows'][index]={hpt:Math.max(section?24:19,lines*13+6)};
+    row.forEach(function(value,col){
+      const cell=ws[XLSX.utils.encode_cell({r:index,c:col})];if(!cell)return;
+      cell.s=Object.assign({},cell.s||{},{alignment:{vertical:'top',wrapText:true}});
+      if(section)cell.s=Object.assign({},cell.s,{font:{bold:true,color:{rgb:index===0?'D4880A':'273246'}},fill:{fgColor:{rgb:'F5F0E8'}}});
+      if(typeof value==='number')cell.z=(sheet.numberRows||[]).includes(index)?'0.##':'£#,##0.00;[Red]-£#,##0.00';
+    });
+  });
+  return ws;
+}
+function _appendReportPackSheets(book,report){
+  if(!report||!report.valid)throw new Error(report&&report.errors&&report.errors[0]||'Choose a valid reporting period.');
+  report.sheets.forEach(function(sheet){XLSX.utils.book_append_sheet(book,_reportPackExcelSheet(sheet),sheet.name);});
+  return book;
 }
 async function exportPeriodReport(format,source){
   if(!source||!source.valid)throw new Error(source&&source.errors&&source.errors[0]||'Choose a valid reporting period.');
@@ -717,6 +747,16 @@ async function exportPeriodReport(format,source){
     return window.generateRetradePeriodReport(report);
   }
   if(format==='xlsx'){
+    if(report.basis==='pack'){
+      // Both supported app shells use the same pinned SheetJS API. Keep this
+      // feature compatible with the older lazy-loader during promotion.
+      await (typeof loadReportLibrary==='function'?loadReportLibrary('excel'):_ensurePeriodReportExcel());
+      const book=XLSX.utils.book_new();
+      _appendReportPackSheets(book,report);
+      XLSX.writeFile(book,filename+'.xlsx');
+      toast('Universal Credit, HMRC and profit and loss sheets downloaded');
+      return;
+    }
     await loadReportLibrary('excel');
     const rows=report.rows,wb=XLSX.utils.book_new(),ws=XLSX.utils.aoa_to_sheet(rows);
     _styleReportSheet(ws,rows,{headerRows:[0],freezeRow:5,moneyCols:[1]});
@@ -738,7 +778,7 @@ async function exportPeriodReport(format,source){
     link.href=url;link.download=filename+'.csv';document.body.appendChild(link);link.click();link.remove();
     setTimeout(function(){URL.revokeObjectURL(url);},1000);
   }
-  toast((report.basis==='uc'?'Universal Credit worksheet':'HMRC summary')+' downloaded');
+  toast((report.basis==='pack'?'Report pack':report.basis==='uc'?'Universal Credit worksheet':'HMRC summary')+' downloaded');
 }
 // Update the user's other (employment) income used to stack the SE estimate, then re-render.
 function _saleDetailRow(ev,forCSV){
@@ -839,58 +879,44 @@ function _expandedExpenseRowsCSV(pnl){
 
 // Builds the SA103 tax-return summary block for an export: one row per HMRC
 // expense box that actually has a value, plus turnover, total allowable
-// expenses, and net profit — ready to type straight onto SA103F, or summed
-// into the single SA103S box-20 figure. Returns an array of CSV/Excel rows.
+// expenses, and net profit. The same reporting classifications are used by the
+// report pack and annual filing guide. Returns an array of CSV/Excel rows.
 function _buildSA103Rows(pnl){
-  // SA103 rows are only meaningful on a UK tax-year range. Rebuild using the
-  // cash-basis bridge so management COGS timing cannot leak into HMRC figures.
-  if(pnl&&/^\d{4}-04-06$/.test(pnl.from||'')&&/^\d{4}-04-05$/.test(pnl.to||''))pnl=_buildTaxCashSummary(pnl.from,pnl.to,pnl.label);
-  const boxes=[17,20,21,22,23,24,25,26,28,30];
+  // Monthly records are working figures; a full tax year is needed for filing.
+  // Always use cash timing when a management statement invokes this helper.
+  if(pnl&&pnl.basis!=='HMRC cash basis'&&_reportDateValid(pnl.from)&&_reportDateValid(pnl.to))pnl=_buildTaxCashSummary(pnl.from,pnl.to,pnl.label);
+  const expenses=_hmrcReportingExpenses(pnl);
   const rows=[];
-  const incomeWhole=function(v){return Math.floor(Math.max(0,Number(v)||0));};
-  const expenseWhole=function(v){return Math.ceil(Math.max(0,Number(v)||0));};
-  rows.push(['SA103 TAX RETURN SUMMARY (cash basis)']);
-  rows.push(['Books retain pence. HMRC filing column shows whole-pound entry values: income rounded down; expenses/reliefs rounded up.']);
-  rows.push(['Latest published SA103 layout: turnover below £90,000 can use SA103S; total allowable expenses may be entered in short-form box 20.']);
+  rows.push(['SA103 BOOKKEEPING WORKING FIGURES (cash basis)']);
+  rows.push(['Amounts retain pence. Check eligibility, required tax adjustments and the entry rules for the form you file.']);
+  rows.push(['Box references use the published 2025/26 SA103 forms. Confirm the form for the tax year you file; monthly figures are working records.']);
   rows.push([]);
-  rows.push(['SA103F Box','Heading','Books (£)','HMRC filing (£ whole)']);
+  rows.push(['Form reference','Heading','Books (£)']);
   const turnover=Number(pnl.revenue)||0;
   const otherIncome=Number(pnl.otherBusinessIncome)||0;
-  rows.push(['15 / S9','Turnover / gross receipts',turnover,incomeWhole(turnover)]);
-  if(otherIncome>0)rows.push(['16 / S10','Other business income (e.g. supplier refunds)',otherIncome,incomeWhole(otherIncome)]);
+  const filing=_reportPackFilingLines({entryLines:expenses.lines,incomeLines:[{key:'sales_receipts',value:turnover},{key:'supplier_refunds',value:otherIncome}],totalExpenses:expenses.total,profit:pnl.netProfit});
+  rows.push(['15 / S9','Turnover / gross receipts',turnover]);
+  if(otherIncome>0)rows.push(['16 / S10','Other business income (e.g. supplier refunds)',otherIncome]);
   rows.push([]);
-  let totalExp=0;
-  boxes.forEach(function(bx){
-    let amt=0;
-    if(bx===17){amt=(pnl.box17!=null?pnl.box17:pnl.cogs);}
-    else{amt=pnl.byBox[bx]||0;}
-    if(bx===17||amt!==0){
-      amt=Number(amt)||0;
-      rows.push([String(bx),SA103_BOX_LABELS[bx]||('Box '+bx),amt,expenseWhole(amt)]);
-      totalExp+=amt;
-    }
+  filing.full.filter(function(line){return line.kind==='expense';}).forEach(function(line){
+    rows.push([line.box,line.label,line.value]);
   });
-  totalExp=+totalExp.toFixed(2);
-  const filingIncome=incomeWhole(turnover)+incomeWhole(otherIncome);
-  const filingExpenses=expenseWhole(totalExp);
-  const filingProfit=Math.max(0,filingIncome-filingExpenses);
-  const filingLoss=Math.max(0,filingExpenses-filingIncome);
+  const totalExp=expenses.total;
   rows.push([]);
-  rows.push(['','TOTAL ALLOWABLE EXPENSES',totalExp,filingExpenses]);
-  rows.push(['','  → SA103S (short form) box 20 single figure',totalExp,filingExpenses]);
+  rows.push(['31 / S20','TOTAL ALLOWABLE EXPENSES',totalExp]);
   rows.push([]);
-  rows.push([pnl.netProfit>=0?'47 / S21':'48 / S22',pnl.netProfit>=0?'Net profit':'Net loss',Math.abs(Number(pnl.netProfit)||0),pnl.netProfit>=0?filingProfit:filingLoss]);
-  rows.push(['76 / S31','Total taxable profit (before any personal loss/capital-allowance adjustments)',Math.max(0,Number(pnl.netProfit)||0),filingProfit]);
+  rows.push([pnl.netProfit>=0?'47 / S21':'48 / S22',pnl.netProfit>=0?'Net bookkeeping profit before tax adjustments':'Net bookkeeping loss before tax adjustments',Math.abs(Number(pnl.netProfit)||0)]);
   if(pnl.motorMethod==='mileage'&&pnl.mileage.miles>0){
     rows.push([]);
-    rows.push(['Mileage note',pnl.mileage.miles+' business miles claimed at HMRC simplified rates','','']);
+    rows.push(['Mileage note',pnl.mileage.miles+' business miles claimed at HMRC simplified rates','']);
   }
   if(pnl.motorDoubleClaim){
     rows.push([]);
-    rows.push(['Motor method',(pnl.motorMethod==='actual'?'Actual motor costs':'Simplified mileage')+' applied — '+pnl.motorExcludedLabel+' ('+pnl.motorExcluded.toFixed(2)+') excluded (one method per vehicle).','','']);
+    rows.push(['Motor method',(pnl.motorMethod==='actual'?'Actual motor costs':'Simplified mileage')+' applied — '+pnl.motorExcludedLabel+' ('+pnl.motorExcluded.toFixed(2)+') excluded (one method per vehicle).','']);
   }
+  expenses.notes.forEach(function(note){rows.push(['Classification note',note,'']);});
   rows.push([]);
-  rows.push(['Disclaimer','Prepared on a cash basis as a record-keeping aid. Review against the current HMRC return before filing. This is not tax advice.','','']);
+  rows.push(['Reporting note','Prepared on a cash basis as a record-keeping aid. Review against the current HMRC return before filing.','']);
   return rows;
 }
 
@@ -1041,10 +1067,11 @@ function downloadRangeExcel(from,to){
   if(!from||!to){toast('Pick a from and to date','error');return;}
   if(from>to){toast('"From" date must be before "To" date','error');return;}
   const pnl=_buildPnLSummary(from,to,from+' → '+to);
+  const reportPack=_buildReportPack(from,to);
   // Sheet 1: P&L Summary (multi-tier, numeric so Excel formats correctly)
   const summaryRows=_pnlSummarySheetRows(pnl,'Profit & Loss — '+from+' → '+to);
-  // Arbitrary date ranges are management reporting only. HMRC cash-basis
-  // working is generated from the dedicated Tax/FY export for a full tax year.
+  // The report pack labels nonannual HMRC figures as working records and leaves
+  // the UC worksheet unavailable when the range exceeds one assessment period.
   const byCatRows=_expensesByCategoryRows(pnl).rows;
   // Sheet 2: Sales — full transaction breakdown
   const salesRows=[_SALE_DETAIL_HEADERS.slice()];
@@ -1079,6 +1106,7 @@ function downloadRangeExcel(from,to){
   const build=function(){
     const today=new Date().toLocaleDateString('en-GB',{year:'numeric',month:'short',day:'numeric'});
     const wb=XLSX.utils.book_new();
+    _appendReportPackSheets(wb,reportPack);
     const meta=[['Custom Range Statement — '+from+' → '+to],['Exported '+today+' from RETRADE'],[]];
     const ws0=XLSX.utils.aoa_to_sheet(summaryRows);
     ws0['!cols']=[{wch:52},{wch:16}];

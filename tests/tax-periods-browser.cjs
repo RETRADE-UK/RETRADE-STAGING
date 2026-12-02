@@ -342,29 +342,48 @@ async function chooseMonth(page,value){
       await page.locator('#tax-report-next').click();assert.equal(await page.locator('#tax-report-month').inputValue(),'2024-03');
       await page.locator('#tax-report-previous').click();assert.equal(await page.locator('#tax-report-month').inputValue(),'2024-02');
       await chooseMonth(page,'2026-05');
+      assert(await page.locator('#tax-report-panel-uc').isVisible(),'Universal Credit opens first');
+      await page.locator('#tax-report-tab-hmrc').click();
+      assert(await page.locator('#tax-report-panel-hmrc').isVisible());
+      assert(await page.locator('#tax-report-panel-uc').isHidden());
+      await page.locator('#tax-hmrc-form-full').click();
+      assert.equal(await page.locator('#tax-hmrc-form-full').getAttribute('aria-pressed'),'true');
+      await page.locator('#tax-hmrc-form-short').click();
+      assert.equal(await page.locator('#tax-hmrc-form-short').getAttribute('aria-pressed'),'true');
+      await page.locator('#tax-report-tab-hmrc').focus();await page.keyboard.press('ArrowRight');
+      assert(await page.locator('#tax-report-panel-pnl').isVisible(),'Keyboard selects the next report');
+      await page.locator('#tax-report-tab-uc').click();
+      await page.evaluate(()=>setTaxReportSelection('taxPaid',-1));
+      assert(await page.locator('#tax-report-taxPaid').isVisible(),'An invalid deduction remains editable');
+      assert.equal(await page.locator('#tax-report-taxPaid').inputValue(),'-1');
+      assert(await page.getByRole('heading',{name:'Review these UC entries',exact:true}).isVisible());
+      await page.locator('#tax-report-taxPaid').fill('0');await page.locator('#tax-report-taxPaid').dispatchEvent('change');
+      assert.equal(await page.evaluate(()=>window._taxPeriodReports.uc.valid),true,'Correcting the deduction restores the UC report');
       for(const width of mobile?[320,390]:[768,1024,1440]){
         await page.setViewportSize({width,height:1000});
-        const geometry=await page.evaluate(()=>{const cards=[...document.querySelectorAll('[data-report-basis]')].map(e=>e.getBoundingClientRect());return{overflow:document.documentElement.scrollWidth>innerWidth+1,cards:cards.map(r=>({x:r.x,y:r.y,width:r.width}))};});
+        const geometry=await page.evaluate(()=>{const panels=[...document.querySelectorAll('[data-report-basis]')];const cards=panels.filter(e=>!e.hidden).map(e=>e.getBoundingClientRect());return{overflow:document.documentElement.scrollWidth>innerWidth+1,mounted:panels.length,cards:cards.map(r=>({x:r.x,y:r.y,width:r.width}))};});
         assert.equal(geometry.overflow,false,'Report page overflow at '+width);
-        if(width===1440){assert.equal(geometry.cards.length,2);assert(Math.abs(geometry.cards[0].width-geometry.cards[1].width)<2,'Report cards equal width');assert(Math.abs(geometry.cards[0].y-geometry.cards[1].y)<2,'Report cards align');}
+        assert.equal(geometry.mounted,3,'All three report sheets are mounted');assert.equal(geometry.cards.length,1,'One selected report is visible');
         if(process.env.RETRADE_CAPTURE){fs.mkdirSync(process.env.RETRADE_CAPTURE,{recursive:true});await page.screenshot({path:path.join(process.env.RETRADE_CAPTURE,'tax-periods-'+width+'.png'),fullPage:true});}
       }
-      const ucButton=page.getByRole('button',{name:'Download UC worksheet',exact:true});
-      assert(await ucButton.isDisabled(),'UC needs assessment-period confirmation');
+      const packButton=page.getByRole('button',{name:'Download report pack',exact:true});
+      assert(await packButton.isEnabled(),'A draft pack can be downloaded before confirming assessment dates');
+      await page.evaluate(()=>openTaxPeriodDownload('uc'));
+      assert.equal(await page.locator('#tax-export-dialog').count(),0,'Legacy UC-only download needs assessment-period confirmation');
       await page.locator('#tax-assessment-confirmed').check();
-      await page.locator('#tax-report-uc-paid>summary').click();
+      if(!await page.locator('#tax-report-uc-paid').evaluate(e=>e.open))await page.locator('#tax-report-uc-paid>summary').click();
       for(const [name,value] of [['taxPaid','20'],['niPaid','5'],['pensionPaid','10']]){await page.locator('#tax-report-'+name).fill(value);await page.locator('#tax-report-'+name).dispatchEvent('change');}
       assert.equal(await page.evaluate(()=>window._taxPeriodReports.uc.reportableEarnings),65);
       const initial=await page.evaluate(()=>JSON.stringify([DB,_accounts]));
       let downloads=0;page.on('download',()=>downloads++);
       for(const basis of ['hmrc','uc']){
-        const button=page.getByRole('button',{name:basis==='hmrc'?'Download HMRC report':'Download UC worksheet',exact:true});
-        await button.click();const dialog=page.locator('#tax-export-dialog');
+        const button=packButton;
+        await button.focus();await page.evaluate(b=>openTaxPeriodDownload(b),basis);const dialog=page.locator('#tax-export-dialog');
         assert.equal(downloads,0+(basis==='uc'?3:0),'Opening chooser does not download');
         await page.keyboard.press('Escape');await dialog.waitFor({state:'detached'});assert(await button.evaluate(e=>e===document.activeElement),'Chooser restores focus');
         const report=await page.evaluate(b=>window._taxPeriodReports[b],basis);
         for(const [label,extension] of [['PDF','pdf'],['CSV','csv'],['Excel','xlsx']]){
-          await button.click();const pending=page.waitForEvent('download');await page.locator('#tax-export-dialog').getByRole('button',{name:new RegExp('^'+label)}).click();
+          await button.focus();await page.evaluate(b=>openTaxPeriodDownload(b),basis);const pending=page.waitForEvent('download');await page.locator('#tax-export-dialog').getByRole('button',{name:new RegExp('^'+label)}).click();
           const download=await pending,name=download.suggestedFilename();
           const bytes=await downloadBytes(download,page);
           assert(name.includes('2026-05-01')&&name.includes('2026-05-31'),'Filename identifies exact dates: '+name);assert(name.endsWith('.'+extension));assert(name.toLowerCase().includes(basis),'Filename identifies report basis');assert(bytes.length>100);
@@ -390,7 +409,7 @@ async function chooseMonth(page,value){
       }
       assert.equal(downloads,6);assert.equal(await page.evaluate(()=>JSON.stringify([DB,_accounts])),initial,'Controls and downloads do not mutate business records');
       // Chooser owns a snapshot even when a background refresh replaces the displayed reports.
-      await page.getByRole('button',{name:'Download HMRC report',exact:true}).click();
+      await page.evaluate(()=>openTaxPeriodDownload('hmrc'));
       await page.evaluate(()=>{window._taxPeriodReports.hmrc={...window._taxPeriodReports.hmrc,from:'2099-01-01',to:'2099-01-31',profit:999999};});
       const pending=page.waitForEvent('download');await page.locator('#tax-export-dialog').getByRole('button',{name:/^CSV/}).click();
       const snapshot=await pending;assert(snapshot.suggestedFilename().includes('2026-05-01'),'Download uses chooser snapshot');
@@ -398,13 +417,14 @@ async function chooseMonth(page,value){
       await page.locator('#tax-report-mode-custom').click();
       await page.locator('#tax-report-from').fill('2026-05-01');await page.locator('#tax-report-from').dispatchEvent('change');
       await page.locator('#tax-report-to').fill('2026-06-30');await page.locator('#tax-report-to').dispatchEvent('change');
-      assert.equal(await page.evaluate(()=>window._taxPeriodReports.hmrc.valid),true);assert.equal(await page.evaluate(()=>window._taxPeriodReports.uc.valid),false);assert(await ucButton.isDisabled());
+      assert.equal(await page.evaluate(()=>window._taxPeriodReports.hmrc.valid),true);assert.equal(await page.evaluate(()=>window._taxPeriodReports.uc.valid),false);assert(await packButton.isEnabled());
+      await page.evaluate(()=>openTaxPeriodDownload('uc'));assert.equal(await page.locator('#tax-export-dialog').count(),0,'A long date range cannot export as a UC assessment');
       await page.locator('#tax-report-from').fill('2026-07-01');await page.locator('#tax-report-from').dispatchEvent('change');
-      assert(await page.getByRole('button',{name:'Download HMRC report',exact:true}).isDisabled(),'Reversed range cannot download');
+      assert(await packButton.isDisabled(),'Reversed range cannot download');
       await chooseMonth(page,'2026-05');assert.equal(await page.locator('#tax-assessment-confirmed').isChecked(),false,'Changing dates resets assessment confirmation');
       assert.equal(await page.evaluate(()=>window._taxPeriodReports.uc.taxPaid),0,'Changing dates resets period-specific paid amounts');
       assert.deepEqual(errors,[]);await context.close();
-      console.log('PASS period controls, equal cards, date validation, real exports and immutable snapshots',mobile?'mobile':'desktop');
+      console.log('PASS period controls, report tabs, date validation, legacy exports and immutable snapshots',mobile?'mobile':'desktop');
     }
   }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

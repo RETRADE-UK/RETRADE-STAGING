@@ -166,10 +166,10 @@
         var height=Math.max(6.5,lines.length*4+3)+(row.length===4?5:0);
         if(y+height>277)y=newPage(doc,p.logo,'TAX SUMMARY · continued');
         if(row.length===1){
-          if(/^(INCOME|ALLOWABLE EXPENSES|TAXABLE PROFIT|ESTIMATED TAX)/.test(row[0]))y=section(doc,row[0],y);
+          if(/^(INCOME|ALLOWABLE EXPENSES|BUSINESS PROFIT|TAXABLE PROFIT|ESTIMATED TAX)/.test(row[0]))y=section(doc,row[0],y);
           else y=note(doc,row[0],y);
         }else if(row[0]!=='Cost category'){
-          var bold=/^(Total|Taxable profit)/i.test(row[0]);
+          var bold=/^(Total|Business profit|Taxable profit)/i.test(row[0]);
           doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(8.3);colour(doc,doc.setTextColor,C.text);
           doc.text(lines,L+2,y);doc.text(String(row[1]),R-2,y,{align:'right'});
           y+=Math.max(6.5,lines.length*4+2);
@@ -179,8 +179,52 @@
       addFooter(doc,'Tax summary · '+data.year);doc.save('RETRADE_Tax_'+String(data.year).replace('/','-')+'.pdf');toastSafe('Tax summary PDF downloaded');
     }catch(err){toastSafe(err.message||'Could not generate tax summary PDF','error');}
   }
+  async function reportPack(report){
+    var p=await startPdf(),doc=p.doc,y=0,title='';
+    function ensure(height){if(y+height>277)y=newPage(doc,p.logo,title+' - continued');}
+    function paragraph(value){
+      doc.setFont('helvetica','normal');doc.setFontSize(7.6);
+      var lines=doc.splitTextToSize(String(value||''),W-4);
+      lines.forEach(function(line){ensure(5);doc.setFont('helvetica','normal');doc.setFontSize(7.6);colour(doc,doc.setTextColor,C.muted);doc.text(line,L+2,y);y+=3.8;});
+      y+=3;
+    }
+    report.sheets.forEach(function(sheet,index){
+      if(index)doc.addPage();title=sheet.title.toUpperCase();
+      y=shell(doc,p.logo,title,friendlyDate(report.from)+' to '+friendlyDate(report.to)+' (inclusive)','');
+      sheet.rows.slice(1).forEach(function(row){
+        if(!row.length){y+=3;return;}
+        var label=String(row[0]||'');
+        if(row.length===1){
+          if(/^[A-Z0-9 &/—()-]+$/.test(label)&&label.length<65){ensure(14);y=section(doc,label,y);}
+          else paragraph(label);
+          return;
+        }
+        if(['Category','Line','Record'].indexOf(label)!==-1)return;
+        var value=typeof row[1]==='number'?(label==='Business miles'?String(row[1])+' miles':(row[1]<0?'-':'')+gbp(Math.abs(row[1]))):String(row[1]==null?'':row[1]);
+        var bold=/^(Total business|Business profit|Income less|Net sales|Gross profit|Operating profit|Net profit|Sales \/ P&L|Universal Credit working|HMRC cash-basis)/.test(label);
+        doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(8.3);
+        var left=doc.splitTextToSize(label,108),right=doc.splitTextToSize(value,65),lineCount=Math.max(left.length,right.length);
+        ensure(Math.min(lineCount*4.2+3,20));
+        for(var lineIndex=0;lineIndex<lineCount;lineIndex++){
+          ensure(6);doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(8.3);
+          if(bold){colour(doc,doc.setFillColor,C.pale);doc.rect(L,y-3.5,W,4.5,'F');}
+          colour(doc,doc.setTextColor,C.text);
+          if(left[lineIndex])doc.text(left[lineIndex],L+2,y);
+          if(right[lineIndex])doc.text(right[lineIndex],R-2,y,{align:'right'});
+          y+=4.2;
+        }
+        y+=2.3;
+        if(row[2])paragraph(row[2]);
+      });
+    });
+    addFooter(doc,'Report pack - '+report.from+' to '+report.to);
+    doc.save(_periodReportFilename(report)+'.pdf');
+    toastSafe(report.basis==='pack'?'Universal Credit, HMRC and profit and loss report downloaded':report.title+' downloaded');
+  }
   async function periodReport(report){
     if(!report||!report.valid)throw new Error('Choose a valid reporting period.');
+    if(report.basis==='pack')return reportPack(report);
+    if(report.entryLines)return reportPack(Object.assign({},report,{sheets:[{title:report.title,rows:report.rows}]}));
     var p=await startPdf(),doc=p.doc,title=report.basis==='uc'?'UNIVERSAL CREDIT':'HMRC CASH-BASIS SUMMARY';
     var y=shell(doc,p.logo,title,friendlyDate(report.from)+' to '+friendlyDate(report.to)+' (inclusive)','');
     function ensure(height){if(y+height>277)y=newPage(doc,p.logo,title+' - continued');}

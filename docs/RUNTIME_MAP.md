@@ -240,10 +240,31 @@ unallocated payment.
 
 ## 1 November - monthly and selected-date reporting
 
-Tax opens on Reports with one calendar-month/custom-date selector and matching
-HMRC and Universal Credit cards. Core owns session-only selections, UC paid
-deduction inputs, assessment-date confirmation, and the snapshot format chooser;
-`tax.css` owns the responsive layout and matching loading presentation.
+Tax opens on Reports with one calendar-month/custom-date selector and three tabs:
+Universal Credit (default), HMRC, and Profit & Loss. The mounted panels preserve
+`data-report-basis` and `data-report-number`; only the selected panel is visible.
+Core owns session-only selections, UC paid deduction inputs, assessment-date
+confirmation, and the captured-snapshot format chooser. `tax.css` owns the
+responsive layout; the core loading presentation mirrors one active statement.
+
+`_buildReportPack` is a read-only presentation layer over the existing period
+and management engines. It exposes separate UC entry categories, grouped HMRC
+form-box working figures, conventional P&L, and numeric reconciliation. Software,
+promotion charges, and explicitly labelled Return postage are reclassified for
+reporting without editing saved records or changing profit. UC displays miles
+as an input unit; the calculated allowance is included once in total expenses.
+Unconfirmed assessment dates remain a labelled draft, and periods longer than
+31 days keep an unavailable UC sheet while HMRC and P&L remain available.
+
+The shared Download report pack chooser exports the captured UC, HMRC, Profit
+and Loss, and Checks sections to PDF/CSV or named Excel sheets. Existing monthly,
+annual and selected-range financial Excel downloads include the same named
+sheets before their transaction detail. Annual reports use 6 April–5 April;
+monthly HMRC values are labelled working figures. Single-basis legacy export
+APIs remain supported, including the confirmation guard on UC-only downloads.
+`tests/report-pack-browser.cjs` covers calculation conservation, form-box grouping,
+miles/currency formatting, export snapshots, all formats, and the financial
+workbook entrypoints. See `docs/REPORT_PACK.md` for reporting rules and ownership.
 
 `accounting-engine.js` owns `_buildPeriodReport`: inclusive date validation,
 cash-basis category totals, annual HMRC versus assessment-period UC mileage,

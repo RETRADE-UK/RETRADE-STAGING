@@ -85,3 +85,4 @@ jobs:
       - run: node tests/bundle-fees-browser.cjs --webkit
       - run: node tests/cash-refunds-history-browser.cjs --webkit
       - run: node tests/accounting-audit-browser.cjs --webkit
+      - run: node tests/report-pack-browser.cjs --webkit

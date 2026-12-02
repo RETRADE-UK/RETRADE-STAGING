@@ -38,7 +38,7 @@ const {open,settled}=require('./startup-browser.cjs');
    }else{
     const wb=XLSX.read(bytes,{type:'buffer',cellNF:true}),ws=wb.Sheets['Tax summary'];assert(ws);
     const rows=XLSX.utils.sheet_to_json(ws,{header:1});
-    const profit=rows.findIndex(r=>r[0]==='Taxable profit / (loss)');assert.equal(rows[profit][1],data.box23);assert.equal(ws['B'+(profit+1)].t,'n');assert(ws['B'+(profit+1)].z.includes('£'));
+    const profit=rows.findIndex(r=>r[0]==='Business profit / (loss)');assert.equal(rows[profit][1],data.box23);assert.equal(ws['B'+(profit+1)].t,'n');assert(ws['B'+(profit+1)].z.includes('£'));
     const count=rows.findIndex(r=>r[0]==='Number of sales');assert.equal(rows[count][1],data.saleCount);assert.equal(ws['B'+(count+1)].z,'0');
    }
    if(process.env.RETRADE_CAPTURE)await download.saveAs(path.join(process.env.RETRADE_CAPTURE,'tax-summary-'+(mobile?'mobile':'desktop')+'.'+extension));
