@@ -2,13 +2,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const landingMetadata = {
-  title: 'RETRADE � Stock and profit tracking for UK resellers',
+  title: 'RETRADE · Stock and profit tracking for UK resellers',
   description: 'Track second-hand stock, sales and selling costs in RETRADE. See what each flip earns, from the first find to the final profit.'
 };
 const pages = {
   'how-it-works': {
     title: 'How RETRADE works',
-    description: 'Follow a �6 car boot find through stock, listing and sale. See how RETRADE handles shared purchases, selling costs and partner payouts.',
+    description: 'Follow a £6 car boot find through stock, listing and sale. See how RETRADE handles shared purchases, selling costs and partner payouts.',
     style: 'guide'
   },
   about: {
@@ -19,7 +19,7 @@ const pages = {
   },
   help: {
     title: 'Help and frequently asked questions',
-    description: 'Answers to UK resellers' questions about getting started, tracking stock, recording sales, and looking after their RETRADE account.',
+    description: 'Answers to UK resellers’ questions about getting started, tracking stock, recording sales, and looking after their RETRADE account.',
     style: 'guide'
   },
   contact: {
@@ -37,7 +37,7 @@ const pages = {
   },
   cookies: {
     title: 'Cookies and device storage',
-    description: 'Learn how the public website, demo and signed-in RETRADE workspace use your browser's storage and what you can control on your device.'
+    description: 'Learn how the public website, demo and signed-in RETRADE workspace use your browser’s storage and what you can control on your device.'
   }
 };
 const routes = Object.keys(pages);
@@ -78,7 +78,7 @@ function header(current) {
 function footer(current) {
   const groups = [
     ['Product', [['How it works', '/how-it-works/'], ['Interactive demo', '/#demo'], ['Create an account', '/signup/'], ['Log in', '/login/']]],
-    ['RETRADE', [['Our story', '/about/'], ['What's next', '/about/#what-next'], ['Share an idea', '/contact/#feedback']]],
+    ['RETRADE', [['Our story', '/about/'], ['What’s next', '/about/#what-next'], ['Share an idea', '/contact/#feedback']]],
     ['Support', [['Help centre', '/help/'], ['Contact us', '/contact/'], ['Account requests', '/contact/#account-requests']]]
   ];
   return `<footer class="site-footer">
@@ -88,7 +88,7 @@ function footer(current) {
         ${groups.map(([name, items]) => `<nav class="footer-column" aria-label="${name} links">
           <h2>${name}</h2>${links(items, current)}</nav>`).join('\n')}
       </div>
-      <div class="footer-base"><small>� 2026 RETRADE</small>
+      <div class="footer-base"><small>© 2026 RETRADE</small>
         <nav aria-label="Legal information">${links([['Privacy notice', '/privacy/'], ['Terms of use', '/terms/'], ['Cookies &amp; storage', '/cookies/']], current)}</nav>
       </div>
     </div>
@@ -104,7 +104,7 @@ function escapeHtml(text) {
 }
 
 function pageMetadata(page, url, origin) {
-  const title = escapeHtml(page.title.includes('RETRADE') ? page.title : page.title + ' � RETRADE');
+  const title = escapeHtml(page.title.includes('RETRADE') ? page.title : page.title + ' · RETRADE');
   const description = escapeHtml(page.description);
   const image = origin + '/assets/landing/share-card.png';
   const imageAlt = 'RETRADE logo and a sample reseller dashboard';
