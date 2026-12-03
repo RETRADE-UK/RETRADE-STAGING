@@ -215,8 +215,9 @@ workloads (120 batches across both versions).
 
 The warm full-scan reduction was approximately 13.1 times. These are local Node
 process CPU measurements, not a hosted-runtime guarantee. A deterministic
-regression also verifies repeated matching does not rebuild regular expressions
-or change decisions; it avoids a machine-dependent timing threshold.
+regression also verifies repeated camera matching does not dynamically rebuild
+the fixed catalogue patterns or change decisions; it avoids a machine-dependent
+timing threshold. Legacy free-text matching still constructs its own patterns.
 
 Monitor-service v26 became ACTIVE at 23:08:24 UTC, with all 21 returned deployed
 source/dependency files matching the submitted checkout. The same trial resumed
@@ -267,7 +268,11 @@ Before treating the product as ready for buying decisions, establish:
   acceptance.
 - Paired item-ID/timestamp observations if Discord parity remains a requirement.
 
-Rollback through a staging PR and redeploy the preceding Edge Function. Preserve
-the additive telemetry table and operational evidence. New experiments can be
-paused independently. Production, accounting and buying actions are outside this
-release.
+Pause collection before a rollback and preserve the trial window, counters,
+baselines and incident history. Roll back through a staging PR and deploy a
+reviewed worker version; the immediately preceding v25 has a demonstrated CPU
+failure and must not be reactivated as a supposedly healthy fallback. Preserve
+the additive telemetry table and operational evidence. Resume only after the
+replacement passes its checks and the connection remains healthy; never clear a
+refusal or backoff for rollback. New experiments can be paused independently.
+Production, accounting and buying actions are outside this release.
