@@ -41,7 +41,7 @@ const pages = {
   }
 };
 const routes = Object.keys(pages);
-const siteAssets = `<link rel="stylesheet" href="/assets/landing/site.css?v=20261203-brand">
+const siteAssets = `<link rel="stylesheet" href="/assets/landing/site.css?v=20261203-brand-logo">
   <script defer src="/assets/landing/site-nav.js?v=20261126"></script>`;
 const homepage = '/';
 const primary = [
@@ -51,8 +51,12 @@ const primary = [
 ];
 
 function brand() {
+  // Two clipped views of the original artwork retain the exact shield and
+  // lettering. The title crop stops above the tagline; no font redraw is used.
+  const artwork = '<image href="/assets/brand/pdf-logo-dark-v1.png" width="6118" height="1795" />';
   return `<a class="logo" href="/" aria-label="RETRADE homepage">
-    <img src="/assets/landing/mark.svg" alt="" width="30" height="34"><span>RE<em>TRADE</em></span>
+    <svg class="brand-symbol" viewBox="0 0 1650 1795" width="1650" height="1795" overflow="hidden" aria-hidden="true" focusable="false">${artwork}</svg>
+    <svg class="brand-wordmark" viewBox="1650 300 4468 750" width="4468" height="750" overflow="hidden" aria-hidden="true" focusable="false">${artwork}</svg>
   </a>`;
 }
 
@@ -152,7 +156,7 @@ function renderPage(route, production) {
   ${robots}
   ${pageMetadata(page, url, origin)}
   <link rel="icon" href="/assets/icons/app-32.png">
-  <link rel="stylesheet" href="/assets/landing/open.css?v=20261203-brand">
+  <link rel="stylesheet" href="/assets/landing/open.css?v=20261203-brand-logo">
   ${siteAssets}
   ${extraCss}
 </head>
