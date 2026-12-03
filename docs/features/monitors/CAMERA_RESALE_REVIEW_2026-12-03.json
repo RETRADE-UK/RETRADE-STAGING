@@ -1,0 +1,296 @@
+{
+  "schemaVersion": 1,
+  "observedDate": "2026-12-03",
+  "scope": "Bounded UK Canon camera and lens resale evidence for a manual-review staging monitor",
+  "status": "research_only_not_approved_for_valuation",
+  "approvedValuations": 0,
+  "models": [
+    "canon_600d",
+    "canon_700d",
+    "canon_750d",
+    "canon_200d",
+    "canon_70d"
+  ],
+  "globalLimitations": [
+    "Public primary-source eBay pages only; no transaction/payment records, private account data, or paid services.",
+    "Displayed sold prices are observations, not independently confirmed completed payments.",
+    "No exact configuration reached three adequate recent comparable sales in this bounded research.",
+    "Dealer sales, low shutter counts, condition, exact lens versions and included accessories limit comparability.",
+    "Search snippets sometimes conflicted with opened listing pages; the directly opened page takes precedence.",
+    "No observed price has been imported into the market catalogue or approved as a valuation."
+  ],
+  "soldPageObservations": [
+    {
+      "url": "https://www.ebay.co.uk/itm/168676160671",
+      "modelId": "canon_700d",
+      "configuration": "kit_18_55",
+      "configurationDetail": "700D, 18–55mm f/3.5–5.6 lens and battery; lens generation not established",
+      "soldDate": "2026-09-26",
+      "displayedPricePence": 17995,
+      "currency": "GBP",
+      "separatelyDisplayedBuyerProtectionPence": null,
+      "sellerType": "business",
+      "country": "United Kingdom",
+      "condition": "Used",
+      "status": "observed_sold_page",
+      "approvedForValuation": false,
+      "limitations": [
+        "No accepted-offer label or relisting notice found during inspection.",
+        "Detailed condition and exact lens generation not established.",
+        "Observed price is not independently verified payment."
+      ]
+    },
+    {
+      "url": "https://www.ebay.co.uk/itm/267797276116",
+      "modelId": "canon_700d",
+      "configuration": "body_only",
+      "configurationDetail": "700D body; advertised 797 shutter actuations",
+      "soldDate": null,
+      "displayedDateAlternatives": [
+        "2026-10-06",
+        "2026-10-07"
+      ],
+      "displayedPricePence": 13333,
+      "currency": "GBP",
+      "separatelyDisplayedBuyerProtectionPence": null,
+      "sellerType": "business",
+      "country": "United Kingdom",
+      "condition": "Used",
+      "status": "observed_sold_page_date_inconsistent",
+      "approvedForValuation": false,
+      "limitations": [
+        "Sold header and price section displayed different dates.",
+        "Shutter count is a seller claim.",
+        "Full detailed condition and completed payment not independently verified."
+      ]
+    },
+    {
+      "url": "https://www.ebay.co.uk/itm/127903423829",
+      "modelId": "canon_600d",
+      "configuration": "kit_18_55",
+      "configurationDetail": "600D with 18–55 IS II; advertised 6,490 shutter actuations",
+      "soldDate": "2026-09-14",
+      "displayedPricePence": 18999,
+      "currency": "GBP",
+      "separatelyDisplayedBuyerProtectionPence": null,
+      "sellerType": "business",
+      "country": "United Kingdom",
+      "condition": "Used; seller describes functional operation and minor wear",
+      "status": "observed_sold_page",
+      "approvedForValuation": false,
+      "limitations": [
+        "Single dealer observation nearing the end of the 90-day evidence window.",
+        "Condition and shutter count are seller claims.",
+        "Completed payment not independently verified."
+      ]
+    },
+    {
+      "url": "https://www.ebay.co.uk/itm/366752198388",
+      "modelId": "canon_750d",
+      "configuration": "kit_18_55",
+      "configurationDetail": "750D with 18–55 IS STM; advertised 698 shutter actuations",
+      "soldDate": "2026-10-23",
+      "displayedItemPricePenceExcludingBuyerProtection": 26500,
+      "currency": "GBP",
+      "buyerProtectionObservations": [
+        {
+          "displayedTotalPence": 27442,
+          "feePence": 942
+        },
+        {
+          "displayedTotalPence": 27621,
+          "feePence": 1121
+        }
+      ],
+      "sellerType": "private",
+      "country": "United Kingdom",
+      "condition": "Used",
+      "status": "observed_sold_page",
+      "approvedForValuation": false,
+      "limitations": [
+        "Displayed buyer-protection charge varied between retrievals; both observations imply the same £265 item price.",
+        "No Best Offer or relisting wording found.",
+        "Low advertised shutter count may command a premium.",
+        "Completed payment not independently verified."
+      ]
+    },
+    {
+      "url": "https://www.ebay.co.uk/itm/206574622291",
+      "modelId": "canon_70d",
+      "configuration": "body_only",
+      "configurationDetail": "70D body with charger",
+      "soldDate": "2026-09-23",
+      "displayedPricePence": 13999,
+      "currency": "GBP",
+      "separatelyDisplayedBuyerProtectionPence": null,
+      "sellerType": "business",
+      "country": "United Kingdom",
+      "condition": "Used",
+      "status": "observed_sold_page",
+      "approvedForValuation": false,
+      "limitations": [
+        "No relisting notice found.",
+        "Full detailed condition and completed payment not independently verified."
+      ]
+    },
+    {
+      "url": "https://www.ebay.co.uk/itm/287563017570",
+      "modelId": "canon_70d",
+      "configuration": "kit_18_55",
+      "configurationDetail": "70D with 18–55 lens; lens generation not established",
+      "soldDate": "2026-09-14",
+      "displayedPricePence": 24000,
+      "currency": "GBP",
+      "separatelyDisplayedBuyerProtectionPence": null,
+      "sellerType": "business",
+      "country": "United Kingdom",
+      "condition": "Used",
+      "status": "observed_sold_page",
+      "approvedForValuation": false,
+      "limitations": [
+        "No Best Offer wording found.",
+        "Exact lens generation, full condition and completed payment not independently verified."
+      ]
+    }
+  ],
+  "excludedObservations": [
+    {
+      "url": "https://www.ebay.co.uk/itm/178516209248",
+      "modelId": "canon_700d",
+      "configuration": "bundle",
+      "configurationDetail": "Advertised four-lens bundle; exact lens identities not established",
+      "soldDate": "2026-10-28",
+      "displayedTotalPence": 38683,
+      "separatelyDisplayedBuyerProtectionPence": 1183,
+      "displayedAskingPricePenceExcludingBuyerProtection": 37500,
+      "actualSalePricePence": null,
+      "currency": "GBP",
+      "status": "best_offer_accepted",
+      "approvedForValuation": false,
+      "limitations": [
+        "Accepted offer price hidden; £375 is the displayed ask, not verified sale proceeds.",
+        "Lens count does not establish bundle value."
+      ]
+    },
+    {
+      "url": "https://www.ebay.co.uk/itm/336721307400",
+      "modelId": "canon_700d",
+      "configuration": "kit_18_55",
+      "soldDate": "2026-09-09",
+      "actualSalePricePence": null,
+      "status": "faulty_and_best_offer_accepted",
+      "approvedForValuation": false,
+      "limitations": [
+        "Condition explicitly For parts or not working.",
+        "Accepted offer price hidden; exclude from working-camera comparisons."
+      ]
+    },
+    {
+      "url": "https://www.ebay.co.uk/itm/267791782758",
+      "modelId": "canon_600d",
+      "configuration": "body_only",
+      "soldDate": "2026-10-03",
+      "actualSalePricePence": null,
+      "status": "best_offer_accepted_search_observation",
+      "approvedForValuation": false,
+      "limitations": [
+        "Search result indicated accepted offer; final agreed price unavailable.",
+        "Not promoted to directly verified sold evidence."
+      ]
+    },
+    {
+      "url": "https://www.ebay.co.uk/itm/358650773322",
+      "modelId": "canon_750d",
+      "configuration": "bundle",
+      "soldDate": "2026-09-28",
+      "actualSalePricePence": null,
+      "status": "relisted",
+      "approvedForValuation": false,
+      "limitations": [
+        "Page says item or similar item relisted.",
+        "Also contains Best Offer wording; exact lenses not established."
+      ]
+    },
+    {
+      "url": "https://www.ebay.co.uk/itm/800780270211",
+      "modelId": "canon_700d",
+      "configuration": "kit_18_55",
+      "soldDate": null,
+      "actualSalePricePence": null,
+      "status": "active_auction_on_direct_open",
+      "approvedForValuation": false,
+      "limitations": [
+        "Search snippet indicated sold; direct page was an active auction."
+      ]
+    },
+    {
+      "url": "https://www.ebay.co.uk/itm/287267265040",
+      "modelId": "canon_200d",
+      "configuration": "kit_18_55",
+      "soldDate": null,
+      "actualSalePricePence": null,
+      "status": "redirected_to_generic_product_page",
+      "approvedForValuation": false,
+      "limitations": [
+        "Original completed listing could not be verified after redirect."
+      ]
+    },
+    {
+      "url": "https://www.ebay.co.uk/itm/820154494278",
+      "modelId": "canon_200d",
+      "configuration": "kit_18_55",
+      "soldDate": null,
+      "actualSalePricePence": null,
+      "status": "active_buy_it_now_on_direct_open",
+      "approvedForValuation": false,
+      "limitations": [
+        "Search snippet appeared sold with accepted offer; direct page showed active Buy It Now."
+      ]
+    },
+    {
+      "url": "https://www.ebay.co.uk/itm/358354677626",
+      "modelId": null,
+      "configuration": "lens_only",
+      "configurationDetail": "Canon EF-S 55–250 IS STM with filter",
+      "soldDate": "2026-09-08",
+      "actualSalePricePence": null,
+      "status": "best_offer_price_unconfirmed",
+      "approvedForValuation": false,
+      "limitations": [
+        "Page contains or Best Offer; final agreed price not confirmed.",
+        "Near expiry of 90-day evidence window."
+      ]
+    },
+    {
+      "url": "https://www.ebay.co.uk/itm/267799980972",
+      "modelId": null,
+      "configuration": "lens_only",
+      "configurationDetail": "Canon EF-S 55–250 IS II",
+      "soldDate": "2026-10-01",
+      "actualSalePricePence": null,
+      "status": "best_offer_accepted_search_observation",
+      "approvedForValuation": false,
+      "limitations": [
+        "Accepted offer price hidden.",
+        "Not promoted to directly verified sold evidence."
+      ]
+    }
+  ],
+  "conclusion": "Keep bundle candidates in manual review; identify lens versions and condition before valuation. No new fixed buy ceiling or automatic profit claim is justified by this evidence set.",
+  "calculationOnly": {
+    "formula": "Maximum item offer = conservative resale proceeds - selling/fulfilment/preparation/risk costs - target profit - buyer fee - inbound delivery",
+    "isValuationRecommendation": false,
+    "scenarios": [
+      {
+        "hypotheticalResalePence": 17995,
+        "targetProfitPence": 5000,
+        "remainingForPurchaseAndAllOtherCostsPence": 12995
+      },
+      {
+        "hypotheticalResalePence": 26500,
+        "targetProfitPence": 7500,
+        "remainingForPurchaseAndAllOtherCostsPence": 19000
+      }
+    ]
+  }
+}

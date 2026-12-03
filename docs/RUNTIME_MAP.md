@@ -39,6 +39,16 @@ manifest and test references, and run the import and export tests. The
 staging Pages workflow calls the same safety and browser jobs as pull
 requests before deploying the tested main commit.
 
+# Camera monitor comparison — 3 December 2026
+
+The monitor release uses cache generation 20261203-monitor-comparison-staging.
+Monitor source modes and portable settings remain in
+src/features/monitors/page.js; no script owner or loading order moves.
+The server-only worker/monitors/src/tick.mjs owns bounded scheduler telemetry
+and is excluded from public assets. See
+docs/features/monitors/COMPARISON_TRIAL_2026-12-03.md for migration order,
+source-budget semantics and operational limits.
+
 # Public landing and sample workspace
 
 The Pages build publishes `marketing/landing/landing1.html` at `/` and `/landing1/`.

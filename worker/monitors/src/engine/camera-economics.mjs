@@ -77,8 +77,31 @@ const DEFECT_TERMS = ['for parts', 'spares or repair', 'spares and repairs', 'no
   'not tested', 'untested', 'faulty', 'broken', 'fungus', 'mould', 'water damage',
   'sensor damage', 'sensor fault', 'shutter fault', 'lens error'];
 const ACCESSORY = /\b(?:battery|batteries|charger|charging dock|case|bag|strap|screen protector|body cap|lens cap|battery grip|manual|instruction book|user guide|remote control|remote switch|eyecup)\b/;
+function conflictingProductContext(title, matches) {
+  // A model number can belong to lighting equipment or a vehicle manual.
+  // Conjunctions can occur inside those product names, so inspect the full title.
+  const contexts = [
+    [/\b(?:aputure|amaran)\b/, /\b(?:(?:led|cob)(?: video)?|video|studio|camera) lights?\b/],
+    [/\b(?:haynes|mercedes(?: benz)?|w123)\b/, /\b(?:workshop|service|repair|owners?) manuals?\b/]
+  ];
+  if (!contexts.some(([brand, product]) => brand.test(title) && product.test(title))) return false;
+  // A separately named camera/body/kit can be included before or after the light.
+  // Compatibility references and the light's own model number are not that camera.
+  return !matches.some(match => {
+    const suffix = title.slice(match.end);
+    const camera = /^ (?:(?:digital|dslr|slr) )?(?:camera|body|kit)\b/.exec(suffix);
+    if (!camera) return false;
+    const brandPrefix = new RegExp('(?:^| )' + escaped(normalize(match.model.brand)) + '(?: eos)? $');
+    const prefix = title.slice(0, match.start).replace(brandPrefix, ' ');
+    if (/\b(?:for|fits|compatible(?: with)?|replacement for)(?: (?:a|the))? $/.test(prefix)
+      || /\b(?:aputure|amaran|haynes|mercedes(?: benz)?|w123) $/.test(prefix)) return false;
+    // "200D camera light/manual" and "200D body compatible with" describe accessories.
+    return !/^(?: only)? (?:compatible|light|lighting|manual|guide|case|bag|strap|mount|adapter|battery|charger|cap)\b/.test(suffix.slice(camera[0].length));
+  });
+}
 function accessoryOnly(title, matches) {
   const firstModel = matches.reduce((min, match) => Math.min(min, match.start), Infinity);
+  if (conflictingProductContext(title, matches)) return true;
   if (/\b(?:nvidia|quadro|graphics card|graphics processor|gpu)\b/.test(title)) return true;
   if (/\b(?:camera bag|camera case|camera strap|camera manual|camera cover)\b/.test(title)) {
     const first = matches.reduce((min, match) => Math.min(min, match.start), Infinity);
@@ -240,11 +263,20 @@ export function assessCameraOpportunity(listing = {}, options = {}) {
     ? item + costs.buyerFeePence + costs.inboundShippingPence : null;
   const capital = landed !== null && costs.repairPence !== null && costs.missingAccessoriesPence !== null
     ? landed + costs.repairPence + costs.missingAccessoriesPence : null;
+  // Known acquisition amounts establish a lower bound, not a complete cost estimate.
+  // Missing costs remain unknown and cannot reduce the profit floor already required.
+  const capitalLowerBound = item === null ? null : [item, costs.buyerFeePence,
+    costs.inboundShippingPence, costs.repairPence, costs.missingAccessoriesPence]
+    .filter(value => value !== null).reduce((total, value) => total + value, 0);
+  const highSpendFloor = capitalLowerBound !== null
+    && capitalLowerBound > cameraMarket.policy.highSpendThresholdPence;
   const band = cameraPriceBand(landed ?? item);
-  const target = Math.max(requestedProfit, band?.minProfitPence ?? cameraMarket.policy.bands.at(-1).minProfitPence);
+  const target = Math.max(requestedProfit, band?.minProfitPence ?? cameraMarket.policy.bands.at(-1).minProfitPence,
+    highSpendFloor ? cameraMarket.policy.highSpendMinProfitPence : 0);
   const base = { decision: 'review', eligibleForProfitAlert: false, economicStatus: 'unknown',
     modelId: classification.modelId, classification, band, bandBasis: landed === null ? 'asking_price_pending_costs' : 'landed_cost',
     minProfitPence: target, minRoiPercent, hardAcquisitionCapPence: cameraMarket.policy.hardAcquisitionCapPence,
+    highSpendProfitFloorApplied: highSpendFloor, acquisitionCapitalLowerBoundPence: capitalLowerBound,
     landedCostPence: landed, capitalRequiredPence: capital, resaleValuePence: null,
     estimatedProfitPence: null, roiPercent: null, maxLandedCostPence: null,
     costs, missingCosts, valuationStatus: 'missing', costStatus: 'incomplete',

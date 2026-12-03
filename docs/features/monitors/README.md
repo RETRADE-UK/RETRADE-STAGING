@@ -1,5 +1,7 @@
 # Vinted monitors — takeover, 23 September 2026
 
+**3 December:** [Overnight audit and staging comparison](COMPARISON_TRIAL_2026-12-03.md). The completed trial recorded 3,435 successful checks and 212 distinct listings, but one scheduled HTTP 400 was absent from the source-error counter. This follow-up adds durable tick diagnostics, separate price-band checks, preserved partial progress, a Canon bundle-review experiment and the £100 profit floor above £300 acquisition capital. The broad feed still requires manual quality and valuation review.
+
 **1 December:** [Live camera engine integration and verification](LIVE_CAMERA_ENGINE_2026-12-01.md). Ordinary UK catalogue requests now work from the actual staging host. Saved-search UI/service integration, a multi-camera starter set, portable settings and safe restart baselines continue the existing system. This supersedes the source-access status in older dated entries; sustained coverage and device delivery still require real operational evidence.
 
 **18 October v1.6:** [Four-link analysis, gated worker integration and source-access findings](LINK_INVESTIGATION_2026-10-18.md). Exact URL filters, current candidate parameters and cache isolation have 109 passing monitor tests. URL recipes remain disabled by default; the service does not enable the candidate capability. UI import, manual-service grouping and live source verification remain outstanding. Scanning is still paused.

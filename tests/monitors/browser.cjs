@@ -35,7 +35,7 @@ const { open, settled } = require("../startup-browser.cjs");
         connectionState = {state:'disconnected',stored:false}, connectionTests = 0, disconnects = 0,
         sessionCapability = false, sessionMode = 'blocked', sessionCalls = 0, nextId = 2, saves = [], starterInstalls = 0;
       const newId = () => String(nextId++).padStart(8,'0') + '-1111-4111-8111-111111111111';
-      const starter = {key:'camera-starter-fixture', data:{...preset(),name:'Camera starter · fixture'}, metadata:{}};
+      const starter = {key:'camera-starter-fixture', data:{...preset(),name:'Camera starter · fixture',recipe:{...preset().recipe,cameraMode:'models'}}, metadata:{}};
       await page.route("**/functions/v1/monitor-service", async (route) => {
         calls++;
         const d = route.request().postDataJSON();
@@ -47,6 +47,7 @@ const { open, settled } = require("../startup-browser.cjs");
             capabilities: {publicCatalogue:sessionCapability,sessionCheck:sessionCapability,persistentConnection:sessionCapability,automaticMonitoring:sessionCapability,savedSearchUrls:true},
             connection: connectionState,
             canonModels: preset().recipe.models,
+            cameraPolicy: {highSpendThresholdPence:30000,highSpendMinProfitPence:10000},
             anonymous: false,
             devices: 0,
             pushKey: "A".repeat(87),
@@ -314,6 +315,7 @@ const { open, settled } = require("../startup-browser.cjs");
       assert.equal(await dialog.evaluate(e=>e.scrollWidth>e.clientWidth),false,'Saved search builder fits its dialog');
       assert.equal(await dialog.locator('.monitor-source-help').evaluate(e=>getComputedStyle(e).fontSize),'16px');
       await page.screenshot({path:screenshotPrefix+'url-builder-'+(mobile?'mobile':'desktop')+'.png',fullPage:true,animations:'disabled'});
+      await dialog.getByRole('combobox',{name:'Price-band checks',exact:true}).selectOption('isolated');
       await dialog.getByLabel('Exclude titles containing').fill('case only, wanted');
       await dialog.getByRole('button',{name:'Save monitor',exact:true}).click();
       await dialog.waitFor({state:'detached'});
@@ -323,16 +325,20 @@ const { open, settled } = require("../startup-browser.cjs");
       assert.equal(urlMonitor.recipe.minPricePence,5101); assert.equal(urlMonitor.recipe.maxPricePence,9999);
       assert.deepEqual(urlMonitor.recipe.searchTerms,[]); assert.deepEqual(urlMonitor.recipe.customModels,[]);
       assert.deepEqual(urlMonitor.recipe.titleRejectTerms,['case only','wanted']);
+      assert.equal(urlMonitor.recipe.sourcePriceMode,'isolated');
       assert.equal(await page.locator('[data-action="select"][data-id="'+urlMonitor.id+'"]').locator('..').getByRole('link',{name:'Open saved Vinted search ↗'}).getAttribute('href'),urlMonitor.recipe.searchUrl);
       // Switching a duplicated URL recipe to keywords clears the old source URL.
       await page.locator('[data-action="duplicate"][data-id="'+urlMonitor.id+'"]').click();
       await dialog.getByRole('combobox',{name:'Search method',exact:true}).selectOption('keywords');
+      assert.equal(await dialog.getByRole('combobox',{name:'Price-band checks',exact:true}).inputValue(),'isolated');
+      await dialog.getByRole('combobox',{name:'Price-band checks',exact:true}).selectOption('shared');
       await dialog.getByLabel('Name',{exact:true}).fill('Camera keywords restored');
       await dialog.getByLabel('Search terms').fill('Canon');
       await dialog.getByLabel('Model names').fill('600D');
       await dialog.getByRole('button',{name:'Save monitor',exact:true}).click();
       await dialog.waitFor({state:'detached'});
       assert.equal(monitors.find(m=>m.name==='Camera keywords restored').recipe.searchUrl,undefined);
+      assert.equal(monitors.find(m=>m.name==='Camera keywords restored').recipe.sourcePriceMode,undefined);
       // A URL check passes only the monitor ID; it never silently becomes a keyword search.
       await page.locator('[data-action="select"][data-id="'+urlMonitor.id+'"]').click();
       await page.getByLabel('Monitor workspace').getByRole('button',{name:'Settings',exact:true}).click();
@@ -355,6 +361,7 @@ const { open, settled } = require("../startup-browser.cjs");
       assert(!settingsText.includes('private-owner')); assert(!settingsText.includes('private-evidence')); assert(!settingsText.includes('private-secret'));
       assert(!backup.monitors.some(m=>'id' in m || 'revision' in m || 'enabled' in m || 'notifications' in m));
       assert.deepEqual(backup.monitors.find(m=>m.name===urlMonitor.name).recipe.titleRejectTerms,['case only','wanted']);
+      assert.equal(backup.monitors.find(m=>m.name===urlMonitor.name).recipe.sourcePriceMode,'isolated');
       const importedRow={...backup.monitors.find(m=>m.name===urlMonitor.name),name:'Original camera name',id:'foreign-id',user_id:'foreign-user',enabled:true,notifications:true,evidence:[{secret:'do not copy'}]};
       importedRow.recipe.credentials={token:'do not copy'};
       const beforeRestore=saves.length;
@@ -367,6 +374,7 @@ const { open, settled } = require("../startup-browser.cjs");
       const restored=monitors.find(m=>m.name==='Original camera name');
       assert(restored); assert.equal(restored.enabled,false); assert.equal(restored.notifications,false);
       assert.equal(restored.recipe.searchUrl,urlMonitor.recipe.searchUrl);
+      assert.equal(restored.recipe.sourcePriceMode,'isolated');
       assert.deepEqual(restored.recipe.titleRejectTerms,urlMonitor.recipe.titleRejectTerms);
       assert.equal(restored.user_id,undefined); assert.equal(restored.recipe.credentials,undefined);
       assert.equal(saves.at(-1).id,null); assert.equal(saves.at(-1).revision,null);
@@ -388,6 +396,8 @@ const { open, settled } = require("../startup-browser.cjs");
       const originalCanon=JSON.stringify(monitors.find(m=>m.id==='11111111-1111-4111-8111-111111111111'));
       await page.getByRole('button',{name:'Camera starter set',exact:true}).click();
       await dialog.getByText('Camera starter · fixture',{exact:true}).waitFor();
+      await dialog.locator('details > summary').filter({hasText:'Camera starter · fixture'}).click();
+      await dialog.getByText('At least £100.00 when purchase and preparation costs exceed £300.00',{exact:true}).waitFor();
       assert.equal(starterInstalls,0);
       await dialog.getByRole('button',{name:'Add 1 paused camera monitors',exact:true}).click();
       await dialog.waitFor({state:'detached'});

@@ -13,6 +13,12 @@ export class SourceError extends Error {
   }
 }
 
+// Internal scheduler signal: this page was deferred before a provider request.
+// It must never be confused with a refusal or an invalid provider response.
+export class CycleBudgetExceeded extends Error {
+  constructor() { super('cycle_budget'); this.name = 'CycleBudgetExceeded'; }
+}
+
 // A refusal is terminal regardless of these hints. Inspect at most 16 KiB for
 // 250 ms, emit only fixed labels/booleans, and never follow a challenge URL.
 export async function refusalDiagnostics(response) {
@@ -186,8 +192,17 @@ export async function scanCatalog({ source, recipe: input, maxPages = 2, perPage
     for (let page = 1; page <= maxPages; page++) {
       if (signal?.aborted) throw new SourceError('cancelled');
       if (requests >= maxRequests) { incomplete.push({ searchText, reason: 'request_budget' }); break; }
+      let result;
+      try { result = await source.searchPage({ ...query, page, perPage, signal }); }
+      catch (error) {
+        if (!(error instanceof CycleBudgetExceeded)) throw error;
+        incomplete.push({ searchText, reason: 'cycle_budget' });
+        // Keep previous pages, and allow later queries to reuse cached pages.
+        break;
+      }
+      // Count returned pages, including cache hits; a denied request is no page.
+      // Callers use zero to distinguish deferral from a successful empty scan.
       requests++;
-      const result = await source.searchPage({ ...query, page, perPage, signal });
       if (!Array.isArray(result.listings) || !Number.isSafeInteger(result.rawCount) || result.rawCount < result.listings.length || result.rawCount > perPage) throw new ProviderContractError('Invalid source page result');
       for (const listing of result.listings) {
         const previous = candidates.get(listing.id);

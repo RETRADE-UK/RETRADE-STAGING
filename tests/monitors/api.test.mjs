@@ -97,7 +97,7 @@ test('user and cron routes reject unauthenticated calls without source traffic',
   assert.equal((await post({ op: 'feed', id }, false)).status, 401);
   assert.equal((await post({ op: 'tick' }, false)).status, 401);
   assert.equal((await post({ op: 'sourceCheck' }, false)).status, 401);
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 0);
 });
 
 test('catalogue checks require registered ownership and durable cooldown before source traffic',async()=>{
@@ -185,7 +185,9 @@ test('status is read-only and retains server ownership scope', async () => {
   });
   const response = await post({ op: 'status' });
   assert.equal(response.status, 200);
-  assert.equal((await response.json()).source.status, 'blocked');
+  const payload=await response.json();
+  assert.equal(payload.source.status, 'blocked');
+  assert.deepEqual(payload.cameraPolicy,{highSpendThresholdPence:30000,highSpendMinProfitPence:10000});
   assert(!calls.some(c => c.path.includes('monitor_save')));
 });
 test('feed checks ownership then uses exact-identity snapshot, not a display-only comparison', async () => {
@@ -201,14 +203,41 @@ test('feed checks ownership then uses exact-identity snapshot, not a display-onl
 test('no connected accounts tick drains recovery only and releases both lease layers', async () => {
   const calls = transport(path => {
     if (path.endsWith('/rpc/monitor_config')) return config;
+    if (path.endsWith('/rpc/monitor_tick_record_start') || path.endsWith('/rpc/monitor_tick_record_finish')) return true;
     if (path.endsWith('/rpc/monitor_tick_lease')) return true;
     if (path.endsWith('/rpc/monitor_auto_claim')) return [];
     if (path.endsWith('/rpc/monitor_push_claim')) return [];
     if (path.endsWith('/rpc/monitor_release_claims') || path.endsWith('/rpc/monitor_tick_release')) return null;
   });
   assert.equal((await post({ op: 'tick' }, false, { 'x-monitor-token': config.token })).status, 200);
-  assert.deepEqual(calls.slice(-2).map(c => c.path), ['/rest/v1/rpc/monitor_release_claims','/rest/v1/rpc/monitor_tick_release']);
+  assert.deepEqual(calls.slice(-3).map(c => c.path), ['/rest/v1/rpc/monitor_release_claims','/rest/v1/rpc/monitor_tick_release','/rest/v1/rpc/monitor_tick_record_finish']);
+  assert.equal(calls.at(-1).body.p_outcome,'succeeded');
   assert(!calls.some(c => c.path.includes('monitor_claim?') || c.path.includes('/catalog/')));
+});
+test('authorised API tick returns a redacted server failure and records it after both cleanup attempts', async () => {
+  const calls = transport(path => {
+    if (path.endsWith('/rpc/monitor_config')) return config;
+    if (path.endsWith('/rpc/monitor_tick_record_start') || path.endsWith('/rpc/monitor_tick_record_finish')) return true;
+    if (path.endsWith('/rpc/monitor_tick_lease')) return true;
+    if (path.endsWith('/rpc/monitor_auto_claim')) return Response.json({message:'private database diagnostic'}, {status:500});
+    if (path.endsWith('/rpc/monitor_push_claim')) return [];
+    if (path.endsWith('/rpc/monitor_release_claims') || path.endsWith('/rpc/monitor_tick_release')) return null;
+  });
+  const response=await post({op:'tick'},false,{'x-monitor-token':config.token});
+  assert.equal(response.status,503);
+  const result=await response.json();
+  assert.equal(result.ok,false); assert.equal(result.stage,'scan');
+  assert.equal(result.requests,null);
+  assert.equal(JSON.stringify(result).includes('private database diagnostic'),false);
+  assert.deepEqual(calls.slice(-3).map(c=>c.path),['/rest/v1/rpc/monitor_release_claims','/rest/v1/rpc/monitor_tick_release','/rest/v1/rpc/monitor_tick_record_finish']);
+  assert.equal(calls.at(-1).body.p_outcome,'failed');
+});
+test('operator configuration failure is a server failure without unauthorised telemetry writes', async () => {
+  const calls=transport(path=>path.endsWith('/rpc/monitor_config')?Response.json({message:'private configuration diagnostic'},{status:500}):undefined);
+  const response=await post({op:'tick'},false,{'x-monitor-token':'unverified-token'});
+  assert.equal(response.status,503);
+  assert.deepEqual(await response.json(),{error:'Monitor service is unavailable.',stage:'configuration'});
+  assert.deepEqual(calls.map(c=>c.path),['/rest/v1/rpc/monitor_config']);
 });
 test('anonymous staging users cannot subscribe or send pushes', async () => {
   transport(path => path === '/auth/v1/user' ? { id: user, is_anonymous: true } : undefined);
@@ -238,6 +267,7 @@ test('request-heavy recipes cannot starve never-scanned monitors in an unordered
   const waiting = '33333333-3333-4333-8333-333333333333';
   const calls = transport(path => {
     if (path.endsWith('/rpc/monitor_config')) return {...config,source_status:'ready'};
+    if (path.endsWith('/rpc/monitor_tick_record_start') || path.endsWith('/rpc/monitor_tick_record_finish')) return true;
     if (path.endsWith('/rpc/monitor_tick_lease')) return true;
     if (path.endsWith('/rpc/monitor_auto_claim')) return [
       {id,user_id:user,revision:1,recipe:{...canonBenchmark(),searchTerms:['camera']},last_success_at:'2026-09-28T10:00:00Z'},

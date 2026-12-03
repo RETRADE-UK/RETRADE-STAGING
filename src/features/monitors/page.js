@@ -49,7 +49,7 @@
       if (typeof value[key] !== "boolean") throw new Error("The file contains an invalid monitor setting.");
       next[key] = value[key];
     });
-    var choices = {kind:["canon", "custom"], cameraMode:["models", "review"], bundleMode:["any", "require", "exclude"], zeroReviews:["risky", "hide", "allow"]};
+    var choices = {kind:["canon", "custom"], cameraMode:["models", "review"], sourcePriceMode:["shared", "isolated"], bundleMode:["any", "require", "exclude"], zeroReviews:["risky", "hide", "allow"]};
     Object.keys(choices).forEach(function (key) {
       if (value[key] === undefined) return;
       if (!choices[key].includes(value[key])) throw new Error("The file contains an unknown " + key + " rule.");
@@ -781,6 +781,10 @@
     function recipeSummary(recipe, search) {
       var rows = [["Search", recipe.searchUrl ? "Saved Vinted URL" : recipe.searchTerms.join(" / ")], ["Price", money(recipe.minPricePence) + "–" + (recipe.maxPricePence === null ? "No cap" : money(recipe.maxPricePence))], ["Models or phrases", recipe.models.concat(recipe.customModels).join(", ") || (recipe.cameraMode === 'models' ? "Recognised camera models" : recipe.cameraMode === 'review' ? "Cameras needing manual review" : "All matching search results")]];
       if (Number.isSafeInteger(recipe.minProfitPence)) rows.push(["Saved profit target", money(recipe.minProfitPence)]);
+      var policy = data && data.cameraPolicy;
+      if (recipe.cameraMode && policy && Number.isSafeInteger(policy.highSpendThresholdPence) && Number.isSafeInteger(policy.highSpendMinProfitPence))
+        rows.push(["Camera profit rule", "At least " + money(policy.highSpendMinProfitPence) + " when purchase and preparation costs exceed " + money(policy.highSpendThresholdPence)]);
+      rows.push(["Price-band checks", recipe.sourcePriceMode === 'isolated' ? 'Separate price band' : 'Share compatible searches']);
       if (recipe.titleRejectTerms && recipe.titleRejectTerms.length) rows.push(["Exclude titles", recipe.titleRejectTerms.join(", ")]);
       if (recipe.conditions && recipe.conditions.length) rows.push(["Reported condition", recipe.conditions.join(", ").replaceAll('_', ' ')]);
       if (recipe.warningTerms && recipe.warningTerms.length) rows.push(["Flag for review", recipe.warningTerms.join(", ")]);
@@ -893,7 +897,7 @@
         recipe.minPricePence / 100 +
         '"></label><label>Maximum £ (blank = no cap)<input name="max" type="number" min="0" max="1000000" step="0.01" value="' +
         (recipe.maxPricePence == null ? "" : recipe.maxPricePence / 100) +
-        '"></label></div><label>Exclude titles containing (comma separated)<textarea name="titleRejectTerms" rows="2" placeholder="case only, lens cap, wanted"' + (recipe.benchmark ? ' disabled' : '') + '>' +
+        '"></label></div><label>Price-band checks<select name="sourcePriceMode"><option value="shared">Share compatible searches</option><option value="isolated"' + (recipe.sourcePriceMode === 'isolated' ? ' selected' : '') + '>Check this price band separately</option></select></label><p>Separate checks help a quieter price band stay visible in a busy category. They use more requests, so other searches may wait longer.</p><label>Exclude titles containing (comma separated)<textarea name="titleRejectTerms" rows="2" placeholder="case only, lens cap, wanted"' + (recipe.benchmark ? ' disabled' : '') + '>' +
         esc((recipe.titleRejectTerms || []).join(", ")) +
         '</textarea></label>' + (recipe.benchmark ? '<p>This comparison monitor keeps every matching title. Use warning words to flag an item for review.</p>' : '<p>These words or phrases exclude a listing when they appear in its title.</p>') +
         '<label>Flag these words for review (comma separated)<textarea name="warnings" rows="2" placeholder="faulty, untested, spares">' +
@@ -996,6 +1000,7 @@
             titleRejectTerms: recipe.benchmark ? [] : terms('titleRejectTerms')
           });
           if (isUrl) next.searchUrl = search.canonicalUrl; else delete next.searchUrl;
+          if (fd.get('sourcePriceMode') === 'isolated') next.sourcePriceMode = 'isolated'; else delete next.sourcePriceMode;
           if (next.modelMaxPricePence) next.modelMaxPricePence = Object.fromEntries(Object.entries(next.modelMaxPricePence).filter(function(pair){return next.models.includes(pair[0]);}));
           fields.forEach(function (field) { if (!field.hasAttribute('data-close')) field.disabled = true; });
           var result = await api.request('save', {id:editing ? m.id : null, revision:editing ? m.revision : null, name:fd.get('name'), recipe:next, enabled:fd.get('enabled') === 'on', notifications:fd.get('notifications') === 'on', archived:editing ? m.archived : false});

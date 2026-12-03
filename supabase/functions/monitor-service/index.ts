@@ -17,6 +17,7 @@ import { checkSession, sessionMessages } from "../../../worker/monitors/src/sess
 import { managedPublicConnection, persistPublicSession, publicConnectionDiagnostics, publicMessages, publicFailureMessage } from "../../../worker/monitors/src/public-connection.mjs";
 import { createPublicSession } from "../../../worker/monitors/src/adapters/vinted-public-session.mjs";
 import { automaticScan } from "../../../worker/monitors/src/automatic.mjs";
+import { runMonitorTick } from "../../../worker/monitors/src/tick.mjs";
 import { canonTierPresets } from "../../../worker/monitors/src/presets.mjs";
 import { parseVintedSearchUrl, buildVintedSearchParams } from "../../../worker/monitors/src/search-link.mjs";
 import { groupSourcePriceScope } from "../../../worker/monitors/src/recipe-source.mjs";
@@ -199,22 +200,11 @@ async function checkOwnedCatalogue(userId: string,input: any) {
     connection:await rpc('monitor_connection_status',{p_user:userId})};
 }
 async function tick(c: any) {
-  const token = crypto.randomUUID();
-  if (!(await rpc("monitor_tick_lease", { p_token: token })))
-    return { busy: true };
-  try {
-    let scan: any;
-    try { scan = await automaticScan({ rpc, request: fetch, token, candidateLinkSearch:true }); }
-    catch { scan = { error: "scan_unavailable" }; }
-    await pushBatch(c);
-    return { ok: true, ...scan };
-  } finally {
-    try {
-      await rpc("monitor_release_claims", { p_token: token });
-    } finally {
-      await rpc("monitor_tick_release", { p_token: token });
-    }
-  }
+  return runMonitorTick({
+    rpc,
+    scan: (token: string) => automaticScan({rpc, request: fetch, token, candidateLinkSearch: true}),
+    push: () => pushBatch(c),
+  });
 }
 async function body(req: Request) {
   const reader = req.body?.getReader();
@@ -250,8 +240,15 @@ Deno.serve(async (req) => {
       return reply({ok:true});
     }
     if (["tick", "sourceCheck", "catalogueCheck", "connectionDiagnostics"].includes(input.op)) {
-      const c = await config();
-      if (req.headers.get("x-monitor-token") !== c.token)
+      const suppliedToken = req.headers.get("x-monitor-token");
+      if (!suppliedToken) return reply({error: "Unauthorized"}, 401);
+      let c: any;
+      try { c = await config(); }
+      catch {
+        console.error(JSON.stringify({event: "monitor_operator_failure", stage: "configuration", authorised: false}));
+        return reply({error: "Monitor service is unavailable.", stage: "configuration"}, 503);
+      }
+      if (suppliedToken !== c.token)
         return reply({ error: "Unauthorized" }, 401);
       if (input.op === "connectionDiagnostics") {
         if (!/^[a-f0-9-]{36}$/.test(input.userId || "")) throw new TypeError("Owner required");
@@ -280,7 +277,13 @@ Deno.serve(async (req) => {
             reason: (error as any).code || "contract_failure", checkedAt: new Date().toISOString() });
         }
       }
-      return reply(await tick(c));
+      try {
+        const outcome = await tick(c);
+        return reply(outcome.body, outcome.status);
+      } catch {
+        console.error(JSON.stringify({event: "monitor_tick_failure", stage: "orchestration", authorised: true}));
+        return reply({ok: false, error: "Monitor tick failed.", stage: "orchestration"}, 503);
+      }
     }
     const token = req.headers.get("authorization") || "";
     if (!token.startsWith("Bearer "))
@@ -354,12 +357,17 @@ Deno.serve(async (req) => {
       if (connectedSource?.automatic && connectedSource.checkedAt && Date.parse(connectedSource.checkedAt)<Date.now()-180000 && connectedSource.status==='ready') {
         connectedSource.status='degraded';connectedSource.message='Scheduled scans are stale. The last successful check was more than three minutes ago.';
       }
+      const cameraPolicy = cameraPresetManifest().policy;
       return reply({
         monitors,
         capabilities: { sessionCheck: true, persistentConnection: true, publicCatalogue:true, automaticMonitoring: true, savedSearchUrls:true, cameraPresets:true },
         connection,
         pushDevices: anonymous ? [] : await rpc("monitor_push_status",{p_user:user.id}),
         canonModels: canon.models.map((model: any) => model.id),
+        cameraPolicy: {
+          highSpendThresholdPence: cameraPolicy.highSpendThresholdPence,
+          highSpendMinProfitPence: cameraPolicy.highSpendMinProfitPence,
+        },
         anonymous,
         pushKey: c.vapid.publicKey,
         devices: subscriptions.length,
