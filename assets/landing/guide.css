@@ -7,27 +7,31 @@
   gap: clamp(2rem, 5vw, 5rem);
 }
 .guide-intro {
-  width: min(96rem, calc(100% - clamp(2rem, 7vw, 9rem)));
-  grid-template-columns: minmax(0, .7fr) minmax(0, 1.7fr);
-  align-items: center;
-  gap: clamp(1.75rem, 3.5vw, 3.5rem);
-  padding-block: clamp(3rem, 5.5vw, 5.5rem);
+  width: min(100rem, calc(100% - clamp(2rem, 7vw, 9rem)));
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(2rem, 3vw, 3rem);
+  padding-block: clamp(2.5rem, 4vw, 4rem);
 }
-.guide-intro .page-title { font-size: clamp(2.65rem, 4.3vw, 4.35rem); }
+.guide-intro-copy { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 0 clamp(2rem, 7vw, 7rem); align-items: start; }
+.guide-intro .page-title { grid-row: span 2; max-width: 16ch; font-size: clamp(2.65rem, 4.6vw, 4.75rem); }
+.guide-intro .cta { justify-self: start; }
 .guide-intro .page-lead {
-  margin: 1.25rem 0 1.7rem;
-  max-width: 38ch;
+  margin: 0 0 1.25rem;
+  max-width: 48ch;
   font-size: clamp(1.05rem, 1.25vw, 1.125rem);
 }
 .guide-workspace {
   min-width: 0;
   margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
 }
 .guide-screen {
   display: block;
   mix-blend-mode: lighten;
-  -webkit-mask-image: linear-gradient(to right, transparent, #000 2%, #000 98%, transparent);
-  mask-image: linear-gradient(to right, transparent, #000 2%, #000 98%, transparent);
 }
 .guide-screen img { display: block; width: 100%; height: auto; }
 .guide-workflow,
@@ -120,11 +124,8 @@
 .contact-address { color: var(--gold); text-decoration: underline; text-underline-offset: .2em; }
 .contact-layout { grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr); padding-bottom: clamp(3rem, 6vw, 6rem); }
 .contact-mail {
-  padding: clamp(1.25rem, 3vw, 2.4rem);
-  border: 1px solid var(--line);
-  border-top: 2px solid #ae8c50;
-  border-radius: .75rem;
-  background: #152031;
+  padding-top: 1.25rem;
+  border-top: 2px solid var(--gold);
 }
 .contact-address { display: inline-block; padding-block: .7rem; overflow-wrap: anywhere; font-size: clamp(1rem, 1.8vw, 1.35rem); }
 .contact-mail p { margin-top: .5rem; }
@@ -133,18 +134,6 @@
 .contact-topics section:last-child { padding-bottom: 0; }
 .contact-topics p { margin-top: .45rem; }
 .contact-topics section > .text-link { display: inline-flex; align-items: center; min-height: 2.75rem; margin-top: .35rem; }
-@media (max-width: 68rem) {
-  .guide-intro { grid-template-columns: minmax(0, 1fr); gap: 2.5rem; }
-  .guide-intro-copy {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    align-items: start;
-    gap: 0 2rem;
-  }
-  .guide-intro .page-title { grid-row: span 2; }
-  .guide-intro .page-lead { margin-top: 0; }
-  .guide-intro .cta { justify-self: start; }
-}
 @media (max-width: 52rem) {
   .guide-workflow,
   .help-layout,
@@ -154,11 +143,10 @@
   .help-sections { grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); border-bottom: 1px solid var(--line); gap: 0 .8rem; }
   .help-sections a { border: 0; }
 }
-@media (max-width: 40rem) {
+@media (max-width: 48rem) {
   .guide-intro { padding-block: 2.65rem; gap: 1.8rem; }
   .guide-intro-copy { display: block; }
   .guide-intro .page-lead { margin-top: 1.15rem; }
-  .guide-workspace { width: calc(100% + 1rem); margin-inline: -.5rem; }
 }
 @media (max-width: 32rem) {
   .help-sections { grid-template-columns: minmax(0, 1fr); }
