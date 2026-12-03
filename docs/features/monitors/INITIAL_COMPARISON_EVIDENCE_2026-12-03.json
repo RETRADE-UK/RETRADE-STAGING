@@ -1,0 +1,976 @@
+{
+  "report": "RETRADE staging monitor initial live verification",
+  "phase": "Initial comparison trial paused for CPU fix",
+  "afterPause": {
+    "observedAt": "2026-12-03 23:05:03.039107+00",
+    "connection": {
+      "state": "verified",
+      "retryAt": "2026-12-03T22:55:58.589956+00:00",
+      "automatic": false,
+      "expiresAt": "2026-12-03T23:50:58.932+00:00",
+      "lastScanAt": "2026-12-03T23:01:05.757202+00:00",
+      "scanChecks": 26,
+      "scanErrors": 0,
+      "scanStatus": "waiting",
+      "sourceMode": "public",
+      "scanRetryAt": null,
+      "trialEndsAt": "2026-12-04T10:51:24.626586+00:00",
+      "searchStatus": "ready",
+      "trialStartedAt": "2026-12-03T22:51:24.626586+00:00",
+      "searchCheckedAt": "2026-12-03T23:01:05.757202+00:00",
+      "searchHttpStatus": 200
+    },
+    "latestTicks": [
+      {
+        "stage": null,
+        "start": "2026-12-03T22:57:01.479097+00:00",
+        "finish": null,
+        "limited": null,
+        "outcome": "running",
+        "failures": [],
+        "renewals": null,
+        "requests": null,
+        "committed": null
+      },
+      {
+        "stage": null,
+        "start": "2026-12-03T23:01:01.406888+00:00",
+        "finish": "2026-12-03T23:01:06.359425+00:00",
+        "limited": 0,
+        "outcome": "succeeded",
+        "failures": [],
+        "renewals": 0,
+        "requests": 4,
+        "committed": 5
+      }
+    ],
+    "baselines": [
+      {
+        "name": "Camera discovery · review up to £500",
+        "status": "limited",
+        "baselineAt": null,
+        "lastSuccessAt": "2026-12-03T22:55:03.376697+00:00"
+      },
+      {
+        "name": "Cameras · £100.01–£200",
+        "status": "limited",
+        "baselineAt": null,
+        "lastSuccessAt": "2026-12-03T22:57:04.329525+00:00"
+      },
+      {
+        "name": "Cameras · £100.01–£200 · separate checks",
+        "status": "ready",
+        "baselineAt": "2026-12-03T22:56:03.966377+00:00",
+        "lastSuccessAt": "2026-12-03T23:01:05.757202+00:00"
+      },
+      {
+        "name": "Cameras · £200.01–£350",
+        "status": "limited",
+        "baselineAt": null,
+        "lastSuccessAt": "2026-12-03T22:57:04.473635+00:00"
+      },
+      {
+        "name": "Cameras · £350.01–£500",
+        "status": "ready",
+        "baselineAt": "2026-12-03T23:01:04.576798+00:00",
+        "lastSuccessAt": "2026-12-03T23:01:04.576798+00:00"
+      },
+      {
+        "name": "Cameras · £50.01–£100",
+        "status": "ready",
+        "baselineAt": "2026-12-03T23:01:04.465712+00:00",
+        "lastSuccessAt": "2026-12-03T23:01:04.465712+00:00"
+      },
+      {
+        "name": "Cameras · up to £50",
+        "status": "ready",
+        "baselineAt": "2026-12-03T23:01:05.005453+00:00",
+        "lastSuccessAt": "2026-12-03T23:01:05.005453+00:00"
+      },
+      {
+        "name": "Canon Bundles · up to £200",
+        "status": "ready",
+        "baselineAt": "2026-12-03T22:56:05.381037+00:00",
+        "lastSuccessAt": "2026-12-03T22:56:05.381037+00:00"
+      },
+      {
+        "name": "Canon bundles & open review · up to £500",
+        "status": "ready",
+        "baselineAt": "2026-12-03T22:55:04.262446+00:00",
+        "lastSuccessAt": "2026-12-03T23:01:03.200728+00:00"
+      },
+      {
+        "name": "Canon Premium · £100.01–£200",
+        "status": "ready",
+        "baselineAt": "2026-12-03T22:56:05.491029+00:00",
+        "lastSuccessAt": "2026-12-03T22:56:05.491029+00:00"
+      },
+      {
+        "name": "Canon Value · £60.01–£100",
+        "status": "ready",
+        "baselineAt": "2026-12-03T22:57:03.555703+00:00",
+        "lastSuccessAt": "2026-12-03T22:57:03.555703+00:00"
+      },
+      {
+        "name": "Cheap Sniper · up to £60",
+        "status": "ready",
+        "baselineAt": "2026-12-03T22:57:03.27992+00:00",
+        "lastSuccessAt": "2026-12-03T22:57:03.27992+00:00"
+      }
+    ]
+  },
+  "trial": {
+    "startedAt": "2026-12-03T22:51:24.626586Z",
+    "scheduledEndAt": "2026-12-04T10:51:24.626586Z"
+  },
+  "migration": {
+    "localCliVersion": "20261203224005",
+    "version": "20261203225035",
+    "name": "monitor_tick_observability"
+  },
+  "schemaAndPermissions": {
+    "table": {
+      "rls": true,
+      "name": "tick_runs",
+      "schema": "monitor_private",
+      "policies": 0
+    },
+    "functions": [
+      {
+        "name": "monitor_tick_record_finish",
+        "config": [
+          "search_path=\"\""
+        ],
+        "schema": "public",
+        "definer": false
+      },
+      {
+        "name": "monitor_tick_record_start",
+        "config": [
+          "search_path=\"\""
+        ],
+        "schema": "public",
+        "definer": false
+      },
+      {
+        "name": "prune_tick_runs",
+        "config": [
+          "search_path=\"\""
+        ],
+        "schema": "monitor_private",
+        "definer": true
+      },
+      {
+        "name": "record_tick_finish",
+        "config": [
+          "search_path=\"\""
+        ],
+        "schema": "monitor_private",
+        "definer": true
+      },
+      {
+        "name": "record_tick_start",
+        "config": [
+          "search_path=\"\""
+        ],
+        "schema": "monitor_private",
+        "definer": true
+      }
+    ],
+    "observedAt": "2026-12-03T22:51:54.779417+00:00",
+    "privileges": [
+      {
+        "role": "authenticated",
+        "prune": false,
+        "startRpc": false,
+        "finishRpc": false,
+        "schemaUsage": false,
+        "tableAccess": false
+      },
+      {
+        "role": "anon",
+        "prune": false,
+        "startRpc": false,
+        "finishRpc": false,
+        "schemaUsage": false,
+        "tableAccess": false
+      },
+      {
+        "role": "service_role",
+        "prune": true,
+        "startRpc": true,
+        "finishRpc": true,
+        "schemaUsage": true,
+        "tableAccess": false
+      }
+    ],
+    "retentionJob": {
+      "name": "retrade-monitor-telemetry-retention",
+      "active": true,
+      "schedule": "17 * * * *",
+      "expectedCommand": true
+    }
+  },
+  "firstFourCompleteTicks": {
+    "ticks": [
+      {
+        "stage": null,
+        "limited": 5,
+        "outcome": "succeeded",
+        "failures": [],
+        "renewals": 0,
+        "requests": 6,
+        "committed": 3,
+        "startedAt": "2026-12-03T22:52:01.760003+00:00",
+        "finishedAt": "2026-12-03T22:52:07.048109+00:00"
+      },
+      {
+        "stage": null,
+        "limited": 5,
+        "outcome": "succeeded",
+        "failures": [],
+        "renewals": 0,
+        "requests": 6,
+        "committed": 2,
+        "startedAt": "2026-12-03T22:53:01.271718+00:00",
+        "finishedAt": "2026-12-03T22:53:04.613259+00:00"
+      },
+      {
+        "stage": null,
+        "limited": 5,
+        "outcome": "succeeded",
+        "failures": [],
+        "renewals": 0,
+        "requests": 6,
+        "committed": 2,
+        "startedAt": "2026-12-03T22:54:01.161298+00:00",
+        "finishedAt": "2026-12-03T22:54:04.228169+00:00"
+      },
+      {
+        "stage": null,
+        "limited": 4,
+        "outcome": "succeeded",
+        "failures": [],
+        "renewals": 0,
+        "requests": 3,
+        "committed": 5,
+        "startedAt": "2026-12-03T22:55:00.95069+00:00",
+        "finishedAt": "2026-12-03T22:55:04.883198+00:00"
+      }
+    ],
+    "trial": {
+      "state": "verified",
+      "automatic": true,
+      "lastCheck": "2026-12-03T22:55:04.483696+00:00",
+      "scanChecks": 12,
+      "scanErrors": 0,
+      "scanStatus": "limited",
+      "searchHttpStatus": 200
+    },
+    "totals": {
+      "ticks": 4,
+      "failed": 0,
+      "commits": 12,
+      "running": 0,
+      "renewals": 0,
+      "requests": 21,
+      "succeeded": 4,
+      "limitedObservations": 19
+    },
+    "monitors": [
+      {
+        "mode": "shared",
+        "name": "Camera discovery · review up to £500",
+        "status": "limited",
+        "commits": 1,
+        "baseline_at": null,
+        "observations": 2,
+        "limited_scans": 2,
+        "complete_scans": 0,
+        "last_success_at": "2026-12-03T22:55:03.376697+00:00",
+        "budget_deferrals": 1,
+        "catalogue_requests": 0,
+        "largest_matched_window": 98
+      },
+      {
+        "mode": "shared",
+        "name": "Cameras · £100.01–£200",
+        "status": "limited",
+        "commits": 1,
+        "baseline_at": null,
+        "observations": 2,
+        "limited_scans": 2,
+        "complete_scans": 0,
+        "last_success_at": "2026-12-03T22:55:02.439067+00:00",
+        "budget_deferrals": 1,
+        "catalogue_requests": 2,
+        "largest_matched_window": 4
+      },
+      {
+        "mode": "isolated",
+        "name": "Cameras · £100.01–£200 · separate checks",
+        "status": "limited",
+        "commits": 1,
+        "baseline_at": null,
+        "observations": 2,
+        "limited_scans": 2,
+        "complete_scans": 0,
+        "last_success_at": "2026-12-03T22:52:03.781248+00:00",
+        "budget_deferrals": 1,
+        "catalogue_requests": 2,
+        "largest_matched_window": 28
+      },
+      {
+        "mode": "shared",
+        "name": "Cameras · £200.01–£350",
+        "status": "limited",
+        "commits": 1,
+        "baseline_at": null,
+        "observations": 2,
+        "limited_scans": 2,
+        "complete_scans": 0,
+        "last_success_at": "2026-12-03T22:55:02.586166+00:00",
+        "budget_deferrals": 1,
+        "catalogue_requests": 0,
+        "largest_matched_window": 1
+      },
+      {
+        "mode": "shared",
+        "name": "Cameras · £350.01–£500",
+        "status": "waiting",
+        "commits": 0,
+        "baseline_at": null,
+        "observations": 1,
+        "limited_scans": 1,
+        "complete_scans": 0,
+        "last_success_at": "2026-12-02T09:17:03.081223+00:00",
+        "budget_deferrals": 1,
+        "catalogue_requests": 0,
+        "largest_matched_window": 0
+      },
+      {
+        "mode": "shared",
+        "name": "Cameras · £50.01–£100",
+        "status": "limited",
+        "commits": 2,
+        "baseline_at": null,
+        "observations": 2,
+        "limited_scans": 2,
+        "complete_scans": 0,
+        "last_success_at": "2026-12-03T22:55:04.483696+00:00",
+        "budget_deferrals": 0,
+        "catalogue_requests": 2,
+        "largest_matched_window": 2
+      },
+      {
+        "mode": "shared",
+        "name": "Cameras · up to £50",
+        "status": "waiting",
+        "commits": 0,
+        "baseline_at": null,
+        "observations": 1,
+        "limited_scans": 1,
+        "complete_scans": 0,
+        "last_success_at": "2026-12-02T09:17:03.336031+00:00",
+        "budget_deferrals": 1,
+        "catalogue_requests": 0,
+        "largest_matched_window": 0
+      },
+      {
+        "mode": "shared",
+        "name": "Canon Bundles · up to £200",
+        "status": "limited",
+        "commits": 1,
+        "baseline_at": null,
+        "observations": 1,
+        "limited_scans": 1,
+        "complete_scans": 0,
+        "last_success_at": "2026-12-03T22:53:04.153219+00:00",
+        "budget_deferrals": 0,
+        "catalogue_requests": 6,
+        "largest_matched_window": 0
+      },
+      {
+        "mode": "shared",
+        "name": "Canon bundles & open review · up to £500",
+        "status": "ready",
+        "commits": 2,
+        "baseline_at": "2026-12-03T22:55:04.262446+00:00",
+        "observations": 2,
+        "limited_scans": 1,
+        "complete_scans": 1,
+        "last_success_at": "2026-12-03T22:55:04.262446+00:00",
+        "budget_deferrals": 0,
+        "catalogue_requests": 3,
+        "largest_matched_window": 96
+      },
+      {
+        "mode": "shared",
+        "name": "Canon Premium · £100.01–£200",
+        "status": "limited",
+        "commits": 1,
+        "baseline_at": null,
+        "observations": 1,
+        "limited_scans": 1,
+        "complete_scans": 0,
+        "last_success_at": "2026-12-03T22:53:04.263815+00:00",
+        "budget_deferrals": 0,
+        "catalogue_requests": 0,
+        "largest_matched_window": 0
+      },
+      {
+        "mode": "shared",
+        "name": "Canon Value · £60.01–£100",
+        "status": "limited",
+        "commits": 1,
+        "baseline_at": null,
+        "observations": 2,
+        "limited_scans": 2,
+        "complete_scans": 0,
+        "last_success_at": "2026-12-03T22:54:03.912797+00:00",
+        "budget_deferrals": 1,
+        "catalogue_requests": 0,
+        "largest_matched_window": 0
+      },
+      {
+        "mode": "shared",
+        "name": "Cheap Sniper · up to £60",
+        "status": "limited",
+        "commits": 1,
+        "baseline_at": null,
+        "observations": 2,
+        "limited_scans": 2,
+        "complete_scans": 0,
+        "last_success_at": "2026-12-03T22:54:03.741392+00:00",
+        "budget_deferrals": 1,
+        "catalogue_requests": 6,
+        "largest_matched_window": 0
+      }
+    ],
+    "responses": {
+      "http200": 4,
+      "matched": 4,
+      "timeouts": 0,
+      "unexpectedStatuses": 0
+    },
+    "observedAt": "2026-12-03T22:55:53.691749+00:00",
+    "refusalDiagnostics": 0
+  },
+  "comparisonAt": "2026-12-03T22:58:47.614221+00:00",
+  "comparison": {
+    "sets": [
+      {
+        "scope": "first_saved_this_trial",
+        "common": 4,
+        "shared": 4,
+        "isolated": 28,
+        "shared_only": 0,
+        "isolated_only": 24
+      },
+      {
+        "scope": "observed_identity_window",
+        "common": 4,
+        "shared": 4,
+        "isolated": 28,
+        "shared_only": 0,
+        "isolated_only": 24
+      },
+      {
+        "scope": "post_baseline_new",
+        "common": 0,
+        "shared": 0,
+        "isolated": 0,
+        "shared_only": 0,
+        "isolated_only": 0
+      }
+    ],
+    "timing": [
+      {
+        "mode": "isolated",
+        "name": "Cameras · £100.01–£200 · separate checks",
+        "commits": 2,
+        "baseline_at": "2026-12-03T22:56:03.966377+00:00",
+        "observations": 3,
+        "first_attempt": "2026-12-03T22:52:01.760003+00:00",
+        "complete_scans": 1,
+        "latest_attempt": "2026-12-03T22:56:01.53662+00:00",
+        "last_success_at": "2026-12-03T22:56:03.966377+00:00",
+        "budget_deferrals": 1,
+        "commits_from_cache": 0,
+        "incomplete_commits": 1,
+        "first_committed_tick": "2026-12-03T22:52:01.760003+00:00",
+        "latest_committed_tick": "2026-12-03T22:56:01.53662+00:00",
+        "actual_catalogue_requests": 3,
+        "limited_non_budget_observations": 1
+      },
+      {
+        "mode": "shared",
+        "name": "Cameras · £100.01–£200",
+        "commits": 1,
+        "baseline_at": null,
+        "observations": 2,
+        "first_attempt": "2026-12-03T22:53:01.271718+00:00",
+        "complete_scans": 0,
+        "latest_attempt": "2026-12-03T22:55:00.95069+00:00",
+        "last_success_at": "2026-12-03T22:57:04.329525+00:00",
+        "budget_deferrals": 1,
+        "commits_from_cache": 0,
+        "incomplete_commits": 1,
+        "first_committed_tick": "2026-12-03T22:55:00.95069+00:00",
+        "latest_committed_tick": "2026-12-03T22:55:00.95069+00:00",
+        "actual_catalogue_requests": 2,
+        "limited_non_budget_observations": 1
+      }
+    ],
+    "rowSummary": [
+      {
+        "mode": "isolated",
+        "rows": 28,
+        "scope": "first_saved_this_trial",
+        "baseline_rows": 28,
+        "nonbaseline_rows": 0,
+        "last_saved_observation": "2026-12-03T22:52:02.726+00:00",
+        "first_saved_observation": "2026-12-03T22:52:02.489+00:00",
+        "retained_from_before_trial": 0
+      },
+      {
+        "mode": "shared",
+        "rows": 4,
+        "scope": "first_saved_this_trial",
+        "baseline_rows": 4,
+        "nonbaseline_rows": 0,
+        "last_saved_observation": "2026-12-03T22:55:02.002+00:00",
+        "first_saved_observation": "2026-12-03T22:55:01.574+00:00",
+        "retained_from_before_trial": 0
+      },
+      {
+        "mode": "isolated",
+        "rows": 28,
+        "scope": "observed_identity_window",
+        "baseline_rows": 28,
+        "nonbaseline_rows": 0,
+        "last_saved_observation": "2026-12-03T22:52:02.726+00:00",
+        "first_saved_observation": "2026-12-03T22:52:02.489+00:00",
+        "retained_from_before_trial": 0
+      },
+      {
+        "mode": "shared",
+        "rows": 4,
+        "scope": "observed_identity_window",
+        "baseline_rows": 4,
+        "nonbaseline_rows": 0,
+        "last_saved_observation": "2026-12-03T22:55:02.002+00:00",
+        "first_saved_observation": "2026-12-03T22:55:01.574+00:00",
+        "retained_from_before_trial": 0
+      }
+    ],
+    "configurationCounts": {
+      "isolated": {
+        "kit_18_55": 10,
+        "unknown": 13,
+        "bundle": 1,
+        "integrated_lens": 4
+      },
+      "shared": {
+        "unknown": 2,
+        "kit_18_55": 1,
+        "integrated_lens": 1
+      }
+    },
+    "modelCounts": {
+      "isolated": {
+        "canon_1000d": 1,
+        "canon_100d": 2,
+        "canon_1100d": 2,
+        "canon_1200d": 1,
+        "canon_1300d": 2,
+        "canon_2000d": 1,
+        "canon_250d": 1,
+        "canon_600d": 2,
+        "canon_700d": 1,
+        "nikon_d3100": 3,
+        "nikon_d3200": 2,
+        "nikon_d3300": 2,
+        "nikon_d3400": 1,
+        "nikon_d5100": 2,
+        "panasonic_tz60": 2,
+        "panasonic_tz70": 2,
+        "sony_a6000": 1
+      },
+      "shared": {
+        "nikon_d3100": 1,
+        "nikon_d3200": 1,
+        "nikon_d5100": 1,
+        "panasonic_tz70": 1
+      }
+    }
+  },
+  "allMonitorBaselines": [
+    {
+      "name": "Camera discovery · review up to £500",
+      "status": "limited",
+      "baselineAt": null,
+      "lastSuccessAt": "2026-12-03T22:55:03.376697+00:00"
+    },
+    {
+      "name": "Cameras · £100.01–£200",
+      "status": "limited",
+      "baselineAt": null,
+      "lastSuccessAt": "2026-12-03T22:57:04.329525+00:00"
+    },
+    {
+      "name": "Cameras · £100.01–£200 · separate checks",
+      "status": "ready",
+      "baselineAt": "2026-12-03T22:56:03.966377+00:00",
+      "lastSuccessAt": "2026-12-03T22:56:03.966377+00:00"
+    },
+    {
+      "name": "Cameras · £200.01–£350",
+      "status": "limited",
+      "baselineAt": null,
+      "lastSuccessAt": "2026-12-03T22:57:04.473635+00:00"
+    },
+    {
+      "name": "Cameras · £350.01–£500",
+      "status": "limited",
+      "baselineAt": null,
+      "lastSuccessAt": "2026-12-03T22:56:02.69121+00:00"
+    },
+    {
+      "name": "Cameras · £50.01–£100",
+      "status": "limited",
+      "baselineAt": null,
+      "lastSuccessAt": "2026-12-03T22:55:04.483696+00:00"
+    },
+    {
+      "name": "Cameras · up to £50",
+      "status": "limited",
+      "baselineAt": null,
+      "lastSuccessAt": "2026-12-03T22:56:03.102046+00:00"
+    },
+    {
+      "name": "Canon Bundles · up to £200",
+      "status": "ready",
+      "baselineAt": "2026-12-03T22:56:05.381037+00:00",
+      "lastSuccessAt": "2026-12-03T22:56:05.381037+00:00"
+    },
+    {
+      "name": "Canon bundles & open review · up to £500",
+      "status": "ready",
+      "baselineAt": "2026-12-03T22:55:04.262446+00:00",
+      "lastSuccessAt": "2026-12-03T22:55:04.262446+00:00"
+    },
+    {
+      "name": "Canon Premium · £100.01–£200",
+      "status": "ready",
+      "baselineAt": "2026-12-03T22:56:05.491029+00:00",
+      "lastSuccessAt": "2026-12-03T22:56:05.491029+00:00"
+    },
+    {
+      "name": "Canon Value · £60.01–£100",
+      "status": "ready",
+      "baselineAt": "2026-12-03T22:57:03.555703+00:00",
+      "lastSuccessAt": "2026-12-03T22:57:03.555703+00:00"
+    },
+    {
+      "name": "Cheap Sniper · up to £60",
+      "status": "ready",
+      "baselineAt": "2026-12-03T22:57:03.27992+00:00",
+      "lastSuccessAt": "2026-12-03T22:57:03.27992+00:00"
+    }
+  ],
+  "reconciliation": {
+    "ticks": [
+      {
+        "stage": null,
+        "start": "2026-12-03T22:52:01.760003+00:00",
+        "finish": "2026-12-03T22:52:07.048109+00:00",
+        "limited": 5,
+        "outcome": "succeeded",
+        "failures": [],
+        "requests": 6,
+        "committed": 3,
+        "responseStatus": 200,
+        "responseTimeout": false,
+        "responseRecorded": null,
+        "responseFailureStages": null
+      },
+      {
+        "stage": null,
+        "start": "2026-12-03T22:53:01.271718+00:00",
+        "finish": "2026-12-03T22:53:04.613259+00:00",
+        "limited": 5,
+        "outcome": "succeeded",
+        "failures": [],
+        "requests": 6,
+        "committed": 2,
+        "responseStatus": 200,
+        "responseTimeout": false,
+        "responseRecorded": null,
+        "responseFailureStages": null
+      },
+      {
+        "stage": null,
+        "start": "2026-12-03T22:54:01.161298+00:00",
+        "finish": "2026-12-03T22:54:04.228169+00:00",
+        "limited": 5,
+        "outcome": "succeeded",
+        "failures": [],
+        "requests": 6,
+        "committed": 2,
+        "responseStatus": 200,
+        "responseTimeout": false,
+        "responseRecorded": null,
+        "responseFailureStages": null
+      },
+      {
+        "stage": null,
+        "start": "2026-12-03T22:55:00.95069+00:00",
+        "finish": "2026-12-03T22:55:04.883198+00:00",
+        "limited": 4,
+        "outcome": "succeeded",
+        "failures": [],
+        "requests": 3,
+        "committed": 5,
+        "responseStatus": 200,
+        "responseTimeout": false,
+        "responseRecorded": null,
+        "responseFailureStages": null
+      },
+      {
+        "stage": null,
+        "start": "2026-12-03T22:56:01.53662+00:00",
+        "finish": "2026-12-03T22:56:05.887741+00:00",
+        "limited": 2,
+        "outcome": "succeeded",
+        "failures": [],
+        "requests": 6,
+        "committed": 5,
+        "responseStatus": 200,
+        "responseTimeout": false,
+        "responseRecorded": null,
+        "responseFailureStages": null
+      },
+      {
+        "stage": null,
+        "start": "2026-12-03T22:57:01.479097+00:00",
+        "finish": null,
+        "limited": null,
+        "outcome": "running",
+        "failures": [],
+        "requests": null,
+        "committed": null,
+        "responseStatus": null,
+        "responseTimeout": null,
+        "responseRecorded": null,
+        "responseFailureStages": null
+      }
+    ],
+    "trial": {
+      "state": "verified",
+      "automatic": true,
+      "lastCheck": "2026-12-03T22:57:04.473635+00:00",
+      "scanChecks": 21,
+      "scanErrors": 0,
+      "scanStatus": "limited",
+      "searchHttpStatus": 200
+    },
+    "observedAt": "2026-12-03T22:59:06.845675+00:00"
+  },
+  "dispatch": {
+    "responses": [
+      {
+        "stage": "scan",
+        "status": 200,
+        "created": "2026-12-03T22:56:00.083663+00:00",
+        "hasError": false,
+        "timedOut": false,
+        "errorCode": null,
+        "bodyLength": 1108
+      },
+      {
+        "stage": null,
+        "status": 546,
+        "created": "2026-12-03T22:57:01.033771+00:00",
+        "hasError": false,
+        "timedOut": false,
+        "errorCode": "WORKER_RESOURCE_LIMIT",
+        "bodyLength": 123
+      }
+    ],
+    "dispatches": [
+      {
+        "end": "2026-12-03T22:56:00.082317+00:00",
+        "start": "2026-12-03T22:56:00.071766+00:00",
+        "status": "succeeded"
+      },
+      {
+        "end": "2026-12-03T22:57:01.033809+00:00",
+        "start": "2026-12-03T22:57:01.026207+00:00",
+        "status": "succeeded"
+      },
+      {
+        "end": "2026-12-03T22:58:00.090352+00:00",
+        "start": "2026-12-03T22:58:00.085273+00:00",
+        "status": "succeeded"
+      },
+      {
+        "end": "2026-12-03T22:59:00.054535+00:00",
+        "start": "2026-12-03T22:59:00.050767+00:00",
+        "status": "succeeded"
+      }
+    ],
+    "observedAt": "2026-12-03T22:59:41.158795+00:00",
+    "globalLeaseUntil": "2026-12-03T23:00:01.556667+00:00"
+  },
+  "platformResourceEvidence": [
+    {
+      "cpu_time_used": "",
+      "event_timestamp": "",
+      "event_type": "",
+      "execution_time_ms": "3962",
+      "memory_external": "",
+      "memory_heap": "",
+      "memory_total": "",
+      "pathname": "/functions/v1/monitor-service",
+      "reason": "",
+      "response_status": "546",
+      "source": "function_edge_logs",
+      "user_agent": "pg_net/0.20.4",
+      "version": "25"
+    },
+    {
+      "cpu_time_used": "",
+      "event_timestamp": "2026-12-03T22:56:01.090Z",
+      "event_type": "Boot",
+      "execution_time_ms": "",
+      "memory_external": "",
+      "memory_heap": "",
+      "memory_total": "",
+      "pathname": "",
+      "reason": "",
+      "response_status": "",
+      "source": "function_logs",
+      "user_agent": "",
+      "version": "25"
+    },
+    {
+      "cpu_time_used": "",
+      "event_timestamp": "2026-12-03T22:57:03.895Z",
+      "event_type": "Boot",
+      "execution_time_ms": "",
+      "memory_external": "",
+      "memory_heap": "",
+      "memory_total": "",
+      "pathname": "",
+      "reason": "",
+      "response_status": "",
+      "source": "function_logs",
+      "user_agent": "",
+      "version": "25"
+    },
+    {
+      "cpu_time_used": "2066",
+      "event_timestamp": "2026-12-03T22:57:05.001Z",
+      "event_type": "Shutdown",
+      "execution_time_ms": "",
+      "memory_external": "3357835",
+      "memory_heap": "16488776",
+      "memory_total": "19846611",
+      "pathname": "",
+      "reason": "CPUTime",
+      "response_status": "",
+      "source": "function_logs",
+      "user_agent": "",
+      "version": "25"
+    },
+    {
+      "cpu_time_used": "2066",
+      "event_timestamp": "2026-12-03T22:57:05.001Z",
+      "event_type": "Log",
+      "execution_time_ms": "",
+      "memory_external": "3357835",
+      "memory_heap": "16488776",
+      "memory_total": "19846611",
+      "pathname": "",
+      "reason": "",
+      "response_status": "",
+      "source": "function_logs",
+      "user_agent": "",
+      "version": "25"
+    },
+    {
+      "cpu_time_used": "88",
+      "event_timestamp": "2026-12-03T22:56:48.989Z",
+      "event_type": "Shutdown",
+      "execution_time_ms": "",
+      "memory_external": "3033019",
+      "memory_heap": "9191128",
+      "memory_total": "12224147",
+      "pathname": "",
+      "reason": "EarlyDrop",
+      "response_status": "",
+      "source": "function_logs",
+      "user_agent": "",
+      "version": "25"
+    },
+    {
+      "cpu_time_used": "81",
+      "event_timestamp": "2026-12-03T22:58:18.905Z",
+      "event_type": "Shutdown",
+      "execution_time_ms": "",
+      "memory_external": "3033019",
+      "memory_heap": "9169968",
+      "memory_total": "12202987",
+      "pathname": "",
+      "reason": "EarlyDrop",
+      "response_status": "",
+      "source": "function_logs",
+      "user_agent": "",
+      "version": "25"
+    },
+    {
+      "cpu_time_used": "88",
+      "event_timestamp": "2026-12-03T22:59:48.862Z",
+      "event_type": "Shutdown",
+      "execution_time_ms": "",
+      "memory_external": "3033019",
+      "memory_heap": "9170000",
+      "memory_total": "12203019",
+      "pathname": "",
+      "reason": "EarlyDrop",
+      "response_status": "",
+      "source": "function_logs",
+      "user_agent": "",
+      "version": "25"
+    },
+    {
+      "cpu_time_used": "",
+      "event_timestamp": "2026-12-03T22:58:33.848Z",
+      "event_type": "Boot",
+      "execution_time_ms": "",
+      "memory_external": "",
+      "memory_heap": "",
+      "memory_total": "",
+      "pathname": "",
+      "reason": "",
+      "response_status": "",
+      "source": "function_logs",
+      "user_agent": "",
+      "version": "25"
+    }
+  ],
+  "limitations": [
+    "All aggregate data was queried read-only; no provider requests, manual ticks, config tokens or session credentials were fetched by this audit.",
+    "Tick success means orchestration completed; limited coverage and budget deferrals remain visible independently.",
+    "The observed HTTP546 WORKER_RESOURCE_LIMIT termination left a durable running start. The worker cannot record its own completion after platform termination.",
+    "scanErrors=0 does not establish continuous coverage: the CPU interruption prevented cleanup, and the existing three-minute lease delayed subsequent scheduling.",
+    "Requests counts refer to actual catalogue transport calls, not session-renewal HTTP requests; an unfinished tick has unknown final request counts.",
+    "The isolated/shared comparison uses different collection times and initial source windows. All28 isolated and4 shared matches are baseline rows; there are0 post-baseline new matches in either comparison arm.",
+    "The observed identity window is the bounded source-ID history retained since this restart; it is not an exhaustive inventory or proof of detection recall.",
+    "Only canonical model identifiers and configuration aggregates are included; no listing IDs, titles, owner IDs or seller/customer data are exported.",
+    "Telemetry records limited state and explicit cycle-budget stage. It does not retain the separate per-query page_limit/request_budget reasons; those causes cannot be precisely counted retrospectively from the ledger.",
+    "Seven-day retention is implemented and its hourly job is active. The first hourly live retention execution is scheduled for23:17UTC and has not yet been observed.",
+    "Earlier completed tick records are immutable; partial commits from the interrupted tick can be reconciled through monitor timestamps and connection scan counts but must not be fabricated as a completed tick."
+  ]
+}

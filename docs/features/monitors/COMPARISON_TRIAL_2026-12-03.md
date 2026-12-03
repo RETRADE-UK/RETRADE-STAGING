@@ -85,6 +85,12 @@ target-band query returns its ten rows. This is not a measured live miss rate.
 There are no paired Discord observations, so no Resell Locker speed or coverage
 claim is supported.
 
+The effective shared source bounds depend on the compatible peers claimed in
+that tick. Both options also share the same worker and request budget. This is an
+operational comparison under the current scheduler, not an independent randomised
+test. Start the new-find comparison only after both baselines are complete and
+exclude the union of warm-up identities; retain the recipe revisions used.
+
 ## Implementation
 
 The sourcePriceMode field accepts shared or isolated. Shared is the default and
@@ -166,6 +172,72 @@ notifications off. These timestamps establish activation; subsequent scheduled
 checks, complete silent baselines, source renewal and UI publication require
 separate observation.
 
+### CPU termination found during the longer test
+
+The 22:57 scheduled invocation returned HTTP 546. Platform metadata for v25
+records CPUTime termination at 22:57:05.001 UTC, with 2,066 ms CPU and about
+19.85 MB total memory. It had committed some monitor work before termination.
+The durable start remains unfinished; the application cannot record its own
+finish after being killed. The global lease expired normally, and a 23:01
+scheduled invocation completed before collection was paused for the fix.
+The connection then retained 26 successful commits and zero source errors.
+The zero source-error counter did not describe this platform failure.
+
+Evidence is retained in [CPU incident](CPU_INCIDENT_2026-12-03.json) and
+[initial comparison](INITIAL_COMPARISON_EVIDENCE_2026-12-03.json). The initial
+isolated £100–£200 window held 28 recognised matches versus four shared matches:
+four common and 24 isolated-only. All were warm-up rows, not post-baseline
+new-listing detections. Different scan times and source windows prevent a
+measured recall or speed claim.
+
+Supabase documents a two-second active-CPU limit accumulated per isolate,
+separate from asynchronous I/O and wall-clock duration:
+[runtime limits](https://supabase.com/docs/guides/functions/limits) and
+[limit troubleshooting](https://supabase.com/kb/troubleshooting/edge-function-limits).
+
+The narrow fix compiles the immutable camera catalogue's alias, exclusion,
+family, defect and working-condition patterns once. Matching uses the
+classification computed by the assessment once, preserving the same evidence
+and economic decisions. No caller can supply a trusted classification, and
+there is no cross-listing cache or reduction of request/claim limits.
+
+The reproducible synthetic benchmark is scripts/monitors-cpu-check.mjs; its
+baseline is commit 26ead1485371480787f478fe82d620e5b2787046. Results are in
+[CPU measurements](CPU_CHECK_2026-12-03.json). Three fresh processes per workload,
+each with five batches, produced identical canonical outputs for all four
+workloads (120 batches across both versions).
+
+| Full automatic-scan simulation | Before | After |
+| --- | ---: | ---: |
+| Median warm batch CPU | 1,559.6 ms | 118.9 ms |
+| Median import plus first-batch CPU | 1,683.6 ms | 185.2 ms |
+| Median import plus five batches | 7,933 ms | 704 ms |
+
+The warm full-scan reduction was approximately 13.1 times. These are local Node
+process CPU measurements, not a hosted-runtime guarantee. A deterministic
+regression also verifies repeated matching does not rebuild regular expressions
+or change decisions; it avoids a machine-dependent timing threshold.
+
+Monitor-service v26 became ACTIVE at 23:08:24 UTC, with all 21 returned deployed
+source/dependency files matching the submitted checkout. The same trial resumed
+at 23:08:41.471262 UTC with its 26 checks, baselines and exact original start/end
+timestamps preserved. Only auto_enabled changed, guarded by the previously read
+row version, owner, exact trial window, verified public-source state, ready
+search, unexpired session/trial and elapsed retry fields.
+
+This bounded operator resume deliberately did not call the legacy
+monitor_connection_automatic(true), which clears trial timestamps and retry
+state, or monitor_trial_start, which resets the trial and counters. The
+short-lived xmin comparison refused any intervening row update; a zero-row
+result would have required inspection rather than a refreshed automatic retry.
+[PostgreSQL row-version semantics](https://www.postgresql.org/docs/current/ddl-system-columns.html)
+and [concurrent-update predicate checks](https://www.postgresql.org/docs/current/transaction-iso.html)
+describe this guard. It is not a durable application revision.
+
+The v25 unfinished record remains historical incident evidence. Further v26
+scheduled cycles and platform shutdown logs must establish live stability; a
+single successful resumed request is insufficient.
+
 ## Validation and remaining acceptance evidence
 
 Focused tests exercise exact source bounds, cache isolation, crowded pages,
@@ -175,11 +247,13 @@ coverage includes the source mode through URL/keyword editing, duplication,
 export/restore and server-derived profit-floor text.
 
 The execution container lacks a usable Chromium binary, so local browser launch
-failed before loading the application. Local checks passed all 205 monitor tests, the four monitor database suites
-(including 53 new telemetry database cases), asset/isolation checks and the site
-build. The release must also pass the existing GitHub Chromium/WebKit CI before
-merge. Live deployment and trial observations are recorded separately from
-synthetic test results.
+failed before loading the application. Local checks passed all 208 monitor tests,
+the four monitor database suites (including 53 new telemetry database cases),
+asset/isolation checks and the site build. The performance follow-up also passed
+the 120-batch, four-workload output comparison described above. The release must
+pass the existing GitHub Chromium/WebKit CI on its current head before merge.
+Live deployment and trial observations are recorded separately from synthetic
+test results.
 
 Before treating the product as ready for buying decisions, establish:
 

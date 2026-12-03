@@ -1,0 +1,1068 @@
+{
+  "version": 1,
+  "generatedAt": "2026-12-03T23:08:42.718Z",
+  "baselineRef": "26ead1485371480787f478fe82d620e5b2787046",
+  "runtime": {
+    "node": "v24.22.3",
+    "platform": "linux",
+    "architecture": "x64"
+  },
+  "configuration": {
+    "coldProcesses": 3,
+    "warmRuns": 4,
+    "totalBatchesPerProcess": 5,
+    "listingsPerMonitor": 100,
+    "monitors": 5,
+    "fixedAssessmentTime": "2026-12-03T22:57:00.000Z",
+    "catalogueRequestCap": 6,
+    "claimCount": 5
+  },
+  "limitations": [
+    "Synthetic offline CPU evidence from local Node, not a hosted Edge runtime guarantee.",
+    "No provider, database, Discord, network-latency or delivery-latency measurement.",
+    "Cumulative CPU includes module initialization and measured batches; fixture setup and result-hash verification are excluded.",
+    "No brittle timing pass/fail threshold; any output inequality fails the command."
+  ],
+  "sourceHashes": {
+    "baseline": {
+      "worker/monitors/src/adapters/vinted-normalize.mjs": "f6ee5d7fc733704b6c39e5602e6773f15e435d0b609da8d479da144ac555319e",
+      "worker/monitors/src/adapters/vinted-public-session.mjs": "56e0ac6b4fa2b4d4569c51e316b9b9a75f10f26dd4198402ecb4ce268efc57c8",
+      "worker/monitors/src/adapters/vinted-source.mjs": "d89ca946fcdbe04b031fdd6596adef33e986fc609df7421ce475c76df047e96e",
+      "worker/monitors/src/automatic.mjs": "436bf145ec6a66c0ec16626b126d6431efd860711c5527f3fb7be43189693526",
+      "worker/monitors/src/camera-presets.mjs": "65a947c6b84634a7029db058132f52c35c3e0d7316dfef7a359519b15271c39f",
+      "worker/monitors/src/catalog/camera-market.json": "6c69d261578420d8d175a7bd5741763b0fc6a38d65b84a42f7c162add8421568",
+      "worker/monitors/src/catalog/canon-dslr.json": "fbc78fa899a94d76e642f63334496fb98ecc88b8a333cdf4c858bbf2cedc8011",
+      "worker/monitors/src/connection.mjs": "a36d7c847742c37b2c955d3b7ef319b9b11ab0b8b297e7596bc4c494b5c2cc82",
+      "worker/monitors/src/contracts.mjs": "ca7df8a4d6962fca6480babf016e54d24829b8c83d4f8b7c2b10ef26ba60dccd",
+      "worker/monitors/src/engine/camera-economics.mjs": "861906a358abb7867244c56cb30a98ebea454d7f297d87a12b79af41a64ccde9",
+      "worker/monitors/src/engine/match.mjs": "ef7af8b66a314f0923122c21bb146d886e7565053020e4cef06dcf0364d5368d",
+      "worker/monitors/src/public-connection.mjs": "2c212751c9f704316914897e6fd656d5dd5648657abf68071897bc3804d81baa",
+      "worker/monitors/src/recipe-source.mjs": "64eea4e87a9f7fe6893320fdaa202e63bfe0548988abb442490769826d4dae12",
+      "worker/monitors/src/search-link.mjs": "662c93d135e00c23fa74bea055fe12803cffab537e8bd347709e2f9a2c3eb835"
+    },
+    "candidate": {
+      "worker/monitors/src/adapters/vinted-normalize.mjs": "f6ee5d7fc733704b6c39e5602e6773f15e435d0b609da8d479da144ac555319e",
+      "worker/monitors/src/adapters/vinted-public-session.mjs": "56e0ac6b4fa2b4d4569c51e316b9b9a75f10f26dd4198402ecb4ce268efc57c8",
+      "worker/monitors/src/adapters/vinted-source.mjs": "d89ca946fcdbe04b031fdd6596adef33e986fc609df7421ce475c76df047e96e",
+      "worker/monitors/src/automatic.mjs": "436bf145ec6a66c0ec16626b126d6431efd860711c5527f3fb7be43189693526",
+      "worker/monitors/src/camera-presets.mjs": "65a947c6b84634a7029db058132f52c35c3e0d7316dfef7a359519b15271c39f",
+      "worker/monitors/src/catalog/camera-market.json": "6c69d261578420d8d175a7bd5741763b0fc6a38d65b84a42f7c162add8421568",
+      "worker/monitors/src/catalog/canon-dslr.json": "fbc78fa899a94d76e642f63334496fb98ecc88b8a333cdf4c858bbf2cedc8011",
+      "worker/monitors/src/connection.mjs": "a36d7c847742c37b2c955d3b7ef319b9b11ab0b8b297e7596bc4c494b5c2cc82",
+      "worker/monitors/src/contracts.mjs": "ca7df8a4d6962fca6480babf016e54d24829b8c83d4f8b7c2b10ef26ba60dccd",
+      "worker/monitors/src/engine/camera-economics.mjs": "4644e643d4f1ef6eba15239864e40b85b0c80867fb4992e9b64d6d35927ea1cb",
+      "worker/monitors/src/engine/match.mjs": "ac0c99a57b8ee77c70c9b9d2a2969e4a84a9a8db0888d3bdbc248de2e2fbac46",
+      "worker/monitors/src/public-connection.mjs": "2c212751c9f704316914897e6fd656d5dd5648657abf68071897bc3804d81baa",
+      "worker/monitors/src/recipe-source.mjs": "64eea4e87a9f7fe6893320fdaa202e63bfe0548988abb442490769826d4dae12",
+      "worker/monitors/src/search-link.mjs": "662c93d135e00c23fa74bea055fe12803cffab537e8bd347709e2f9a2c3eb835"
+    }
+  },
+  "comparisons": [
+    {
+      "scenario": "five_distinct_bands",
+      "outputsEqual": true,
+      "baseline": {
+        "initializationCpuMs": 6.402,
+        "coldBatchCpuMs": 420.226,
+        "coldImportAndFirstBatchCpuMs": 426.628,
+        "warmBatchCpuMs": 322.2535,
+        "maximumBatchCpuMs": 427.473,
+        "cumulativeCpuMs": 1729.0499999999997,
+        "maximumCumulativeCpuMs": 1746.6889999999999,
+        "matched": 50,
+        "inputHash": "f10cfe57c5b17f4839e5fc422a2073d1436fce3c74c4fbf65fc322d11917104b",
+        "resultHash": "2be1b548d791686465d3ce472408ec24e12c024132eb0c6af65f56ac0200a47f"
+      },
+      "candidate": {
+        "initializationCpuMs": 11.274,
+        "coldBatchCpuMs": 120.559,
+        "coldImportAndFirstBatchCpuMs": 131.833,
+        "warmBatchCpuMs": 34.1445,
+        "maximumBatchCpuMs": 144.291,
+        "cumulativeCpuMs": 268.483,
+        "maximumCumulativeCpuMs": 290.45300000000003,
+        "matched": 50,
+        "inputHash": "f10cfe57c5b17f4839e5fc422a2073d1436fce3c74c4fbf65fc322d11917104b",
+        "resultHash": "2be1b548d791686465d3ce472408ec24e12c024132eb0c6af65f56ac0200a47f"
+      },
+      "warmCpuRatio": 9.437932902810115,
+      "coldCpuRatio": 3.2361244908330993
+    },
+    {
+      "scenario": "mixed_overlap",
+      "outputsEqual": true,
+      "baseline": {
+        "initializationCpuMs": 5.154,
+        "coldBatchCpuMs": 1401.771,
+        "coldImportAndFirstBatchCpuMs": 1406.925,
+        "warmBatchCpuMs": 1200.1080000000002,
+        "maximumBatchCpuMs": 1418.524,
+        "cumulativeCpuMs": 6235.761,
+        "maximumCumulativeCpuMs": 6243.218000000001,
+        "matched": 275,
+        "inputHash": "3e9f7e69689275b9c79313dfda94df5bb638af9fad2791cc0d2f0e0845480dcf",
+        "resultHash": "4291cfd9d37b878125c36b841666c978230737fee302fe12498206c6cf660160"
+      },
+      "candidate": {
+        "initializationCpuMs": 9.271,
+        "coldBatchCpuMs": 222.975,
+        "coldImportAndFirstBatchCpuMs": 232.28,
+        "warmBatchCpuMs": 96.3305,
+        "maximumBatchCpuMs": 268.308,
+        "cumulativeCpuMs": 621.2589999999999,
+        "maximumCumulativeCpuMs": 664.339,
+        "matched": 275,
+        "inputHash": "3e9f7e69689275b9c79313dfda94df5bb638af9fad2791cc0d2f0e0845480dcf",
+        "resultHash": "4291cfd9d37b878125c36b841666c978230737fee302fe12498206c6cf660160"
+      },
+      "warmCpuRatio": 12.458234930785164,
+      "coldCpuRatio": 6.0570216979507485
+    },
+    {
+      "scenario": "five_overlapping_camera_rules",
+      "outputsEqual": true,
+      "baseline": {
+        "initializationCpuMs": 4.731,
+        "coldBatchCpuMs": 1654.218,
+        "coldImportAndFirstBatchCpuMs": 1658.8870000000002,
+        "warmBatchCpuMs": 1516.755,
+        "maximumBatchCpuMs": 1768.813,
+        "cumulativeCpuMs": 7766.661,
+        "maximumCumulativeCpuMs": 7853.86,
+        "matched": 355,
+        "inputHash": "74d2ef1b817e096ab2ceb976bd4271cc3f42728e4e0d18224b1069e0e8bff2b3",
+        "resultHash": "15951d838c1e6930e5a3be50e7f0c56c55260ae30ff2c7a8602f1dbc07c3e19e"
+      },
+      "candidate": {
+        "initializationCpuMs": 8.518,
+        "coldBatchCpuMs": 151.973,
+        "coldImportAndFirstBatchCpuMs": 161.598,
+        "warmBatchCpuMs": 102.62,
+        "maximumBatchCpuMs": 157.255,
+        "cumulativeCpuMs": 577.1199999999999,
+        "maximumCumulativeCpuMs": 627.666,
+        "matched": 355,
+        "inputHash": "74d2ef1b817e096ab2ceb976bd4271cc3f42728e4e0d18224b1069e0e8bff2b3",
+        "resultHash": "15951d838c1e6930e5a3be50e7f0c56c55260ae30ff2c7a8602f1dbc07c3e19e"
+      },
+      "warmCpuRatio": 14.780305983239135,
+      "coldCpuRatio": 10.265516899961634
+    },
+    {
+      "scenario": "automatic_five_overlapping_rules",
+      "outputsEqual": true,
+      "baseline": {
+        "initializationCpuMs": 7.27,
+        "coldBatchCpuMs": 1676.239,
+        "coldImportAndFirstBatchCpuMs": 1683.63,
+        "warmBatchCpuMs": 1559.5745000000002,
+        "maximumBatchCpuMs": 1685.267,
+        "cumulativeCpuMs": 7933.1900000000005,
+        "maximumCumulativeCpuMs": 7974.121999999999,
+        "matched": 355,
+        "inputHash": "74d2ef1b817e096ab2ceb976bd4271cc3f42728e4e0d18224b1069e0e8bff2b3",
+        "resultHash": "326c650764c08aef5175b29260e2bfa82e0f24cdca9fe69e027733765dbb267e"
+      },
+      "candidate": {
+        "initializationCpuMs": 11.16,
+        "coldBatchCpuMs": 174.035,
+        "coldImportAndFirstBatchCpuMs": 185.195,
+        "warmBatchCpuMs": 118.89850000000001,
+        "maximumBatchCpuMs": 179.812,
+        "cumulativeCpuMs": 704.193,
+        "maximumCumulativeCpuMs": 712.622,
+        "matched": 355,
+        "inputHash": "74d2ef1b817e096ab2ceb976bd4271cc3f42728e4e0d18224b1069e0e8bff2b3",
+        "resultHash": "326c650764c08aef5175b29260e2bfa82e0f24cdca9fe69e027733765dbb267e"
+      },
+      "warmCpuRatio": 13.116855973792774,
+      "coldCpuRatio": 9.091120170630958
+    }
+  ],
+  "runs": {
+    "baseline": {
+      "five_distinct_bands": [
+        {
+          "scenario": "five_distinct_bands",
+          "inputHash": "f10cfe57c5b17f4839e5fc422a2073d1436fce3c74c4fbf65fc322d11917104b",
+          "resultHash": "2be1b548d791686465d3ce472408ec24e12c024132eb0c6af65f56ac0200a47f",
+          "matched": 50,
+          "initializationCpuMs": 7.172,
+          "initializationWallMs": 6.218928999999989,
+          "batches": [
+            {
+              "kind": "cold",
+              "cpuMs": 427.473,
+              "wallMs": 367.150288
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 317.982,
+              "wallMs": 306.53700399999997
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 327.191,
+              "wallMs": 315.14406600000007
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 318.453,
+              "wallMs": 307.5721940000001
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 348.418,
+              "wallMs": 330.82476900000006
+            }
+          ],
+          "cumulativeCpuMs": 1746.6889999999999
+        },
+        {
+          "scenario": "five_distinct_bands",
+          "inputHash": "f10cfe57c5b17f4839e5fc422a2073d1436fce3c74c4fbf65fc322d11917104b",
+          "resultHash": "2be1b548d791686465d3ce472408ec24e12c024132eb0c6af65f56ac0200a47f",
+          "matched": 50,
+          "initializationCpuMs": 6.402,
+          "initializationWallMs": 5.671081000000001,
+          "batches": [
+            {
+              "kind": "cold",
+              "cpuMs": 420.226,
+              "wallMs": 353.737204
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 313.274,
+              "wallMs": 300.602529
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 315.411,
+              "wallMs": 302.76560700000005
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 310.947,
+              "wallMs": 300.059438
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 316.488,
+              "wallMs": 298.1236339999998
+            }
+          ],
+          "cumulativeCpuMs": 1682.7480000000003
+        },
+        {
+          "scenario": "five_distinct_bands",
+          "inputHash": "f10cfe57c5b17f4839e5fc422a2073d1436fce3c74c4fbf65fc322d11917104b",
+          "resultHash": "2be1b548d791686465d3ce472408ec24e12c024132eb0c6af65f56ac0200a47f",
+          "matched": 50,
+          "initializationCpuMs": 5.438,
+          "initializationWallMs": 4.6934790000000035,
+          "batches": [
+            {
+              "kind": "cold",
+              "cpuMs": 396.76,
+              "wallMs": 337.477998
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 334.051,
+              "wallMs": 321.354122
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 326.054,
+              "wallMs": 313.1137940000001
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 328.926,
+              "wallMs": 317.59891600000014
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 337.821,
+              "wallMs": 313.8456779999999
+            }
+          ],
+          "cumulativeCpuMs": 1729.0499999999997
+        }
+      ],
+      "mixed_overlap": [
+        {
+          "scenario": "mixed_overlap",
+          "inputHash": "3e9f7e69689275b9c79313dfda94df5bb638af9fad2791cc0d2f0e0845480dcf",
+          "resultHash": "4291cfd9d37b878125c36b841666c978230737fee302fe12498206c6cf660160",
+          "matched": 275,
+          "initializationCpuMs": 5.154,
+          "initializationWallMs": 4.480514999999997,
+          "batches": [
+            {
+              "kind": "cold",
+              "cpuMs": 1401.771,
+              "wallMs": 1333.6533220000001
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 1275.625,
+              "wallMs": 1236.773058
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 1199.774,
+              "wallMs": 1179.8859779999998
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 1167.732,
+              "wallMs": 1148.7496019999999
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 1185.705,
+              "wallMs": 1165.5450140000003
+            }
+          ],
+          "cumulativeCpuMs": 6235.761
+        },
+        {
+          "scenario": "mixed_overlap",
+          "inputHash": "3e9f7e69689275b9c79313dfda94df5bb638af9fad2791cc0d2f0e0845480dcf",
+          "resultHash": "4291cfd9d37b878125c36b841666c978230737fee302fe12498206c6cf660160",
+          "matched": 275,
+          "initializationCpuMs": 5.281,
+          "initializationWallMs": 4.3252470000000045,
+          "batches": [
+            {
+              "kind": "cold",
+              "cpuMs": 1418.524,
+              "wallMs": 1341.1864819999998
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 1200.816,
+              "wallMs": 1166.1470370000002
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 1179.685,
+              "wallMs": 1165.1513120000004
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 1205.575,
+              "wallMs": 1188.537554
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 1178.45,
+              "wallMs": 1161.4879519999995
+            }
+          ],
+          "cumulativeCpuMs": 6188.331
+        },
+        {
+          "scenario": "mixed_overlap",
+          "inputHash": "3e9f7e69689275b9c79313dfda94df5bb638af9fad2791cc0d2f0e0845480dcf",
+          "resultHash": "4291cfd9d37b878125c36b841666c978230737fee302fe12498206c6cf660160",
+          "matched": 275,
+          "initializationCpuMs": 5.134,
+          "initializationWallMs": 4.309613999999996,
+          "batches": [
+            {
+              "kind": "cold",
+              "cpuMs": 1391.952,
+              "wallMs": 1307.206279
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 1199.776,
+              "wallMs": 1163.3086419999997
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 1225.854,
+              "wallMs": 1208.0261380000002
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 1220.062,
+              "wallMs": 1198.8135459999999
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 1200.44,
+              "wallMs": 1179.0076009999993
+            }
+          ],
+          "cumulativeCpuMs": 6243.218000000001
+        }
+      ],
+      "five_overlapping_camera_rules": [
+        {
+          "scenario": "five_overlapping_camera_rules",
+          "inputHash": "74d2ef1b817e096ab2ceb976bd4271cc3f42728e4e0d18224b1069e0e8bff2b3",
+          "resultHash": "15951d838c1e6930e5a3be50e7f0c56c55260ae30ff2c7a8602f1dbc07c3e19e",
+          "matched": 355,
+          "initializationCpuMs": 4.731,
+          "initializationWallMs": 4.053528,
+          "batches": [
+            {
+              "kind": "cold",
+              "cpuMs": 1619.742,
+              "wallMs": 1535.7122940000002
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 1469.181,
+              "wallMs": 1440.1882039999998
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 1529.152,
+              "wallMs": 1501.2595829999996
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 1519.495,
+              "wallMs": 1500.803215
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 1509.366,
+              "wallMs": 1485.775678
+            }
+          ],
+          "cumulativeCpuMs": 7651.6669999999995
+        },
+        {
+          "scenario": "five_overlapping_camera_rules",
+          "inputHash": "74d2ef1b817e096ab2ceb976bd4271cc3f42728e4e0d18224b1069e0e8bff2b3",
+          "resultHash": "15951d838c1e6930e5a3be50e7f0c56c55260ae30ff2c7a8602f1dbc07c3e19e",
+          "matched": 355,
+          "initializationCpuMs": 4.669,
+          "initializationWallMs": 4.038393000000006,
+          "batches": [
+            {
+              "kind": "cold",
+              "cpuMs": 1654.218,
+              "wallMs": 1585.09798
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 1456.961,
+              "wallMs": 1432.1503659999998
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 1498.068,
+              "wallMs": 1474.7464120000004
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 1595.537,
+              "wallMs": 1660.3586029999997
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 1557.208,
+              "wallMs": 1530.9298929999995
+            }
+          ],
+          "cumulativeCpuMs": 7766.661
+        },
+        {
+          "scenario": "five_overlapping_camera_rules",
+          "inputHash": "74d2ef1b817e096ab2ceb976bd4271cc3f42728e4e0d18224b1069e0e8bff2b3",
+          "resultHash": "15951d838c1e6930e5a3be50e7f0c56c55260ae30ff2c7a8602f1dbc07c3e19e",
+          "matched": 355,
+          "initializationCpuMs": 14.204,
+          "initializationWallMs": 8.676631999999998,
+          "batches": [
+            {
+              "kind": "cold",
+              "cpuMs": 1768.813,
+              "wallMs": 1688.68446
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 1560.605,
+              "wallMs": 1533.715457
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 1468.929,
+              "wallMs": 1438.2980859999998
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 1514.015,
+              "wallMs": 1500.0282200000001
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 1527.294,
+              "wallMs": 1505.8450569999995
+            }
+          ],
+          "cumulativeCpuMs": 7853.86
+        }
+      ],
+      "automatic_five_overlapping_rules": [
+        {
+          "scenario": "automatic_five_overlapping_rules",
+          "inputHash": "74d2ef1b817e096ab2ceb976bd4271cc3f42728e4e0d18224b1069e0e8bff2b3",
+          "resultHash": "326c650764c08aef5175b29260e2bfa82e0f24cdca9fe69e027733765dbb267e",
+          "matched": 355,
+          "initializationCpuMs": 7.044,
+          "initializationWallMs": 6.1756150000000005,
+          "batches": [
+            {
+              "kind": "cold",
+              "cpuMs": 1662.481,
+              "wallMs": 1583.592429
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 1491.222,
+              "wallMs": 1431.823549
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 1547.41,
+              "wallMs": 1526.9945500000003
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 1640.595,
+              "wallMs": 1607.1460900000002
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 1584.438,
+              "wallMs": 1553.2193359999992
+            }
+          ],
+          "cumulativeCpuMs": 7933.1900000000005
+        },
+        {
+          "scenario": "automatic_five_overlapping_rules",
+          "inputHash": "74d2ef1b817e096ab2ceb976bd4271cc3f42728e4e0d18224b1069e0e8bff2b3",
+          "resultHash": "326c650764c08aef5175b29260e2bfa82e0f24cdca9fe69e027733765dbb267e",
+          "matched": 355,
+          "initializationCpuMs": 7.27,
+          "initializationWallMs": 6.459353999999998,
+          "batches": [
+            {
+              "kind": "cold",
+              "cpuMs": 1677.815,
+              "wallMs": 1589.799938
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 1563.729,
+              "wallMs": 1514.6397670000001
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 1507.914,
+              "wallMs": 1482.9692370000002
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 1562.601,
+              "wallMs": 1534.4578359999996
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 1559.218,
+              "wallMs": 1525.798648
+            }
+          ],
+          "cumulativeCpuMs": 7878.547
+        },
+        {
+          "scenario": "automatic_five_overlapping_rules",
+          "inputHash": "74d2ef1b817e096ab2ceb976bd4271cc3f42728e4e0d18224b1069e0e8bff2b3",
+          "resultHash": "326c650764c08aef5175b29260e2bfa82e0f24cdca9fe69e027733765dbb267e",
+          "matched": 355,
+          "initializationCpuMs": 7.391,
+          "initializationWallMs": 6.638959,
+          "batches": [
+            {
+              "kind": "cold",
+              "cpuMs": 1676.239,
+              "wallMs": 1589.284475
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 1559.931,
+              "wallMs": 1509.0875609999998
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 1521.518,
+              "wallMs": 1498.3253989999998
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 1685.267,
+              "wallMs": 1582.2506270000003
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 1523.776,
+              "wallMs": 1500.4020849999997
+            }
+          ],
+          "cumulativeCpuMs": 7974.121999999999
+        }
+      ]
+    },
+    "candidate": {
+      "five_distinct_bands": [
+        {
+          "scenario": "five_distinct_bands",
+          "inputHash": "f10cfe57c5b17f4839e5fc422a2073d1436fce3c74c4fbf65fc322d11917104b",
+          "resultHash": "2be1b548d791686465d3ce472408ec24e12c024132eb0c6af65f56ac0200a47f",
+          "matched": 50,
+          "initializationCpuMs": 8.786,
+          "initializationWallMs": 6.782539,
+          "batches": [
+            {
+              "kind": "cold",
+              "cpuMs": 88.16,
+              "wallMs": 58.89696000000001
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 34.374,
+              "wallMs": 27.376480999999984
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 26.025,
+              "wallMs": 25.444603
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 33.353,
+              "wallMs": 26.982688999999993
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 37.226,
+              "wallMs": 26.481661000000003
+            }
+          ],
+          "cumulativeCpuMs": 227.924
+        },
+        {
+          "scenario": "five_distinct_bands",
+          "inputHash": "f10cfe57c5b17f4839e5fc422a2073d1436fce3c74c4fbf65fc322d11917104b",
+          "resultHash": "2be1b548d791686465d3ce472408ec24e12c024132eb0c6af65f56ac0200a47f",
+          "matched": 50,
+          "initializationCpuMs": 11.274,
+          "initializationWallMs": 6.710281999999999,
+          "batches": [
+            {
+              "kind": "cold",
+              "cpuMs": 120.559,
+              "wallMs": 88.146291
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 37.519,
+              "wallMs": 29.152669000000003
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 26.465,
+              "wallMs": 25.744745999999992
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 34.343,
+              "wallMs": 27.820424000000003
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 38.323,
+              "wallMs": 26.613867
+            }
+          ],
+          "cumulativeCpuMs": 268.483
+        },
+        {
+          "scenario": "five_distinct_bands",
+          "inputHash": "f10cfe57c5b17f4839e5fc422a2073d1436fce3c74c4fbf65fc322d11917104b",
+          "resultHash": "2be1b548d791686465d3ce472408ec24e12c024132eb0c6af65f56ac0200a47f",
+          "matched": 50,
+          "initializationCpuMs": 13.957,
+          "initializationWallMs": 11.273250000000004,
+          "batches": [
+            {
+              "kind": "cold",
+              "cpuMs": 144.291,
+              "wallMs": 106.58530499999999
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 33.946,
+              "wallMs": 27.272487000000012
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 25.979,
+              "wallMs": 25.48851700000003
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 33.937,
+              "wallMs": 27.27833499999997
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 38.343,
+              "wallMs": 26.74074300000001
+            }
+          ],
+          "cumulativeCpuMs": 290.45300000000003
+        }
+      ],
+      "mixed_overlap": [
+        {
+          "scenario": "mixed_overlap",
+          "inputHash": "3e9f7e69689275b9c79313dfda94df5bb638af9fad2791cc0d2f0e0845480dcf",
+          "resultHash": "4291cfd9d37b878125c36b841666c978230737fee302fe12498206c6cf660160",
+          "matched": 275,
+          "initializationCpuMs": 9.305,
+          "initializationWallMs": 10.591586,
+          "batches": [
+            {
+              "kind": "cold",
+              "cpuMs": 222.975,
+              "wallMs": 186.880549
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 100.773,
+              "wallMs": 89.28351500000002
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 98.343,
+              "wallMs": 87.49337700000001
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 98.468,
+              "wallMs": 94.308223
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 91.395,
+              "wallMs": 84.28428500000007
+            }
+          ],
+          "cumulativeCpuMs": 621.2589999999999
+        },
+        {
+          "scenario": "mixed_overlap",
+          "inputHash": "3e9f7e69689275b9c79313dfda94df5bb638af9fad2791cc0d2f0e0845480dcf",
+          "resultHash": "4291cfd9d37b878125c36b841666c978230737fee302fe12498206c6cf660160",
+          "matched": 275,
+          "initializationCpuMs": 8.926,
+          "initializationWallMs": 7.106948000000003,
+          "batches": [
+            {
+              "kind": "cold",
+              "cpuMs": 215.257,
+              "wallMs": 180.94734700000004
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 100.586,
+              "wallMs": 88.65711600000003
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 97.067,
+              "wallMs": 86.67076700000001
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 95.594,
+              "wallMs": 91.00602900000001
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 92.991,
+              "wallMs": 85.16072999999994
+            }
+          ],
+          "cumulativeCpuMs": 610.421
+        },
+        {
+          "scenario": "mixed_overlap",
+          "inputHash": "3e9f7e69689275b9c79313dfda94df5bb638af9fad2791cc0d2f0e0845480dcf",
+          "resultHash": "4291cfd9d37b878125c36b841666c978230737fee302fe12498206c6cf660160",
+          "matched": 275,
+          "initializationCpuMs": 9.271,
+          "initializationWallMs": 7.028907000000004,
+          "batches": [
+            {
+              "kind": "cold",
+              "cpuMs": 268.308,
+              "wallMs": 229.24530699999997
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 105.777,
+              "wallMs": 90.60495199999997
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 95.453,
+              "wallMs": 83.81782299999998
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 93.305,
+              "wallMs": 88.64682000000005
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 92.225,
+              "wallMs": 83.52683499999989
+            }
+          ],
+          "cumulativeCpuMs": 664.339
+        }
+      ],
+      "five_overlapping_camera_rules": [
+        {
+          "scenario": "five_overlapping_camera_rules",
+          "inputHash": "74d2ef1b817e096ab2ceb976bd4271cc3f42728e4e0d18224b1069e0e8bff2b3",
+          "resultHash": "15951d838c1e6930e5a3be50e7f0c56c55260ae30ff2c7a8602f1dbc07c3e19e",
+          "matched": 355,
+          "initializationCpuMs": 8.336,
+          "initializationWallMs": 6.640730000000005,
+          "batches": [
+            {
+              "kind": "cold",
+              "cpuMs": 145.778,
+              "wallMs": 115.17990699999999
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 100.309,
+              "wallMs": 87.719391
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 91.771,
+              "wallMs": 85.64502199999998
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 91.101,
+              "wallMs": 86.01849299999998
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 105.544,
+              "wallMs": 89.806352
+            }
+          ],
+          "cumulativeCpuMs": 542.839
+        },
+        {
+          "scenario": "five_overlapping_camera_rules",
+          "inputHash": "74d2ef1b817e096ab2ceb976bd4271cc3f42728e4e0d18224b1069e0e8bff2b3",
+          "resultHash": "15951d838c1e6930e5a3be50e7f0c56c55260ae30ff2c7a8602f1dbc07c3e19e",
+          "matched": 355,
+          "initializationCpuMs": 9.625,
+          "initializationWallMs": 10.582302000000006,
+          "batches": [
+            {
+              "kind": "cold",
+              "cpuMs": 151.973,
+              "wallMs": 117.950404
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 97.871,
+              "wallMs": 85.940573
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 95.143,
+              "wallMs": 88.91456800000003
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 104.931,
+              "wallMs": 100.17576700000001
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 117.577,
+              "wallMs": 97.12316099999998
+            }
+          ],
+          "cumulativeCpuMs": 577.1199999999999
+        },
+        {
+          "scenario": "five_overlapping_camera_rules",
+          "inputHash": "74d2ef1b817e096ab2ceb976bd4271cc3f42728e4e0d18224b1069e0e8bff2b3",
+          "resultHash": "15951d838c1e6930e5a3be50e7f0c56c55260ae30ff2c7a8602f1dbc07c3e19e",
+          "matched": 355,
+          "initializationCpuMs": 8.518,
+          "initializationWallMs": 6.846564999999998,
+          "batches": [
+            {
+              "kind": "cold",
+              "cpuMs": 157.255,
+              "wallMs": 123.298182
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 117.125,
+              "wallMs": 102.41343000000003
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 98.733,
+              "wallMs": 91.94411399999996
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 111.211,
+              "wallMs": 106.26804299999998
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 134.824,
+              "wallMs": 118.88811999999996
+            }
+          ],
+          "cumulativeCpuMs": 627.666
+        }
+      ],
+      "automatic_five_overlapping_rules": [
+        {
+          "scenario": "automatic_five_overlapping_rules",
+          "inputHash": "74d2ef1b817e096ab2ceb976bd4271cc3f42728e4e0d18224b1069e0e8bff2b3",
+          "resultHash": "326c650764c08aef5175b29260e2bfa82e0f24cdca9fe69e027733765dbb267e",
+          "matched": 355,
+          "initializationCpuMs": 11.16,
+          "initializationWallMs": 9.061520999999999,
+          "batches": [
+            {
+              "kind": "cold",
+              "cpuMs": 174.035,
+              "wallMs": 141.06120199999998
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 174.515,
+              "wallMs": 140.56655299999997
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 110.016,
+              "wallMs": 99.45559500000002
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 117.002,
+              "wallMs": 100.07174300000003
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 117.465,
+              "wallMs": 96.59697499999993
+            }
+          ],
+          "cumulativeCpuMs": 704.193
+        },
+        {
+          "scenario": "automatic_five_overlapping_rules",
+          "inputHash": "74d2ef1b817e096ab2ceb976bd4271cc3f42728e4e0d18224b1069e0e8bff2b3",
+          "resultHash": "326c650764c08aef5175b29260e2bfa82e0f24cdca9fe69e027733765dbb267e",
+          "matched": 355,
+          "initializationCpuMs": 10.915,
+          "initializationWallMs": 9.060348999999995,
+          "batches": [
+            {
+              "kind": "cold",
+              "cpuMs": 168.874,
+              "wallMs": 135.78544
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 138.988,
+              "wallMs": 110.00319400000001
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 114.908,
+              "wallMs": 101.553044
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 130.518,
+              "wallMs": 110.09383800000006
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 121.976,
+              "wallMs": 96.5922710000001
+            }
+          ],
+          "cumulativeCpuMs": 686.179
+        },
+        {
+          "scenario": "automatic_five_overlapping_rules",
+          "inputHash": "74d2ef1b817e096ab2ceb976bd4271cc3f42728e4e0d18224b1069e0e8bff2b3",
+          "resultHash": "326c650764c08aef5175b29260e2bfa82e0f24cdca9fe69e027733765dbb267e",
+          "matched": 355,
+          "initializationCpuMs": 13.145,
+          "initializationWallMs": 10.820093999999997,
+          "batches": [
+            {
+              "kind": "cold",
+              "cpuMs": 179.812,
+              "wallMs": 145.60933599999998
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 165.646,
+              "wallMs": 128.81480200000001
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 116.222,
+              "wallMs": 100.528075
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 118.772,
+              "wallMs": 99.795504
+            },
+            {
+              "kind": "warm",
+              "cpuMs": 119.025,
+              "wallMs": 98.071553
+            }
+          ],
+          "cumulativeCpuMs": 712.622
+        }
+      ]
+    }
+  }
+}
