@@ -1,4 +1,7 @@
 /* Shared public navigation, reading layouts and footer. */
+.logo { width: 10.5rem; max-width: 100%; min-height: 2.75rem; flex: 0 0 auto; gap: 0; line-height: 0; }
+.logo .brand-symbol { display: block; width: 26.9696%; height: auto; flex: 0 0 auto; }
+.logo .brand-wordmark { display: block; width: 73.0304%; height: auto; flex: 0 0 auto; }
 .site-wrap { width: min(72rem, calc(100% - clamp(2rem, 7vw, 9rem))); margin-inline: auto; }
 .site-page { min-height: 55vh; }
 .page-intro { padding-block: clamp(2.75rem, 6.5vw, 6rem) clamp(2rem, 4vw, 3.75rem); }
@@ -30,8 +33,7 @@
 
 .site-footer { border-top: 1px solid var(--line); background: #090f19; color: var(--muted); }
 .footer-main { display: grid; grid-template-columns: minmax(15rem, 1.5fr) repeat(3, minmax(0, 1fr)); gap: clamp(1.5rem, 3.4vw, 4rem); padding-block: clamp(2.5rem, 5.5vw, 5rem) clamp(2rem, 4vw, 3.8rem); }
-.footer-brand .logo { display: inline-flex; color: var(--ink); font-size: clamp(1.4rem, 2.8vw, 2rem); }
-.footer-brand .logo img { width: 2.1rem; height: auto; }
+.footer-brand .logo { display: inline-flex; width: 11.5rem; }
 .footer-brand p { margin-top: .85rem; font-size: 1rem; line-height: 1.6; }
 .footer-column { display: flex; flex-direction: column; align-items: flex-start; }
 .footer-column h2 { margin: 0 0 .55rem; color: var(--ink); font-size: 1rem; letter-spacing: -.015em; line-height: 1.45; }
@@ -53,6 +55,7 @@
   .site-primary { display: none; }
   .compact-menu { display: block; }
   .site-header .nav-inner { gap: .65rem; }
+  .site-header .logo { width: 8.4rem; }
   .footer-main { grid-template-columns: repeat(3,minmax(0,1fr)); }
   .footer-brand { grid-column: 1 / -1; }
   .footer-base { align-items: flex-start; flex-direction: column-reverse; }
@@ -64,14 +67,13 @@
   .site-header .header-links { gap: .65rem; }
   .footer-main { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1.65rem 1rem; }
   .footer-brand { grid-column: auto; }
-  .footer-brand .logo { font-size: 1.25rem; }
-  .footer-brand .logo img { width: 1.55rem; }
+  .footer-brand .logo { width: 8.4rem; }
   .footer-brand p { font-size: .92rem; }
   .footer-base nav { gap: .3rem 1rem; }
 }
 @media (max-width: 22.5rem) {
-  .site-header .logo span { display: none; }
-  .site-header .logo { min-width: 2.75rem; min-height: 2.75rem; }
-  .site-header .logo img { width: 1.8rem; height: auto; }
+  .site-header .brand-wordmark { display: none; }
+  .site-header .logo { width: 2.75rem; }
+  .site-header .brand-symbol { width: 2.4rem; }
   .site-header .header-links { gap: .5rem; }
 }
