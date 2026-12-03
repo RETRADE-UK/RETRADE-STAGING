@@ -142,7 +142,7 @@ function renderPage(route, production) {
   const origin = siteOrigin(production);
   const canonical = origin + url;
   const robots = production ? `<link rel="canonical" href="${canonical}">` : '<meta name="robots" content="noindex,nofollow">';
-  const extraCss = page.style ? `<link rel="stylesheet" href="/assets/landing/${page.style}.css?v=20261126">` : '';
+  const extraCss = page.style ? `<link rel="stylesheet" href="/assets/landing/${page.style}.css?v=${page.style === 'guide' ? '20261203-stock-hero' : '20261126'}">` : '';
   return `<!doctype html>
 <html lang="en-GB">
 <head>
