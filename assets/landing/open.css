@@ -23,8 +23,6 @@ img { max-width: 100%; }
 .topbar { background: #0a1019; border-bottom: 1px solid #212b3b; }
 .nav-inner, .header-links, .logo, .finish-inner { display: flex; align-items: center; }
 .nav-inner { justify-content: space-between; min-height: 4.5rem; gap: 1rem; }
-.logo { gap: .5rem; font-style: italic; font-size: 1.44rem; font-weight: 850; letter-spacing: -.06em; }
-.logo em { color: var(--gold); }
 .header-links { gap: clamp(.75rem, 2vw, 1.8rem); font-size: .9rem; font-weight: 650; }
 .header-links a { display: inline-flex; align-items: center; min-height: 2.75rem; white-space: nowrap; }
 .header-links a:hover { color: var(--gold); }
@@ -92,8 +90,6 @@ h1 em { font-size: .88em; }
   .wrap { width: calc(100% - 2rem); }
   .nav-inner { min-height: 3.6rem; gap: .55rem; }
   .header-links { gap: clamp(.38rem, 1.8vw, .75rem); }
-  .logo { font-size: 1.18rem; }
-  .logo img { width: 1.55rem; height: auto; }
   .header-cta { padding-inline: .6rem; }
   .hero-content { padding-bottom: 2rem; }
   .hero h1 { margin-bottom: 1.6rem; font-size: clamp(1.7rem, 8.6vw, 3.5rem); }

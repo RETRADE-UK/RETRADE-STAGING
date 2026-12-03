@@ -1,3 +1,13 @@
+# Original public logo — 3 December 2026
+
+The shared `brand()` in `marketing/site/layout.cjs` displays the original
+`assets/brand/pdf-logo-dark-v1.png` artwork in the public header and footer.
+Separate SVG viewports show the full shield and original wordmark, vertically
+centred together. The wordmark viewport ends above the tagline. The source PNG
+and its PDF layout remain unchanged; both views reuse the same image request.
+`assets/landing/site.css` owns the lockup sizing and uses the shield alone in
+the narrowest header. The two public stylesheet URLs carry the logo revision.
+
 # Workspace hydration and account changes
 
 Core reads the twelve business collections with an owner filter and a stable
