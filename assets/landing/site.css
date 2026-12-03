@@ -2,7 +2,7 @@
 .site-wrap { width: min(72rem, calc(100% - clamp(2rem, 7vw, 9rem))); margin-inline: auto; }
 .site-page { min-height: 55vh; }
 .page-intro { padding-block: clamp(2.75rem, 6.5vw, 6rem) clamp(2rem, 4vw, 3.75rem); }
-.page-title { max-width: 17ch; font-weight: 750; font-size: clamp(2.6rem, 5.6vw, 5.4rem); line-height: 1.02; text-wrap: balance; }
+.page-title { max-width: 20ch; font-weight: 750; font-size: clamp(2.4rem, 4.4vw, 4.3rem); line-height: 1.05; text-wrap: balance; }
 .page-lead { max-width: 55ch; margin-top: 1.25rem; color: #c4cddb; font-size: clamp(1.05rem, 1.7vw, 1.25rem); line-height: 1.6; }
 .text-link { color: var(--gold); font-weight: 650; text-decoration: underline; text-decoration-color: #a68b54; text-underline-offset: .25em; }
 .text-link:hover { color: #ffebbe; }

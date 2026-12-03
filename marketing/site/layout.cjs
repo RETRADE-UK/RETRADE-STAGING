@@ -41,7 +41,7 @@ const pages = {
   }
 };
 const routes = Object.keys(pages);
-const siteAssets = `<link rel="stylesheet" href="/assets/landing/site.css?v=20261126">
+const siteAssets = `<link rel="stylesheet" href="/assets/landing/site.css?v=20261203-brand">
   <script defer src="/assets/landing/site-nav.js?v=20261126"></script>`;
 const homepage = '/';
 const primary = [
@@ -142,7 +142,7 @@ function renderPage(route, production) {
   const origin = siteOrigin(production);
   const canonical = origin + url;
   const robots = production ? `<link rel="canonical" href="${canonical}">` : '<meta name="robots" content="noindex,nofollow">';
-  const extraCss = page.style ? `<link rel="stylesheet" href="/assets/landing/${page.style}.css?v=${page.style === 'guide' ? '20261203-stock-hero' : '20261126'}">` : '';
+  const extraCss = page.style ? `<link rel="stylesheet" href="/assets/landing/${page.style}.css?v=20261203-brand">` : '';
   return `<!doctype html>
 <html lang="en-GB">
 <head>
@@ -152,7 +152,7 @@ function renderPage(route, production) {
   ${robots}
   ${pageMetadata(page, url, origin)}
   <link rel="icon" href="/assets/icons/app-32.png">
-  <link rel="stylesheet" href="/assets/landing/open.css?v=20261125-demo-spacing">
+  <link rel="stylesheet" href="/assets/landing/open.css?v=20261203-brand">
   ${siteAssets}
   ${extraCss}
 </head>
