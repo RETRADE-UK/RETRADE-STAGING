@@ -130,6 +130,36 @@ test('camera bundles and built-in flash descriptions keep their camera identity'
   assert.equal(unknown.modelId, null);
 });
 
+test('observed SB-700 and GorillaPod short titles are accessories without requiring generic product words', () => {
+  const searchUrl = 'https://www.vinted.co.uk/catalog?catalog[]=3075&price_to=500&currency=GBP&order=newest_first';
+  const recipes = ['models', 'review'].map(cameraMode => createRecipe({ kind: 'custom', cameraMode, searchUrl }));
+  for (const [title, brand] of [
+    ['Nikon sb-700', 'Nikon'], ['SB700', 'Nikon'], ['Nikon SB 700', null],
+    ['Joby gorillapod', 'JOBY'], ['JOBY GorillaPod 3K Kit', 'JOBY'], ['Gorilla Pod', null],
+    ['Nikon SB-700 for Nikon D5300', 'Nikon'], ['Joby GorillaPod compatible with Sony ZV-1', 'JOBY']
+  ]) {
+    const item = { ...listing(title), brand };
+    assert.equal(classifyCamera(item).status, 'reject', title);
+    for (const recipe of recipes) assert.equal(matchListing(item, recipe).status, 'reject', title);
+  }
+  for (const [title, brand, model] of [
+    ['Nikon D5300 camera with SB-700', 'Nikon', 'nikon_d5300'],
+    ['Nikon SB-700 with Nikon D5300 camera', 'Nikon', 'nikon_d5300'],
+    ['Sony ZV-1 with Joby GorillaPod', 'Sony', 'sony_zv1'],
+    ['Joby GorillaPod and Canon 700D body only', 'JOBY', 'canon_700d'],
+    ['Canon 700D camera, Joby GorillaPod and charger', 'Canon', 'canon_700d'],
+    ['Nikon D5300 body only; Nikon SB - 700 and bag', 'Nikon', 'nikon_d5300']
+  ]) {
+    const item = { ...listing(title), brand };
+    assert.equal(classifyCamera(item).modelId, model, title);
+    for (const recipe of recipes) assert.equal(matchListing(item, recipe).status, 'match', title);
+    if (model === 'canon_700d') {
+      const legacy = createRecipe({ kind: 'canon', models: ['700D'], maxPricePence: 50000 });
+      assert.equal(matchListing(item, legacy).status, 'match', title);
+    }
+  }
+});
+
 test('newly observed cameras have separate exact identities without invented resale values', () => {
   const cases = [
     ['Canon EOS 6D body only', 'canon_6d', 'body_only'],

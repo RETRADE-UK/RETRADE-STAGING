@@ -116,7 +116,11 @@ const defectPatterns = DEFECT_TERMS.map(term => ({ term, pattern: phrasePattern(
 const workingPatterns = ['fully working', 'tested working', 'tested and working', 'good working order',
   'all functions work'].map(term => phrasePattern(term));
 const ACCESSORY = /\b(?:battery|batteries|charger|charging dock|case|bag|strap|screen protector|body cap|lens cap|battery grip|manual|instruction book|user guide|remote control|remote switch|eyecup)\b/;
-const SUPPORT_ACCESSORY = /\b(?:flash(?:gun)?s?|speedlites?|speedlights?|tripods?|monopods?)\b/i;
+// Observed short titles omit the product type. These bounded manufacturer names
+// are accessories: Nikon SB-700 Speedlight and JOBY's GorillaPod tripod family.
+// https://www.nikon.co.uk/en_GB/product/accessories/camera-accessories/speedlight-sb-700
+// https://joby.com/collections/gorillapod
+const SUPPORT_ACCESSORY = /\b(?:flash(?:gun)?s?|speedlites?|speedlights?|tripods?|monopods?|sb[\s-]*700|gorilla[\s-]*pod)\b/i;
 function includesCameraAfter(title, matches, accessoryStart) {
   return matches.some(match => {
     if (match.start <= accessoryStart) return false;
