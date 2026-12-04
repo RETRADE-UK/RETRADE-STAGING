@@ -44,6 +44,8 @@ export function createRecipe(input = {}) {
   if (!['canon', 'custom'].includes(kind)) throw new TypeError('Unknown recipe kind');
   const cameraMode=input.cameraMode??null;
   if (cameraMode!==null && !['models','review'].includes(cameraMode)) throw new TypeError('Unknown camera mode');
+  const sourcePriceMode = input.sourcePriceMode === undefined ? 'shared' : input.sourcePriceMode;
+  if (!['shared', 'isolated'].includes(sourcePriceMode)) throw new TypeError('Unknown source price mode');
   const models = terms(input.models ?? [], 'models');
   if (kind === 'canon' && models.some(id => !canon.models.some(m => m.id === id))) throw new TypeError('Unknown Canon model');
   const conditions = terms(input.conditions ?? [], 'conditions');
@@ -78,6 +80,8 @@ export function createRecipe(input = {}) {
   const recipe = {
     version: 1, kind, benchmark: input.benchmark ?? false, models,
     ...(cameraMode?{cameraMode}:{}),
+    // Keep legacy/default recipe serialization stable; only opt-in isolation is stored.
+    ...(sourcePriceMode === 'isolated' ? { sourcePriceMode } : {}),
     customModels: terms(input.customModels ?? [], 'customModels'),
     searchTerms: terms(input.searchTerms ?? [], 'searchTerms'),
     ...(linkSearch ? { searchUrl: linkSearch.originalUrl } : {}),

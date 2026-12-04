@@ -1,0 +1,492 @@
+{
+  "report": "RETRADE staging overnight monitor audit",
+  "generated_at": "2026-12-03 22:30:42 UTC",
+  "audit_mode": "Read-only historical observation; no restart, source requests, recipe changes or notifications were triggered.",
+  "trial_window": {
+    "started_at": "2026-12-01T21:17:49.931385Z",
+    "ended_at": "2026-12-02T09:17:49.931385Z",
+    "timezone": "Europe/London",
+    "state_at_audit": "completed; automatic monitoring paused by the 12-hour boundary"
+  },
+  "owner_scoped_summary": {
+    "checked_at": "2026-12-03 22:23:33.729888+00",
+    "enabled_monitors": 10,
+    "successful_monitor_checks_from_status": 3435,
+    "recorded_scan_errors_from_status": 0,
+    "stored_match_rows": 229,
+    "distinct_listings": 212,
+    "post_baseline_distinct_listings": 109,
+    "price_currency_violations": 0,
+    "numeric_profit_estimates": 0,
+    "profit_qualified_matches": 0,
+    "first_observation": "2026-12-01 21:18:01.308+00",
+    "last_new_observation": "2026-12-02 09:03:02.076+00",
+    "last_success_at": "2026-12-02T09:17:03.336031Z",
+    "last_catalogue_http_status": 200,
+    "last_renewal_checked_at": "2026-12-02T08:59:01.464906Z",
+    "last_session_expiry": "2026-12-02T09:59:01.385Z"
+  },
+  "per_monitor": [
+    {
+      "name": "Camera discovery · review up to £500",
+      "alerts_enabled": false,
+      "stored_match_rows": 211,
+      "post_baseline_listings": 108,
+      "baseline_at": "2026-12-01 21:20:03.011074+00",
+      "last_success_at": "2026-12-02 09:17:02.883531+00",
+      "final_status": "ready",
+      "final_message": "Newest search window checked; detail-only matches remain unverified."
+    },
+    {
+      "name": "Cameras · £100.01–£200",
+      "alerts_enabled": false,
+      "stored_match_rows": 6,
+      "post_baseline_listings": 2,
+      "baseline_at": "2026-12-01 21:20:02.094857+00",
+      "last_success_at": "2026-12-02 09:17:02.249361+00",
+      "final_status": "ready",
+      "final_message": "Newest search window checked; detail-only matches remain unverified."
+    },
+    {
+      "name": "Cameras · £200.01–£350",
+      "alerts_enabled": false,
+      "stored_match_rows": 5,
+      "post_baseline_listings": 4,
+      "baseline_at": "2026-12-01 21:20:02.236503+00",
+      "last_success_at": "2026-12-02 09:17:02.452422+00",
+      "final_status": "ready",
+      "final_message": "Newest search window checked; detail-only matches remain unverified."
+    },
+    {
+      "name": "Cameras · £350.01–£500",
+      "alerts_enabled": false,
+      "stored_match_rows": 5,
+      "post_baseline_listings": 4,
+      "baseline_at": "2026-12-01 21:20:03.173252+00",
+      "last_success_at": "2026-12-02 09:17:03.081223+00",
+      "final_status": "ready",
+      "final_message": "Newest search window checked; detail-only matches remain unverified."
+    },
+    {
+      "name": "Cameras · £50.01–£100",
+      "alerts_enabled": false,
+      "stored_match_rows": 1,
+      "post_baseline_listings": 1,
+      "baseline_at": "2026-12-01 21:23:03.01396+00",
+      "last_success_at": "2026-12-02 09:16:03.76326+00",
+      "final_status": "ready",
+      "final_message": "Newest search window checked; detail-only matches remain unverified."
+    },
+    {
+      "name": "Cameras · up to £50",
+      "alerts_enabled": false,
+      "stored_match_rows": 0,
+      "post_baseline_listings": 0,
+      "baseline_at": "2026-12-01 21:20:03.667839+00",
+      "last_success_at": "2026-12-02 09:17:03.336031+00",
+      "final_status": "ready",
+      "final_message": "Newest search window checked; detail-only matches remain unverified."
+    },
+    {
+      "name": "Canon Bundles · up to £200",
+      "alerts_enabled": true,
+      "stored_match_rows": 0,
+      "post_baseline_listings": 0,
+      "baseline_at": "2026-12-01 21:27:04.383676+00",
+      "last_success_at": "2026-12-02 09:16:06.267045+00",
+      "final_status": "ready",
+      "final_message": "Newest search window checked; detail-only matches remain unverified."
+    },
+    {
+      "name": "Canon Premium · £100.01–£200",
+      "alerts_enabled": true,
+      "stored_match_rows": 0,
+      "post_baseline_listings": 0,
+      "baseline_at": "2026-12-01 21:27:04.512862+00",
+      "last_success_at": "2026-12-02 09:16:06.405309+00",
+      "final_status": "ready",
+      "final_message": "Newest search window checked; detail-only matches remain unverified."
+    },
+    {
+      "name": "Canon Value · £60.01–£100",
+      "alerts_enabled": true,
+      "stored_match_rows": 0,
+      "post_baseline_listings": 0,
+      "baseline_at": "2026-12-01 21:27:04.230762+00",
+      "last_success_at": "2026-12-02 09:16:06.024735+00",
+      "final_status": "ready",
+      "final_message": "Newest search window checked; detail-only matches remain unverified."
+    },
+    {
+      "name": "Cheap Sniper · up to £60",
+      "alerts_enabled": true,
+      "stored_match_rows": 1,
+      "post_baseline_listings": 1,
+      "baseline_at": "2026-12-01 21:27:04.116258+00",
+      "last_success_at": "2026-12-02 09:16:05.876938+00",
+      "final_status": "ready",
+      "final_message": "Newest search window checked; detail-only matches remain unverified."
+    }
+  ],
+  "broad_review_quality": {
+    "stored_listings": 211,
+    "post_baseline_listings": 108,
+    "recognized_models": 16,
+    "unknown_models": 195,
+    "unknown_model_percent": 92.42,
+    "complete_details": 0,
+    "tested_working_confirmed": 0,
+    "configuration_counts": [
+      {
+        "configuration": "kit_18_55",
+        "rows": 2
+      },
+      {
+        "configuration": "kit_16_50",
+        "rows": 1
+      },
+      {
+        "configuration": "unknown",
+        "rows": 208
+      }
+    ],
+    "titles_containing_bundle_lenses_kit_set_or_lot": 9,
+    "bundle_term_caveat": "Title keyword count is a rough review signal, not confirmation of extra-lens contents or value.",
+    "economic_status": "unknown for all211 broad-review listings",
+    "cost_status": "incomplete for all211",
+    "valuation_status": "missing for all211",
+    "unique_recognized_band_listings": 16
+  },
+  "hourly_new_broad_review": [
+    {
+      "new_rows": 23,
+      "hour_bucket": "2026-12-01T21:00:00+00:00"
+    },
+    {
+      "new_rows": 30,
+      "hour_bucket": "2026-12-01T22:00:00+00:00"
+    },
+    {
+      "new_rows": 12,
+      "hour_bucket": "2026-12-01T23:00:00+00:00"
+    },
+    {
+      "new_rows": 12,
+      "hour_bucket": "2026-12-02T00:00:00+00:00"
+    },
+    {
+      "new_rows": 2,
+      "hour_bucket": "2026-12-02T01:00:00+00:00"
+    },
+    {
+      "new_rows": 3,
+      "hour_bucket": "2026-12-02T02:00:00+00:00"
+    },
+    {
+      "new_rows": 1,
+      "hour_bucket": "2026-12-02T04:00:00+00:00"
+    },
+    {
+      "new_rows": 2,
+      "hour_bucket": "2026-12-02T05:00:00+00:00"
+    },
+    {
+      "new_rows": 4,
+      "hour_bucket": "2026-12-02T06:00:00+00:00"
+    },
+    {
+      "new_rows": 6,
+      "hour_bucket": "2026-12-02T07:00:00+00:00"
+    },
+    {
+      "new_rows": 11,
+      "hour_bucket": "2026-12-02T08:00:00+00:00"
+    },
+    {
+      "new_rows": 2,
+      "hour_bucket": "2026-12-02T09:00:00+00:00"
+    }
+  ],
+  "scheduler": {
+    "scheduled_invocations": 720,
+    "scheduler_succeeded": 720,
+    "first_tick": "2026-12-01 21:18:00.03202+00",
+    "last_tick": "2026-12-02 09:17:00.05527+00",
+    "max_tick_gap_seconds": "61.027182",
+    "max_scheduler_seconds": "0.299613"
+  },
+  "project_endpoint_requests": {
+    "window": {
+      "start": "2026-12-01T21:17:49Z",
+      "end": "2026-12-02T09:18:00Z"
+    },
+    "scope": "All monitor-service endpoint requests in the staging project; these logs are not owner-filtered.",
+    "counts": [
+      {
+        "first_request": "2026-12-01T21:25:47.652000",
+        "last_request": "2026-12-01T23:05:53.183000",
+        "max_execution_ms": 279,
+        "method": "OPTIONS",
+        "pathname": "/functions/v1/monitor-service",
+        "requests": 134,
+        "status": "200"
+      },
+      {
+        "first_request": "2026-12-01T21:18:03.927000",
+        "last_request": "2026-12-02T09:17:03.779000",
+        "max_execution_ms": 9648,
+        "method": "POST",
+        "pathname": "/functions/v1/monitor-service",
+        "requests": 983,
+        "status": "200"
+      },
+      {
+        "first_request": "2026-12-02T01:42:01.058000",
+        "last_request": "2026-12-02T01:42:01.058000",
+        "max_execution_ms": 567,
+        "method": "POST",
+        "pathname": "/functions/v1/monitor-service",
+        "requests": 1,
+        "status": "400"
+      }
+    ],
+    "tick_requests": {
+      "http_200": 719,
+      "http_400": 1,
+      "total": 720
+    },
+    "failure": {
+      "at": "2026-12-02T01:42:01.058Z",
+      "http_status": 400,
+      "duration_ms": 567,
+      "user_agent": "pg_net/0.20.4",
+      "content_length_bytes": 14,
+      "previous_tick": {
+        "at": "2026-12-02T01:41:06.241Z",
+        "http_status": 200
+      },
+      "next_tick": {
+        "at": "2026-12-02T01:43:03.629Z",
+        "http_status": 200
+      },
+      "cause": "Unknown: response body has expired from retention. Scheduled pg_net tick shape; handler can map failures outside automaticScan to400 without incrementing scanErrors."
+    }
+  },
+  "retained_tick_responses": {
+    "window": {
+      "first": "2026-12-02T03:19:00.050459Z",
+      "last": "2026-12-02T09:18:00.075523Z"
+    },
+    "responses": 360,
+    "http_200": 360,
+    "active_trial_responses": 359,
+    "successful_monitor_commits": 1745,
+    "catalogue_requests": 1048,
+    "effective_renewals": 6,
+    "zero_commit_ticks_including_trial_end": 5,
+    "zero_commit_ticks_during_active_trial": 4,
+    "partial_commit_ticks": 12,
+    "max_requests_per_tick": 6,
+    "renewal_and_idle_ticks": [
+      {
+        "at": "2026-12-02T05:56:00.163638+00:00",
+        "renewals": 0,
+        "requests": 0,
+        "committed": 0
+      },
+      {
+        "at": "2026-12-02T05:57:00.035117+00:00",
+        "renewals": 1,
+        "requests": 1,
+        "committed": 5
+      },
+      {
+        "at": "2026-12-02T06:57:00.052347+00:00",
+        "renewals": 0,
+        "requests": 0,
+        "committed": 0
+      },
+      {
+        "at": "2026-12-02T06:58:00.148595+00:00",
+        "renewals": 1,
+        "requests": 5,
+        "committed": 5
+      },
+      {
+        "at": "2026-12-02T07:58:00.104912+00:00",
+        "renewals": 1,
+        "requests": 4,
+        "committed": 5
+      },
+      {
+        "at": "2026-12-02T08:58:00.072654+00:00",
+        "renewals": 0,
+        "requests": 0,
+        "committed": 0
+      },
+      {
+        "at": "2026-12-02T08:59:00.033444+00:00",
+        "renewals": 1,
+        "requests": 1,
+        "committed": 5
+      },
+      {
+        "at": "2026-12-02T09:18:00.075523+00:00",
+        "renewals": 0,
+        "requests": 0,
+        "committed": 0
+      },
+      {
+        "at": "2026-12-02T03:55:00.092537+00:00",
+        "renewals": 0,
+        "requests": 0,
+        "committed": 0
+      },
+      {
+        "at": "2026-12-02T03:56:00.149309+00:00",
+        "renewals": 1,
+        "requests": 4,
+        "committed": 5
+      },
+      {
+        "at": "2026-12-02T04:56:00.203981+00:00",
+        "renewals": 1,
+        "requests": 5,
+        "committed": 5
+      }
+    ],
+    "per_monitor_intervals": [
+      {
+        "name": "Camera discovery · review up to £500",
+        "recorded_scans": 178,
+        "mean_gap_seconds": 121.36,
+        "p95_gap_seconds": 120.3241608,
+        "max_gap_seconds": 240.020643,
+        "incomplete_scans": 1,
+        "candidate_observations": 9997
+      },
+      {
+        "name": "Cameras · £100.01–£200",
+        "recorded_scans": 178,
+        "mean_gap_seconds": 121.36,
+        "p95_gap_seconds": 120.3241608,
+        "max_gap_seconds": 240.020643,
+        "incomplete_scans": 1,
+        "candidate_observations": 9997
+      },
+      {
+        "name": "Cameras · £200.01–£350",
+        "recorded_scans": 178,
+        "mean_gap_seconds": 121.36,
+        "p95_gap_seconds": 120.3241608,
+        "max_gap_seconds": 240.020643,
+        "incomplete_scans": 1,
+        "candidate_observations": 9997
+      },
+      {
+        "name": "Cameras · £350.01–£500",
+        "recorded_scans": 178,
+        "mean_gap_seconds": 121.36,
+        "p95_gap_seconds": 120.3241608,
+        "max_gap_seconds": 240.020643,
+        "incomplete_scans": 1,
+        "candidate_observations": 9997
+      },
+      {
+        "name": "Cameras · £50.01–£100",
+        "recorded_scans": 171,
+        "mean_gap_seconds": 125.65,
+        "p95_gap_seconds": 120.7217783,
+        "max_gap_seconds": 240.814364,
+        "incomplete_scans": 0,
+        "candidate_observations": 8748
+      },
+      {
+        "name": "Cameras · up to £50",
+        "recorded_scans": 178,
+        "mean_gap_seconds": 121.36,
+        "p95_gap_seconds": 120.3241608,
+        "max_gap_seconds": 240.020643,
+        "incomplete_scans": 1,
+        "candidate_observations": 9997
+      },
+      {
+        "name": "Canon Bundles · up to £200",
+        "recorded_scans": 171,
+        "mean_gap_seconds": 125.65,
+        "p95_gap_seconds": 120.79315925,
+        "max_gap_seconds": 240.094593,
+        "incomplete_scans": 2,
+        "candidate_observations": 31744
+      },
+      {
+        "name": "Canon Premium · £100.01–£200",
+        "recorded_scans": 171,
+        "mean_gap_seconds": 125.65,
+        "p95_gap_seconds": 120.79315925,
+        "max_gap_seconds": 240.094593,
+        "incomplete_scans": 2,
+        "candidate_observations": 31744
+      },
+      {
+        "name": "Canon Value · £60.01–£100",
+        "recorded_scans": 171,
+        "mean_gap_seconds": 125.65,
+        "p95_gap_seconds": 120.79315925,
+        "max_gap_seconds": 240.094593,
+        "incomplete_scans": 2,
+        "candidate_observations": 31744
+      },
+      {
+        "name": "Cheap Sniper · up to £60",
+        "recorded_scans": 171,
+        "mean_gap_seconds": 125.65,
+        "p95_gap_seconds": 120.79315925,
+        "max_gap_seconds": 240.094593,
+        "incomplete_scans": 2,
+        "candidate_observations": 31744
+      }
+    ],
+    "incomplete_diagnostic_rows": 13,
+    "all_diagnostic_rows": 1745
+  },
+  "notifications": {
+    "jobs": [
+      {
+        "state": "sent",
+        "jobs": 1,
+        "attempts": 1,
+        "sent": 1,
+        "device_received": 0,
+        "device_displayed": 0,
+        "device_failed": 0,
+        "first_sent": "2026-12-02 00:03:05.114+00",
+        "last_sent": "2026-12-02 00:03:05.114+00"
+      }
+    ],
+    "physical_receipt": "Unverified: provider acceptance is recorded, but no received/displayed/failed device receipt is recorded.",
+    "discord_comparison_rows_during_trial": 0
+  },
+  "project_health": {
+    "check_status": "complete",
+    "issues_at_warning_or_higher": 0
+  },
+  "limitations": [
+    "Zero recorded scanErrors does not mean zero service failures: one scheduled endpoint400 is separately observed.",
+    "Successful cron dispatch does not establish successful catalogue collection or complete search coverage.",
+    "Detailed response summaries cover only the retained final six hours; the first six hours cannot be reconstructed fully from those responses.",
+    "Per-monitor last-six-hour scan intervals averaged121–126seconds; occasional gaps reached240–241seconds.",
+    "Page-limit incompleteness occurred in13 of1745 diagnostic rows in the retained window; full marketplace coverage is not established.",
+    "Observed listing times are first-detection times, not publication timestamps.",
+    "Counts overlap across monitors;16 recognized listings create17 model-band rows.",
+    "No price margin is currently supported; saved targets are policies, not estimated profits.",
+    "No Resell Locker speed parity or physical phone display was demonstrated."
+  ],
+  "next_test_recommendations": [
+    "Add explicit durable tick outcome/error telemetry including failures outside automaticScan.",
+    "Compare shared broad-window retrieval against isolated band retrieval using the same filters and a fixed request budget.",
+    "Keep a broad control feed, a focused recognized-model shortlist and a muted bundle-review option distinct.",
+    "Enrich model/kit/condition evidence and approved valuation/cost inputs before claiming profit-qualified alerts.",
+    "Verify device acknowledgement/display for a permitted real or explicit test notification."
+  ]
+}

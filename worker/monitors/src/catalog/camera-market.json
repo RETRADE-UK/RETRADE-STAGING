@@ -7,6 +7,8 @@
   "policy": {
     "status": "proposed_target_policy",
     "hardAcquisitionCapPence": 50000,
+    "highSpendThresholdPence": 30000,
+    "highSpendMinProfitPence": 10000,
     "bands": [
       {
         "id": "camera-0-50-v1",
@@ -44,7 +46,7 @@
         "minProfitPence": 10000
       }
     ],
-    "sourceBands": "Search URLs use item asking price. Economic targets and the £500 cap use acquisition cost including buyer protection and inbound delivery; preparation costs are also checked against available capital.",
+    "sourceBands": "Search URLs use item asking price. Economic bands use landed cost when known, otherwise item asking price. Acquisition capital includes buyer protection, inbound delivery, repairs and missing accessories. A £100 minimum profit applies strictly above £300 acquisition capital; known acquisition amounts can establish this lower bound while missing costs remain unknown. The £500 cap also includes preparation costs.",
     "coverage": "Every model is eligible in every lower price band. Search scope and alias coverage are a starter set, not a guarantee of all listings or all camera models.",
     "valuation": "No seeded valuation is approved. Unknown, stale or provisional resale evidence produces review rather than a profitable-deal claim.",
     "evidenceMaxAgeDays": 90,

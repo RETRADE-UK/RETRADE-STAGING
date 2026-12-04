@@ -39,6 +39,8 @@ function preset(band, cameraMode) {
       asOf: cameraMarket.asOf, source: { ...SOURCE }, searchUrl: recipe.searchUrl,
       modelCount: cameraMarket.models.length, allModelsInEveryLowerBand: true,
       minProfitPence: band.minProfitPence, hardAcquisitionCapPence: 50000,
+      highSpendThresholdPence: cameraMarket.policy.highSpendThresholdPence,
+      highSpendMinProfitPence: cameraMarket.policy.highSpendMinProfitPence,
       valuationStatus: 'review_required',
       note: reviewOnly
         ? 'Broad camera discovery up to £500, including unfamiliar or unclear models. Review-only; no automatic profit claim.'
@@ -71,6 +73,7 @@ export function cameraPresetManifest() {
     notes: [
       'Installing this set creates paused, feed-only definitions. It does not enable notifications or promise profitable purchases.',
       'The five bands and profit targets are proposed policy, not guaranteed resale margins.',
+      'A higher profit floor applies when acquisition capital exceeds the policy threshold, including buyer costs and preparation.',
       'Existing Canon presets and saved monitors are preserved separately.',
       'These definitions share a non-price source scope. Monitors in the same claimed batch can reuse catalogue pages; request and claim limits can extend individual scan intervals.'
     ]

@@ -43,21 +43,38 @@ const normalize = value => String(value ?? '').normalize('NFKD')
   .replace(/[+&]/g, ' with ')
   .replace(/[^\p{L}\p{N}]+/gu, ' ').replace(/\s+/g, ' ').trim();
 const escaped = value => value.replace(/[.*+?^{}()|[\]\\$]/g, '\\$&');
-const phrasePattern = value => new RegExp('(?:^| )' + escaped(normalize(value)) + '(?= |$)', 'g');
-function positions(text, alias) {
-  const term = normalize(alias);
-  if (!term) return [];
-  return [...text.matchAll(phrasePattern(term))].map(match => ({
+const phrasePattern = (value, flags = 'g') => new RegExp('(?:^| )' + escaped(normalize(value)) + '(?= |$)', flags);
+// The catalogue is frozen. Compile its bounded patterns once, never from listing
+// data, and keep them private; scan patterns are used only by matchAll, not test.
+const modelPatterns = cameraMarket.models.map(model => ({
+  model, aliases: model.aliases.map(alias => phrasePattern(alias)),
+  excluded: (model.excludedAliases ?? []).map(alias => phrasePattern(alias, '')),
+  brand: normalize(model.brand),
+  brandPrefix: new RegExp('(?:^| )' + escaped(normalize(model.brand)) + '(?: eos)? $')
+}));
+const patternsByModel = new Map(modelPatterns.map(entry => [entry.model.id, entry]));
+const knownBrands = new Set(modelPatterns.map(entry => entry.brand));
+const ambiguousPatterns = cameraMarket.ambiguousFamilies.flatMap(family =>
+  family.aliases.map(alias => phrasePattern(alias, '')));
+function positions(text, pattern) {
+  if (!text) return [];
+  return [...text.matchAll(pattern)].map(match => ({
     start: match.index + (match[0].startsWith(' ') ? 1 : 0),
     end: match.index + match[0].length
   }));
 }
-const hasPhrase = (text, phrase) => positions(text, phrase).length > 0;
 function foundModels(text) {
-  const found = cameraMarket.models.flatMap(model => {
-    if (model.excludedAliases?.some(alias => hasPhrase(text, alias))) return [];
-    return model.aliases.flatMap(alias => positions(text, alias).map(span => ({ ...span, model })));
-  });
+  if (!text) return [];
+  const found = [];
+  for (const { model, aliases, excluded } of modelPatterns) {
+    if (excluded.some(pattern => pattern.test(text))) continue;
+    for (const pattern of aliases) {
+      for (const match of text.matchAll(pattern)) found.push({
+        start: match.index + (match[0].startsWith(' ') ? 1 : 0),
+        end: match.index + match[0].length, model
+      });
+    }
+  }
   // A longer variant wins over its contained base model, never vice versa.
   return found.filter(match => !found.some(other => other.model.id !== match.model.id
     && other.start <= match.start && other.end >= match.end
@@ -66,8 +83,8 @@ function foundModels(text) {
 function uniqueModels(matches) {
   return [...new Map(matches.map(match => [match.model.id, match.model])).values()];
 }
-function unnegated(text, term) {
-  return positions(text, term).some(({ start }) => {
+function unnegated(text, pattern) {
+  return positions(text, pattern).some(({ start }) => {
     const prefix = text.slice(Math.max(0, start - 36), start).trim();
     return !/(?:^| )(?:no|not|without|free of|no signs of|no sign of|no known)(?: any)?$/.test(prefix);
   });
@@ -76,9 +93,34 @@ const DEFECT_TERMS = ['for parts', 'spares or repair', 'spares and repairs', 'no
   'does not work', 'doesn t work', 'doesnt work', 'won t turn on', 'wont turn on',
   'not tested', 'untested', 'faulty', 'broken', 'fungus', 'mould', 'water damage',
   'sensor damage', 'sensor fault', 'shutter fault', 'lens error'];
+const defectPatterns = DEFECT_TERMS.map(term => ({ term, pattern: phrasePattern(term) }));
+const workingPatterns = ['fully working', 'tested working', 'tested and working', 'good working order',
+  'all functions work'].map(term => phrasePattern(term));
 const ACCESSORY = /\b(?:battery|batteries|charger|charging dock|case|bag|strap|screen protector|body cap|lens cap|battery grip|manual|instruction book|user guide|remote control|remote switch|eyecup)\b/;
+function conflictingProductContext(title, matches) {
+  // A model number can belong to lighting equipment or a vehicle manual.
+  // Conjunctions can occur inside those product names, so inspect the full title.
+  const contexts = [
+    [/\b(?:aputure|amaran)\b/, /\b(?:(?:led|cob)(?: video)?|video|studio|camera) lights?\b/],
+    [/\b(?:haynes|mercedes(?: benz)?|w123)\b/, /\b(?:workshop|service|repair|owners?) manuals?\b/]
+  ];
+  if (!contexts.some(([brand, product]) => brand.test(title) && product.test(title))) return false;
+  // A separately named camera/body/kit can be included before or after the light.
+  // Compatibility references and the light's own model number are not that camera.
+  return !matches.some(match => {
+    const suffix = title.slice(match.end);
+    const camera = /^ (?:(?:digital|dslr|slr) )?(?:camera|body|kit)\b/.exec(suffix);
+    if (!camera) return false;
+    const prefix = title.slice(0, match.start).replace(patternsByModel.get(match.model.id).brandPrefix, ' ');
+    if (/\b(?:for|fits|compatible(?: with)?|replacement for)(?: (?:a|the))? $/.test(prefix)
+      || /\b(?:aputure|amaran|haynes|mercedes(?: benz)?|w123) $/.test(prefix)) return false;
+    // "200D camera light/manual" and "200D body compatible with" describe accessories.
+    return !/^(?: only)? (?:compatible|light|lighting|manual|guide|case|bag|strap|mount|adapter|battery|charger|cap)\b/.test(suffix.slice(camera[0].length));
+  });
+}
 function accessoryOnly(title, matches) {
   const firstModel = matches.reduce((min, match) => Math.min(min, match.start), Infinity);
+  if (conflictingProductContext(title, matches)) return true;
   if (/\b(?:nvidia|quadro|graphics card|graphics processor|gpu)\b/.test(title)) return true;
   if (/\b(?:camera bag|camera case|camera strap|camera manual|camera cover)\b/.test(title)) {
     const first = matches.reduce((min, match) => Math.min(min, match.start), Infinity);
@@ -139,10 +181,8 @@ export function classifyCamera(listing = {}) {
   const selected = titleModels.length ? titleModels : descriptionModels;
   const matchSource = titleModels.length ? 'title' : descriptionModels.length ? 'description' : null;
   if (selected.length !== 1) {
-    const family = cameraMarket.ambiguousFamilies.find(item =>
-      item.aliases.some(alias => hasPhrase(title + ' ' + description, alias)));
-    const excluded = cameraMarket.models.some(model =>
-      model.excludedAliases?.some(alias => hasPhrase(title, alias)));
+    const family = ambiguousPatterns.some(pattern => pattern.test(title + ' ' + description));
+    const excluded = modelPatterns.some(entry => entry.excluded.some(pattern => pattern.test(title)));
     return { ...base, modelIds: selected.map(model => model.id), matchSource,
       confidence: selected.length > 1 ? 'ambiguous' : 'unknown',
       reason: selected.length > 1 ? 'multiple_camera_models' : family || excluded ? 'unknown_variant' : 'unknown_model',
@@ -154,16 +194,15 @@ export function classifyCamera(listing = {}) {
   if (matchSource !== 'title') warnings.push('model_only_in_description');
   if (titleModels.length && descriptionModels.some(other => other.id !== model.id)) warnings.push('description_mentions_other_models');
   if (listing.detailComplete !== true || !description) warnings.push('description_unavailable');
-  const riskTerms = DEFECT_TERMS.filter(term => unnegated(text, term));
+  const riskTerms = defectPatterns.filter(({ pattern }) => unnegated(text, pattern)).map(({ term }) => term);
   if (riskTerms.length) warnings.push('condition_risk');
   if (/\b(?:no charger|without charger|charger missing|charger not included)\b/.test(text)) warnings.push('missing_charger');
   if (/\b(?:no battery|without battery|battery missing|battery not included)\b/.test(text)) warnings.push('missing_battery');
   if (/\b(?:read description|read desc|see description|see desc)\b/.test(title)) warnings.push('description_review_requested');
   if (/\b(?:japanese only|japan only|japanese menu|japanese language)\b/.test(text)) warnings.push('language_variant');
   const brand = normalize(listing.brand);
-  if (cameraMarket.models.some(other => normalize(other.brand) === brand) && brand !== normalize(model.brand)) warnings.push('brand_conflict');
-  const testedWorking = ['fully working', 'tested working', 'tested and working', 'good working order',
-    'all functions work'].some(term => unnegated(text, term));
+  if (knownBrands.has(brand) && brand !== patternsByModel.get(model.id).brand) warnings.push('brand_conflict');
+  const testedWorking = workingPatterns.some(pattern => unnegated(text, pattern));
   if (!testedWorking && listing.condition !== 'new') warnings.push('working_condition_unconfirmed');
   const configuration = configurationFor(model, title, description);
   if (configuration === 'unknown') warnings.push('kit_or_body_not_confirmed');
@@ -240,11 +279,20 @@ export function assessCameraOpportunity(listing = {}, options = {}) {
     ? item + costs.buyerFeePence + costs.inboundShippingPence : null;
   const capital = landed !== null && costs.repairPence !== null && costs.missingAccessoriesPence !== null
     ? landed + costs.repairPence + costs.missingAccessoriesPence : null;
+  // Known acquisition amounts establish a lower bound, not a complete cost estimate.
+  // Missing costs remain unknown and cannot reduce the profit floor already required.
+  const capitalLowerBound = item === null ? null : [item, costs.buyerFeePence,
+    costs.inboundShippingPence, costs.repairPence, costs.missingAccessoriesPence]
+    .filter(value => value !== null).reduce((total, value) => total + value, 0);
+  const highSpendFloor = capitalLowerBound !== null
+    && capitalLowerBound > cameraMarket.policy.highSpendThresholdPence;
   const band = cameraPriceBand(landed ?? item);
-  const target = Math.max(requestedProfit, band?.minProfitPence ?? cameraMarket.policy.bands.at(-1).minProfitPence);
+  const target = Math.max(requestedProfit, band?.minProfitPence ?? cameraMarket.policy.bands.at(-1).minProfitPence,
+    highSpendFloor ? cameraMarket.policy.highSpendMinProfitPence : 0);
   const base = { decision: 'review', eligibleForProfitAlert: false, economicStatus: 'unknown',
     modelId: classification.modelId, classification, band, bandBasis: landed === null ? 'asking_price_pending_costs' : 'landed_cost',
     minProfitPence: target, minRoiPercent, hardAcquisitionCapPence: cameraMarket.policy.hardAcquisitionCapPence,
+    highSpendProfitFloorApplied: highSpendFloor, acquisitionCapitalLowerBoundPence: capitalLowerBound,
     landedCostPence: landed, capitalRequiredPence: capital, resaleValuePence: null,
     estimatedProfitPence: null, roiPercent: null, maxLandedCostPence: null,
     costs, missingCosts, valuationStatus: 'missing', costStatus: 'incomplete',

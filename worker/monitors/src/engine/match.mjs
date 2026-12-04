@@ -1,5 +1,5 @@
 import { canon, createRecipe } from '../contracts.mjs';
-import { classifyCamera, assessCameraOpportunity } from './camera-economics.mjs';
+import { assessCameraOpportunity } from './camera-economics.mjs';
 
 const normalize = value => String(value ?? '').normalize('NFKC').toLowerCase().replace(/[–—]/g, '-').replace(/\s+/g, ' ').trim();
 export function hasTerm(text, term) {
@@ -39,9 +39,9 @@ export function matchListing(listing, input) {
     || /\b(?:lens|charger|battery|manual|box|strap|bag) only\b/.test(title)
   );
   if (accessoryOnly) warnings.push('possible_accessory_only');
-  let camera=null;
+  let camera=null, opportunity=null;
   const result = (status, reason, matchedModels = []) => ({ status, reason, matchedModels, warnings,
-    ...(camera?{camera,opportunity:assessCameraOpportunity(listing,{minProfitPence:recipe.minProfitPence,minRoiPercent:recipe.minRoiPercent})}:{}) });
+    ...(camera?{camera,opportunity}:{}) });
   if (recipe.setupRequired) return result('reject', 'setup_required');
   if (accessoryOnly) return result('reject', 'accessory_only');
   if (listing.platform !== 'vinted' || !listing.id) return result('reject', 'identity');
@@ -54,7 +54,10 @@ export function matchListing(listing, input) {
   const rejectedTitle = recipe.titleRejectTerms.find(term => hasTerm(listing.title, term));
   if (rejectedTitle) return result('reject', `title_reject_term:${rejectedTitle}`);
   if (recipe.cameraMode) {
-    camera=classifyCamera(listing);
+    // Assessment owns classification. Reuse that internally computed result;
+    // no caller-supplied classification or cross-listing cache can bypass checks.
+    opportunity=assessCameraOpportunity(listing,{minProfitPence:recipe.minProfitPence,minRoiPercent:recipe.minRoiPercent});
+    camera=opportunity.classification;
     warnings.push(...camera.warnings.filter(w=>!warnings.includes(w)));
     if (camera.status==='reject') return result('reject','camera_'+camera.reason);
     if (recipe.cameraMode==='models' && !camera.modelId)

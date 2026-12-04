@@ -1,0 +1,90 @@
+{
+  "incident": "Scheduled staging worker CPU termination",
+  "trialStartedAt": "2026-12-03T22:51:24.626586Z",
+  "trialEndsAt": "2026-12-04T10:51:24.626586Z",
+  "workerVersion": 25,
+  "request": {
+    "startedAt": "2026-12-03T22:57:01.479097Z",
+    "httpStatus": 546,
+    "errorCode": "WORKER_RESOURCE_LIMIT",
+    "elapsedMs": 3962,
+    "userAgent": "pg_net/0.20.4"
+  },
+  "platform": {
+    "shutdownAt": "2026-12-03T22:57:05.001Z",
+    "reason": "CPUTime",
+    "cpuTimeUsedMs": 2066,
+    "memoryTotalBytes": 19846611,
+    "memoryHeapBytes": 16488776,
+    "memoryExternalBytes": 3357835
+  },
+  "durableRecord": {
+    "outcome": "running",
+    "finishedAt": null,
+    "requests": null,
+    "committed": null,
+    "renewals": null,
+    "limited": null,
+    "preservedUnchanged": true
+  },
+  "completedTicksBeforeIncident": {
+    "count": 5,
+    "catalogueRequests": 27,
+    "commits": 17
+  },
+  "partialProgress": {
+    "connectionScanChecksAfterInterruption": 21,
+    "inferredSuccessfulCommitsInInterruptedTick": 4,
+    "finalRequestCount": null
+  },
+  "leaseGap": {
+    "leaseUntil": "2026-12-03T23:00:01.556667Z",
+    "noRecordedTickStartsAtMinutes": [
+      "22:58",
+      "22:59",
+      "23:00"
+    ],
+    "nextRecordedTickStartedAt": "2026-12-03T23:01:01.406888Z",
+    "interpretation": "The gap is consistent with the existing three-minute global lease; the23:00 minute boundary precedes the recorded expiry. No lease was forcibly cleared."
+  },
+  "recoveryTick": {
+    "startedAt": "2026-12-03T23:01:01.406888Z",
+    "finishedAt": "2026-12-03T23:01:06.359425Z",
+    "outcome": "succeeded",
+    "catalogueRequests": 4,
+    "commits": 5,
+    "renewals": 0,
+    "limited": 0
+  },
+  "operatorPause": {
+    "verifiedAt": "2026-12-03 23:05:03.039107+00",
+    "automatic": false,
+    "state": "verified",
+    "scanChecks": 26,
+    "scanErrors": 0,
+    "originalTrialWindowPreserved": true,
+    "baselinesEstablished": 9,
+    "totalEnabledMonitors": 12,
+    "remainingBaselines": [
+      "Camera discovery · review up to £500",
+      "Cameras · £100.01–£200",
+      "Cameras · £200.01–£350"
+    ]
+  },
+  "interpretation": [
+    "scanErrors=0 does not mean zero worker failures or uninterrupted coverage.",
+    "The platform killed the isolate before application cleanup/final telemetry; a durable start plus external platform metadata establishes the incident.",
+    "HTTP546 came from the platform rather than a Vinted401/403/429 refusal. The connection remained verified with recent source HTTP200.",
+    "The23:01 cycle was normal lease-expiry recovery before the operator pause, not a manually forced tick.",
+    "The interrupted tick's durable row must remain unchanged; no completion counters should be invented.",
+    "The trial is intentionally paused while the team optimizes CPU use. It has not passed uninterrupted long-run verification."
+  ],
+  "safeResumeReview": {
+    "hasUpdatedAt": false,
+    "hasApplicationRevision": false,
+    "approvedApproach": "After the performance fix, an operator may conditionally set auto_enabled=true only for the same exact trial window and a healthy, unexpired public connection, guarded by the captured xmin row version and elapsed retry fields.",
+    "rejectChangedRow": "If the captured row-version condition no longer matches, inspect the change; do not silently refresh the fence.",
+    "avoid": "monitor_connection_automatic(true) clears both trial timestamps/backoff fields; monitor_trial_start resets the trial and counters.",
+    "rowVersionNote": "xmin is a short-lived row-version fence, not a durable application revision; no row version or owner identifier is included in this public incident artifact."
+  }
+}
