@@ -149,8 +149,9 @@ self.addEventListener('fetch',event=>{
 // no arbitrary payload URL can control navigation. Test alerts reopen staging.
 async function pushReceipt(receipt,status){
  if(SCOPE.origin!=='https://test.retrade-uk.com'||!receipt||!/^[a-f0-9-]{36}$/.test(receipt.id||'')||!/^[a-f0-9-]{36}$/.test(receipt.token||''))return;
+ if(receipt.channel!==undefined&&receipt.channel!=='shared')return;
  try{await fetch('https://dvnrxmdejxfuazmpnudj.supabase.co/functions/v1/monitor-service',{
-  method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op:'pushReceipt',id:receipt.id,token:receipt.token,status}),signal:AbortSignal.timeout(5000)
+  method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op:'pushReceipt',id:receipt.id,token:receipt.token,status,...(receipt.channel==='shared'?{channel:'shared'}:{})}),signal:AbortSignal.timeout(5000)
  });}catch(_){}
 }
 self.addEventListener('push',event=>{

@@ -1,5 +1,7 @@
 # Vinted monitors — takeover, 23 September 2026
 
+**4 December, shared alerts:** [Explicit device opt-in for public camera finds](SHARED_LISTING_ALERTS_2026-12-04.md). The existing installable web app gains a separate shared-feed notification audience. Each user enables their own device; future-only, deduplicated alerts reuse the existing collector and push transport. Personal monitor subscriptions remain separate. Hosted release evidence and actual phone receipt must be recorded independently.
+
 **4 December, demo account:** [Live public finds in the populated test account](DEMO_LIVE_FEED_2026-12-04.md). The anonymous staging workspace receives a read-only aggregate of approved public listing fields from the existing collector. Its old paused presets no longer produce an empty default view. Account isolation, original seven-day expiry and the registered owner's monitor controls are preserved.
 
 **4 December:** [Fast finds, one shared engine and seven-day retention](FAST_FINDS_2026-12-04.md). Eleven useful search categories remain after pausing the redundant isolated comparison. This follow-up adds listing and monitor-log cleanup, bounded duplicate memory, observed camera-recognition fixes and immediate foreground/new-find refreshes. Profits remain optional and unknown where evidence is missing; physical-device notification receipts remain unverified.

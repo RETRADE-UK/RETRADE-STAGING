@@ -1,3 +1,27 @@
+# Shared camera listing alerts — 4 December 2026
+
+`src/features/monitors/page.js` owns the explicit per-device shared-alert card,
+in anonymous Finds and capability-gated registered Settings. Its permission
+request follows the user's click; its status/test/disable operations remain
+separate from personal monitor controls. The monitor service verifies the
+caller and exposes only that user's shared device state and the public VAPID
+key. New private device, ID-only seen and outbox records are owned by the
+append-only shared-push migration. The existing collector provides future
+eligible public listings; no additional search engine is started.
+
+The service worker keeps the personal receipt wire format and forwards the
+optional `shared` receipt channel to the same service endpoint. Validated item
+alerts still open Vinted UK; tests reopen RETRADE. Public projection, original
+expiry, device consent, endpoint reassignment and dispatch fences remain server
+responsibilities. Shared and personal pushes share the bounded delivery budget.
+The existing five-minute retention process includes the new private records.
+
+The cache generation is `20261204-shared-listing-alerts-staging`; script order
+and staging binding are unchanged. See
+`docs/features/monitors/SHARED_LISTING_ALERTS_2026-12-04.md` for ownership, consent,
+platform guidance and the distinction between automated tests and physical
+phone delivery. The sections below describe the preceding releases.
+
 # Live monitor feed in staging test accounts — 4 December 2026
 
 `src/features/monitors/page.js` consumes the service-declared `demoFeed` mode

@@ -1,5 +1,10 @@
 # Live public camera finds in the staging test account
 
+**Subsequent shared-alert extension:** [Explicit device opt-in](SHARED_LISTING_ALERTS_2026-12-04.md)
+adds the user's own shared-feed notification controls. The listing view and
+collector ownership remain read-only; the original no-notification preview
+described below is the PR115 baseline, not the later opt-in capability.
+
 ## User-visible problem
 
 The camera collector was running for its registered staging owner, while

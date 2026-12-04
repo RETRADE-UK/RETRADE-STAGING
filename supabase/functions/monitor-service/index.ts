@@ -23,6 +23,7 @@ import { parseVintedSearchUrl, buildVintedSearchParams } from "../../../worker/m
 import { groupSourcePriceScope } from "../../../worker/monitors/src/recipe-source.mjs";
 import { cameraPresetManifest } from "../../../worker/monitors/src/camera-presets.mjs";
 import { demoHistoryInput, demoHistoryPage, demoSourceStatus } from "../../../worker/monitors/src/demo-feed.mjs";
+import { sharedPushOperations, sharedPushInput, sharedPushStatus, prepareSharedAlerts, deliverSharedAlerts, drainPushQueues } from "../../../worker/monitors/src/shared-alerts.mjs";
 const url = Deno.env.get("SUPABASE_URL")!;
 const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const cors = {
@@ -75,8 +76,27 @@ async function config() {
     ? c
     : rpc("monitor_config", { p_vapid: webpush.generateVAPIDKeys() });
 }
-async function pushBatch(c: any) {
-  const jobs = await rpc("monitor_push_claim");
+async function sendPush(c: any, {subscription, payload, id, ttl = 300}: any) {
+  subscriptionInput(subscription);
+  // Both explicitly opted-in audiences use the same pinned Web Push transport.
+  const req = webpush.generateRequestDetails(subscription, JSON.stringify(payload), {
+    vapidDetails: {subject: "https://test.retrade-uk.com", ...c.vapid},
+    TTL: ttl, urgency: "normal", topic: id.replaceAll("-", ""),
+  });
+  const response = await fetch(req.endpoint, {
+    method: "POST", headers: req.headers, body: req.body, redirect: "error",
+    signal: AbortSignal.timeout(7000),
+  });
+  await response.body?.cancel();
+  if (response.status === 404 || response.status === 410) return true;
+  if (!response.ok) {
+    const error: any = new Error("Push provider HTTP " + response.status);
+    error.retryAt = retryAt(response.headers.get("retry-after"), Date.now(), 120000);
+    throw error;
+  }
+  return false;
+}
+async function deliverPersonalBatch(c: any, jobs: any[]) {
   for (const job of jobs) {
     try {
       const [sub] = await db(
@@ -101,42 +121,15 @@ async function pushBatch(c: any) {
           continue;
         }
       }
-      subscriptionInput(sub.subscription);
-      // Build encrypted Web Push using a pinned library, send through bounded fetch.
-      const req = webpush.generateRequestDetails(
-        sub.subscription,
-        JSON.stringify({ ...job.payload, listingId: job.listing_id || null, receipt: { id: job.id, token: job.receipt_token } }),
-        {
-          vapidDetails: { subject: "https://test.retrade-uk.com", ...c.vapid },
-          TTL: 300,
-          urgency: "normal",
-          topic: job.id.replaceAll("-", ""),
-        },
-      );
-      const r = await fetch(req.endpoint, {
-        method: "POST",
-        headers: req.headers,
-        body: req.body,
-        redirect: "error",
-        signal: AbortSignal.timeout(7000),
-      });
-      await r.body?.cancel();
-      if (r.status === 404 || r.status === 410) {
+      const expired = await sendPush(c, {subscription: sub.subscription, id: job.id,
+        payload: {...job.payload, listingId: job.listing_id || null, receipt: {id: job.id, token: job.receipt_token}}});
+      if (expired) {
         await db(
           "monitor_push_subscriptions?id=eq." + sub.id,
           undefined,
           "DELETE",
         );
         continue;
-      }
-      if (!r.ok) {
-        const error: any = new Error("Push provider HTTP " + r.status);
-        error.retryAt = retryAt(
-          r.headers.get("retry-after"),
-          Date.now(),
-          120000,
-        );
-        throw error;
       }
       await db(
         "monitor_outbox?id=eq." + job.id,
@@ -160,6 +153,19 @@ async function pushBatch(c: any) {
       );
     }
   }
+}
+async function pushBatch(c: any) {
+  return drainPushQueues({rpc,
+    personal: (jobs: any[]) => deliverPersonalBatch(c, jobs),
+    shared: (jobs: any[]) => deliverSharedAlerts({rpc, jobs, send: (job: any) => sendPush(c, job)}),
+    prepare: () => prepareSharedAlerts({rpc}),
+  });
+}
+async function sendSharedTest(c: any, jobId: string) {
+  const jobs = await rpc("monitor_shared_push_claim", {p_limit: 1, p_only: jobId});
+  if (!Array.isArray(jobs) || jobs.length > 1 || jobs.some((job: any) => job.id !== jobId))
+    throw new Error("Monitor shared alert test is unavailable");
+  await deliverSharedAlerts({rpc, jobs, send: (job: any) => sendPush(c, job)});
 }
 async function checkOwnedCatalogue(userId: string,input: any) {
   const monitor=input.id?await own(userId,input.id):(await db("monitor_recipes?user_id=eq."+eq(userId)+"&archived=eq.false&order=created_at.asc&limit=1"))[0];
@@ -232,12 +238,16 @@ Deno.serve(async (req) => {
     return reply({ error: "Staging binding required" }, 503);
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
   if (req.method !== "POST") return reply({ error: "POST required" }, 405);
+  let sharedRequest = false;
   try {
     const input = await body(req);
+    sharedRequest = sharedPushOperations.has(input?.op);
     if (input.op === "pushReceipt") {
-      if (!/^[a-f0-9-]{36}$/.test(input.id || "") || !/^[a-f0-9-]{36}$/.test(input.token || "") || !['received','displayed','failed'].includes(input.status))
+      if (!/^[a-f0-9-]{36}$/.test(input.id || "") || !/^[a-f0-9-]{36}$/.test(input.token || "") || !['received','displayed','failed'].includes(input.status)
+          || (input.channel !== undefined && input.channel !== 'shared'))
         return reply({ error: "Invalid receipt" }, 400);
-      await rpc("monitor_push_receipt", {p_id:input.id,p_token:input.token,p_status:input.status});
+      await rpc(input.channel === 'shared' ? "monitor_shared_push_receipt" : "monitor_push_receipt",
+        {p_id:input.id,p_token:input.token,p_status:input.status});
       return reply({ok:true});
     }
     if (["tick", "sourceCheck", "catalogueCheck", "connectionDiagnostics"].includes(input.op)) {
@@ -298,12 +308,40 @@ Deno.serve(async (req) => {
     const user = await auth.json();
     if (!user.id) return reply({ error: "Unauthorized" }, 401);
     const anonymous = user.is_anonymous === true;
+    if (sharedPushOperations.has(input.op)) {
+      const args = sharedPushInput(input);
+      if (input.op === 'sharedPushConfig') {
+        const c = await config();
+        if (typeof c.vapid?.publicKey !== 'string' || !c.vapid.publicKey)
+          throw new Error('Monitor shared alerts are unavailable');
+        return reply({available: true, publicKey: c.vapid.publicKey});
+      }
+      if (input.op === 'sharedPushSubscribe') return reply(sharedPushStatus(await rpc('monitor_shared_push_subscribe', {
+        p_user: user.id, p_subscription: args.subscription,
+      })));
+      if (input.op === 'sharedPushUnsubscribe') return reply(sharedPushStatus(await rpc('monitor_shared_push_unsubscribe', {
+        p_user: user.id, p_endpoint: args.endpoint,
+      })));
+      if (input.op === 'sharedPushStatus') return reply(sharedPushStatus(await rpc('monitor_shared_push_status', {
+        p_user: user.id, p_endpoint: args.endpoint,
+      })));
+      const queued = await rpc('monitor_shared_push_test', {p_user: user.id, p_endpoint: args.endpoint});
+      if (queued?.rateLimited) return reply({error: 'Please wait before sending another test.',
+        ...(typeof queued.retryAt === 'string' && Number.isFinite(Date.parse(queued.retryAt)) ? {retryAt: queued.retryAt} : {})}, 429);
+      if (queued?.jobId === null) return reply({error: 'Enable shared listing alerts on this device first.'}, 409);
+      if (typeof queued?.jobId !== 'string' || !/^[a-f0-9-]{36}$/.test(queued.jobId))
+        throw new Error('Monitor shared alert test is unavailable');
+      await sendSharedTest(await config(), queued.jobId);
+      const status = sharedPushStatus(await rpc('monitor_shared_push_status', {p_user: user.id, p_endpoint: args.endpoint}));
+      return reply({ok: true, message: 'Test requested for this device. Delivery details distinguish provider acceptance from device acknowledgement.',
+        delivery: status.delivery});
+    }
     if (anonymous) {
       // Populated staging accounts consume one explicitly published projection.
       // They never inherit the collector's recipes, account state or credentials.
       if (input.op === "bootstrap" || input.op === "status") {
         if (Object.keys(input).some(key => key !== "op")) throw new TypeError("Invalid shared feed request");
-        return reply({demoFeed:{enabled:true,readOnly:true},monitors:[],anonymous:true,
+        return reply({demoFeed:{enabled:true,readOnly:true,alertsAvailable:true},monitors:[],anonymous:true,
           source:demoSourceStatus(await rpc("monitor_demo_feed_status"))});
       }
       if (input.op === "demoHistory") {
@@ -384,7 +422,7 @@ Deno.serve(async (req) => {
       const cameraPolicy = cameraPresetManifest().policy;
       return reply({
         monitors,
-        capabilities: { sessionCheck: true, persistentConnection: true, publicCatalogue:true, automaticMonitoring: true, savedSearchUrls:true, cameraPresets:true },
+        capabilities: { sessionCheck: true, persistentConnection: true, publicCatalogue:true, automaticMonitoring: true, savedSearchUrls:true, cameraPresets:true, sharedAlerts:true },
         connection,
         pushDevices: anonymous ? [] : await rpc("monitor_push_status",{p_user:user.id}),
         canonModels: canon.models.map((model: any) => model.id),
@@ -512,7 +550,9 @@ Deno.serve(async (req) => {
         ids.push(job.id);
       }
       if (!ids.length) return reply({error:"Wait a few minutes before sending another test."},429);
-      await pushBatch(await config());
+      // Preserve the personal test's existing personal-only drain. It must not
+      // enqueue or trigger shared-audience listing deliveries as a side effect.
+      await deliverPersonalBatch(await config(), await rpc("monitor_push_claim"));
       return reply({ok:true,message:"Test requested for " + ids.length + " device(s). Delivery details below distinguish provider acceptance from device acknowledgement.",
         pushDevices:await rpc("monitor_push_status",{p_user:user.id})});
     }
@@ -520,6 +560,15 @@ Deno.serve(async (req) => {
     return reply({ error: "Unknown operation" }, 400);
   } catch (e) {
     const message = (e as Error).message;
+    // Shared device routes have a fixed public error surface. A database or
+    // transport diagnostic must not disclose an endpoint, key or owner field.
+    if (sharedRequest) {
+      if (message === 'Monitor push device limit reached (5)')
+        return reply({error: 'The five-device limit is reached. Disable alerts on another device first.'}, 409);
+      return reply({error: e instanceof TypeError
+        ? 'Invalid shared alert request. Refresh this device and retry.'
+        : 'Shared alerts are unavailable. Please retry.'}, e instanceof TypeError ? 400 : 503);
+    }
     return reply(
       {
         error:

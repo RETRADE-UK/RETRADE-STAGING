@@ -397,6 +397,18 @@
 .monitor-list { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
 .monitor-list .monitor-card { margin: 0; }
 .monitor-phone { max-width: 760px; margin: 0; }
+.monitor-shared-alerts { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px 18px; padding:16px 18px; margin:0 0 18px; }
+.monitor-shared-alerts h2 { margin:0; font-size:16px; }
+.monitor-shared-alerts p { margin:5px 0 0; font-size:13px; line-height:1.5; }
+.monitor-shared-alerts .monitor-actions { align-content:start; justify-content:flex-end; margin:0; }
+.monitor-shared-alerts .monitor-shared-status, .monitor-shared-alerts .monitor-shared-notice, .monitor-shared-alerts .monitor-shared-delivery, .monitor-shared-alerts .monitor-shared-help { grid-column:1 / -1; }
+.monitor-shared-alerts .monitor-shared-help { font-size:13px; }
+.monitor-shared-alerts .monitor-shared-help summary { cursor:pointer; }
+.monitor-settings-grid > .monitor-shared-alerts { grid-column:1 / -1; }
+@media(max-width:760px) {
+ .monitor-shared-alerts { grid-template-columns:minmax(0,1fr); padding:16px; }
+ .monitor-shared-alerts .monitor-actions { justify-content:flex-start; }
+}
 .monitor-alert-list { border-top: 1px solid var(--border); margin-top: 24px; padding-top: 24px; }
 .monitor-alert-row { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 16px 0; border-bottom: 1px solid var(--border); }
 .monitor-alert-row small { display: block; margin-top: 5px; }
