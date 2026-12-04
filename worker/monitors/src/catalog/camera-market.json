@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "asOf": "2026-12-01",
+  "asOf": "2026-12-04",
   "market": "UK",
   "currency": "GBP",
   "researchStatus": "starter_incomplete",
@@ -317,6 +317,155 @@
         "eos80d",
         "80 d"
       ]
+    },
+    {
+      "id": "canon_6d",
+      "label": "Canon EOS 6D",
+      "brand": "Canon",
+      "lensType": "interchangeable",
+      "aliases": [
+        "6d",
+        "6 d",
+        "eos 6d",
+        "eos6d",
+        "eos 6 d",
+        "6d mark i",
+        "6d mark 1",
+        "6d mk1",
+        "6d mki"
+      ],
+      "excludedAliases": [
+        "6d iii",
+        "6 d iii",
+        "6d mark iii",
+        "6d mark 3",
+        "6d mkiii",
+        "6d mk3",
+        "6d mark 2s"
+      ],
+      "recognitionSource": "https://www.canon.co.uk/store/buying-guides/compare-cameras-eos-6d-mark-ii/"
+    },
+    {
+      "id": "canon_6d_m2",
+      "label": "Canon EOS 6D Mark II",
+      "brand": "Canon",
+      "lensType": "interchangeable",
+      "aliases": [
+        "6d ii",
+        "6dii",
+        "6 d ii",
+        "6d 2",
+        "6d2",
+        "6d mark ii",
+        "6d mark 2",
+        "6d mk ii",
+        "6d mkii",
+        "6d mk2",
+        "6d mk 2",
+        "eos6dii",
+        "eos6d ii",
+        "eos6d mark ii"
+      ],
+      "recognitionSource": "https://www.canon.co.uk/store/buying-guides/compare-cameras-eos-6d-mark-ii/"
+    },
+    {
+      "id": "canon_r100",
+      "label": "Canon EOS R100",
+      "brand": "Canon",
+      "lensType": "interchangeable",
+      "aliases": [
+        "r100",
+        "r 100",
+        "eosr100",
+        "eos r100",
+        "eos r 100"
+      ],
+      "excludedAliases": [
+        "r100 ii",
+        "r100 mark ii",
+        "r100 mark 2",
+        "r100 mkii",
+        "r100 mk2"
+      ],
+      "recognitionSource": "https://cam.start.canon/en/C015/manual/html/UG-11_Reference_0080.html"
+    },
+    {
+      "id": "sony_zv1",
+      "label": "Sony ZV-1",
+      "brand": "Sony",
+      "lensType": "integrated",
+      "aliases": [
+        "zv-1",
+        "zv1",
+        "zv 1",
+        "zv-1 mark i",
+        "zv-1 mark 1",
+        "zv1 mark i",
+        "zv1 mark 1",
+        "zv1 mk1"
+      ],
+      "excludedAliases": [
+        "zv-1 iii",
+        "zv1 iii",
+        "zv-1 mark iii",
+        "zv1 mark iii",
+        "zv-1 mark 3",
+        "zv1 mark 3",
+        "zv-1 mk3",
+        "zv1 mk3"
+      ],
+      "recognitionSource": "https://www.sony.co.uk/electronics/support/compact-cameras-zv-series"
+    },
+    {
+      "id": "sony_zv1_m2",
+      "label": "Sony ZV-1 II",
+      "brand": "Sony",
+      "lensType": "integrated",
+      "aliases": [
+        "zv-1 ii",
+        "zv1 ii",
+        "zv1ii",
+        "zv-1ii",
+        "zv-1m2",
+        "zv1m2",
+        "zv 1 m2",
+        "zv1 m2",
+        "zv-1 mark ii",
+        "zv1 mark ii",
+        "zv-1 mark 2",
+        "zv1 mark 2",
+        "zv-1 mkii",
+        "zv1 mkii",
+        "zv-1 mk2",
+        "zv1 mk2"
+      ],
+      "recognitionSource": "https://www.sony.co.uk/electronics/support/compact-cameras-zv-series/zv-1m2"
+    },
+    {
+      "id": "sony_zv1f",
+      "label": "Sony ZV-1F",
+      "brand": "Sony",
+      "lensType": "integrated",
+      "aliases": [
+        "zv-1f",
+        "zv1f",
+        "zv 1 f",
+        "zv1 f"
+      ],
+      "recognitionSource": "https://www.sony.co.uk/electronics/support/compact-cameras-zv-series/zv-1f"
+    },
+    {
+      "id": "sony_zv1a",
+      "label": "Sony ZV-1A",
+      "brand": "Sony",
+      "lensType": "integrated",
+      "aliases": [
+        "zv-1a",
+        "zv1a",
+        "zv 1 a",
+        "zv1 a"
+      ],
+      "recognitionSource": "https://www.sony.co.uk/electronics/support/compact-cameras-zv-series"
     },
     {
       "id": "sony_rx100_m1",
@@ -1297,6 +1446,7 @@
     "Existing Canon presets and their 7 October 2026 trial asking caps are maintained separately.",
     "Sold-page evidence is not a promise of payment completion or a future resale price.",
     "Best Offer accepted, active multi-quantity sold counters, dealer asking prices and ended-unavailable listings do not establish a known sold amount.",
-    "All source observations were checked read-only. No purchases, notifications or saved search activation were performed."
+    "All source observations were checked read-only. No purchases, notifications or saved search activation were performed.",
+    "4 December recognition-only additions distinguish Canon EOS 6D/6D Mark II, EOS R100 and Sony ZV-1/II/F/A using manufacturer model names. No resale estimates or comparable evidence were added for these cameras."
   ]
 }

@@ -100,12 +100,15 @@
       selected = null,
       feedToken = 0,
       refreshToken = 0,
+      refreshRequests = 0,
+      historyRequests = 0,
       actionSerial = 0,
       lastControls = null,
       comparison = null,
       lastFeed = null,
       preview = false,
       historyRows = [], historyCursor = null, historyExpanded = false, historyFilter = "all", historyQuery = "", historyToken = 0,
+      newFindsAvailable = false,
       sampleObservedAt = null, sessionBusy = false, sessionSerial = 0, sessionRetryAt = null,
       timer = null, connectionTimer = null,
       dialog = null, dialogSerial = 0, settingsReadSerial = 0;
@@ -226,6 +229,22 @@
     searchToggle.dataset.action = "search-toggle"; searchToggle.textContent = "Search";
     searchToggle.setAttribute("aria-expanded","false"); searchToggle.setAttribute("aria-controls","monitor-history-search");
     $(".monitor-search-form").id = "monitor-history-search"; $(".monitor-filters").appendChild(searchToggle);
+    var newFinds = document.createElement("button"); newFinds.className = "btn btn-secondary";
+    newFinds.dataset.action = "new-finds"; newFinds.textContent = "Show new finds";
+    newFinds.title = "New listings match this view. Show the latest finds.";
+    $(".monitor-filters").appendChild(newFinds);
+    // Reserve the action's space so new arrivals do not shift older cards.
+    function setNewFindsAvailable(value) {
+      newFindsAvailable = value;
+      newFinds.style.visibility = value ? "" : "hidden";
+      newFinds.setAttribute("aria-hidden", String(!value));
+      newFinds.disabled = !value;
+    }
+    setNewFindsAvailable(false);
+    $(".monitor-feed").setAttribute("tabindex", "-1");
+    var retention = document.createElement("p"); retention.className = "monitor-meta";
+    retention.textContent = "Listings kept for 7 days.";
+    $(".monitor-feed-note").after(retention);
     var tools = document.createElement("details"); tools.className = "monitor-tools";
     tools.innerHTML = "<summary>Examples &amp; Discord comparison</summary><p>Testing tools only. These do not connect a listing source.</p>";
     tools.appendChild(finds.querySelector(".monitor-section-title")); tools.querySelector("h2").remove();
@@ -256,6 +275,7 @@
     function clearFeed() {
       ++feedToken; ++historyToken;
       historyRows = []; historyCursor = null; historyExpanded = false;
+      setNewFindsAvailable(false);
       lastFeed = null;
       comparison = null;
       $(".monitor-feed").innerHTML = '<p role="status">Loading this monitor…</p>';
@@ -467,20 +487,38 @@
       form.elements.searchText.disabled = !!(m && m.recipe.searchUrl);
       if (m && m.recipe.searchTerms.includes(oldSearch)) form.elements.searchText.value = oldSearch;
     }
-    async function refresh() {
-      var token = ++refreshToken;
-      var result = await api.request(data ? "status" : "bootstrap");
-      if (!alive || token !== refreshToken) return;
-      data = result;
-      if (!selected || !current() || current().archived) {
-        var first = data.monitors.find(function(m) {return !m.archived && !m.recipe.setupRequired;}) || data.monitors.find(function(m) {return !m.archived;}) || data.monitors[0];
-        select(first && first.id);
+    async function refresh(background) {
+      var token = ++refreshToken, historyAtStart = historyToken;
+      ++refreshRequests;
+      try {
+        var result = await api.request(data ? "status" : "bootstrap");
+        if (!alive || token !== refreshToken) return;
+        // A pagination, search or selection action started while status was in
+        // flight owns its history response, even if that response already ended.
+        var updateHistory = !background || (!historyRequests && historyToken === historyAtStart);
+        data = result;
+        if (!selected || !current() || current().archived) {
+          var first = data.monitors.find(function(m) {return !m.archived && !m.recipe.setupRequired;}) || data.monitors.find(function(m) {return !m.archived;}) || data.monitors[0];
+          select(first && first.id);
+        }
+        controls();
+        connectionControls();
+        if (updateHistory) {
+          if (historyExpanded) await checkHistoryHead();
+          else await loadHistory(false);
+        }
+        if (!alive || token !== refreshToken) return;
+        await deviceStatus();
+        if (alive && token === refreshToken && $(".monitor-tools").open) await loadFeed();
+      } finally {
+        --refreshRequests;
       }
-      controls();
-      connectionControls();
-      if (!historyExpanded) await loadHistory(false);
-      await deviceStatus();
-      if ($(".monitor-tools").open) await loadFeed();
+    }
+    function refreshWhenVisible() {
+      if (!alive || document.hidden || dialog || preview || connectionBusy || sessionBusy || refreshRequests || historyRequests) return;
+      // Status/history read RETRADE's saved results; they never scan Vinted.
+      var token = refreshToken + 1;
+      return refresh(true).catch(function (e) { if (token === refreshToken) message(e.message, true); });
     }
     async function deviceStatus() {
       var sub = null, ready = false;
@@ -501,20 +539,25 @@
       $('[data-action="push"]').disabled = !!data.anonymous;
     }
     async function loadHistory(more) {
-      if (!selected || preview) return;
+      if (!selected || preview) return null;
       var token = ++historyToken, id = selected;
-      var result = await api.request("history", {id:id, filter:historyFilter, query:historyQuery, cursor:more ? historyCursor : null});
-      if (!alive || token !== historyToken || id !== selected || preview) return;
+      ++historyRequests;
+      var result;
+      try {
+        result = await api.request("history", {id:id, filter:historyFilter, query:historyQuery, cursor:more ? historyCursor : null});
+      } finally { --historyRequests; }
+      if (!alive || token !== historyToken || id !== selected || preview) return null;
       var matches = result.rows.filter(function(row) { return row.result && row.result.status === "match"; });
       historyRows = more ? historyRows.concat(matches) : matches;
       historyExpanded = !!more;
+      if (!more) setNewFindsAvailable(false);
       historyCursor = result.nextCursor;
       historyRows.forEach(function(row) { if(row.listing.captureMode === "session_check" && (!sampleObservedAt || Date.parse(row.observed_at) > Date.parse(sampleObservedAt))) sampleObservedAt = row.observed_at; });
       controls();
       $(".monitor-feed-note").textContent = historyRows.length + (historyCursor ? "+" : "") + (historyRows.length === 1 && !historyCursor ? " match" : " matches") + " · current tier rules" + (historyQuery ? ' · Search: “' + historyQuery + '”' : ' · saved to your account');
       $('[data-action="more"]').hidden = !historyCursor;
       var signature = JSON.stringify([id,historyFilter,historyRows]);
-      if (signature === lastFeed) return;
+      if (signature === lastFeed) return token;
       var expanded = Array.from($(".monitor-feed").querySelectorAll(".monitor-listing details[open]")).map(function(el) {return el.closest("[data-listing]").dataset.listing + ":" + el.className;});
       var focus = document.activeElement, focusId = focus && focus.dataset.listing, focusAction = focus && focus.dataset.action;
       cards(historyRows,false); lastFeed = signature;
@@ -523,6 +566,21 @@
         var next = Array.from($(".monitor-feed").querySelectorAll("[data-action]")).find(function(el) {return el.dataset.listing === focusId && el.dataset.action === focusAction;});
         if(next) next.focus({preventScroll:true});
       }
+      return token;
+    }
+    async function checkHistoryHead() {
+      if (!selected || preview || !historyExpanded || historyRequests) return;
+      var token = ++historyToken, id = selected;
+      ++historyRequests;
+      var result;
+      try {
+        result = await api.request("history", {id:id, filter:historyFilter, query:historyQuery, cursor:null});
+      } finally { --historyRequests; }
+      if (!alive || token !== historyToken || id !== selected || preview || !historyExpanded) return;
+      var visibleIds = new Set(historyRows.map(function(row) { return row.listing.id; }));
+      setNewFindsAvailable(result.rows.some(function(row) {
+        return row.result && row.result.status === "match" && !visibleIds.has(row.listing.id);
+      }));
     }
     function safePhoto(s) {
       try {
@@ -719,6 +777,7 @@
       preview = !preview;
       lastFeed = null;
       ++feedToken; ++historyToken;
+      setNewFindsAvailable(false);
       $(".monitor-feed-note").textContent = preview
         ? "EXAMPLES ONLY · fictional listings, never saved or notified."
         : "";
@@ -1122,6 +1181,12 @@
           await loadHistory(false);
         }
         if (action === "more") await loadHistory(true);
+        if (action === "new-finds") {
+          var findsMonitor = selected;
+          var committedHistory = await loadHistory(false);
+          if (committedHistory !== null && committedHistory === historyToken && alive && actionNumber === actionSerial && selected === findsMonitor && !preview)
+            $(".monitor-feed").focus({preventScroll:true});
+        }
         if (["save-item","read-item","view-item"].includes(action)) {
           var item = historyRows.find(function(row) {return row.listing.id === b.dataset.listing;});
           if (item) {
@@ -1154,7 +1219,7 @@
       } catch (e) {
         message(e.message, true);
       } finally {
-        b.disabled = false;
+        b.disabled = action === "new-finds" ? !newFindsAvailable : false;
         if (["push","test","unpush"].includes(action)) await deviceStatus();
       }
     };
@@ -1212,6 +1277,8 @@
       api.close();
       clearInterval(timer);
       clearInterval(connectionTimer);
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
+      window.removeEventListener("pageshow", refreshWhenVisible);
       authSub.data.subscription.unsubscribe();
       root.onclick = null;
       if (dialog) {
@@ -1230,12 +1297,9 @@
       $(".monitor-health").textContent =
         "Could not load monitors. Use Refresh to try again.";
     });
-    timer = setInterval(function () {
-      if (alive && !document.hidden && !dialog && !preview && !connectionBusy && !sessionBusy)
-        refresh().catch(function (e) {
-          message(e.message, true);
-        });
-    }, 30000);
+    document.addEventListener("visibilitychange", refreshWhenVisible);
+    window.addEventListener("pageshow", refreshWhenVisible);
+    timer = setInterval(refreshWhenVisible, 30000);
     connectionTimer = setInterval(function() {
       if (alive && !document.hidden && !connection.hidden) connectionActions();
     }, 1000);

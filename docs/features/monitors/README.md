@@ -1,5 +1,7 @@
 # Vinted monitors — takeover, 23 September 2026
 
+**4 December:** [Fast finds, one shared engine and seven-day retention](FAST_FINDS_2026-12-04.md). Eleven useful search categories remain after pausing the redundant isolated comparison. This follow-up adds listing and monitor-log cleanup, bounded duplicate memory, observed camera-recognition fixes and immediate foreground/new-find refreshes. Profits remain optional and unknown where evidence is missing; physical-device notification receipts remain unverified.
+
 **3 December:** [Overnight audit and staging comparison](COMPARISON_TRIAL_2026-12-03.md). The completed trial recorded 3,435 successful checks and 212 distinct listings, but one scheduled HTTP 400 was absent from the source-error counter. This follow-up adds durable tick diagnostics, separate price-band checks, preserved partial progress, a Canon bundle-review experiment and the £100 profit floor above £300 acquisition capital. The broad feed still requires manual quality and valuation review.
 
 **1 December:** [Live camera engine integration and verification](LIVE_CAMERA_ENGINE_2026-12-01.md). Ordinary UK catalogue requests now work from the actual staging host. Saved-search UI/service integration, a multi-camera starter set, portable settings and safe restart baselines continue the existing system. This supersedes the source-access status in older dated entries; sustained coverage and device delivery still require real operational evidence.

@@ -1,3 +1,17 @@
+# Monitor freshness and retention — 4 December 2026
+
+`src/features/monitors/page.js` owns visible-resume refreshes and the paginated
+Show new finds action alongside its existing thirty-second saved-result poll.
+The view fences asynchronous history updates and removes lifecycle listeners
+on disposal. These reads do not trigger catalogue scans. The browser cache
+generation is `20261204-monitor-fast-finds-staging`; script order is unchanged.
+`tests/monitors/freshness-browser.cjs` is part of the existing monitor browser
+suite. The append-only monitor listing retention migration owns seven-day
+payload expiry, bounded private dedup identities and monitor scheduler log
+cleanup; it does not own purchased stock or accounting. See
+`docs/features/monitors/FAST_FINDS_2026-12-04.md` for source choice, validation,
+deployment order and remaining operational evidence.
+
 # Original public logo — 3 December 2026
 
 The shared `brand()` in `marketing/site/layout.cjs` displays the original

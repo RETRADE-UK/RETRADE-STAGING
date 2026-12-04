@@ -1,5 +1,5 @@
 import { canon, createRecipe } from '../contracts.mjs';
-import { assessCameraOpportunity } from './camera-economics.mjs';
+import { assessCameraOpportunity, classifyCamera } from './camera-economics.mjs';
 
 const normalize = value => String(value ?? '').normalize('NFKC').toLowerCase().replace(/[–—]/g, '-').replace(/\s+/g, ' ').trim();
 export function hasTerm(text, term) {
@@ -71,6 +71,14 @@ export function matchListing(listing, input) {
   matchedModels.push(...recipe.customModels.filter(model => hasTerm(text, model)));
   const requiresModel = recipe.models.length || recipe.customModels.length;
   if (requiresModel && !matchedModels.length) return result(listing.detailComplete ? 'reject' : 'pending', 'model');
+  if (recipe.kind === 'canon' && !camera) {
+    // The legacy alias path shares product-identity checks with the camera feeds.
+    // A Ricoh FF-700D or a flash advertising 700D compatibility is not a Canon body.
+    const identity = classifyCamera(listing);
+    if (identity.status === 'reject') return result('reject', 'camera_' + identity.reason);
+    if (identity.reason === 'brand_conflict') return result('reject', 'camera_brand_conflict');
+    if (identity.warnings.includes('brand_conflict') && !warnings.includes('brand_conflict')) warnings.push('brand_conflict');
+  }
   const kitAllowance = includesKitLens(title) ? recipe.kitAllowancePence : 0;
   if (matchedModels.length && matchedModels.every(model => recipe.modelMaxPricePence[model] !== undefined && listing.itemPricePence > recipe.modelMaxPricePence[model]+kitAllowance)) return result('reject', 'model_price', matchedModels);
   if (recipe.conditions.length && !listing.condition) return result(listing.detailComplete ? 'reject' : 'pending', 'missing_condition', matchedModels);
