@@ -22,6 +22,7 @@ import { canonTierPresets } from "../../../worker/monitors/src/presets.mjs";
 import { parseVintedSearchUrl, buildVintedSearchParams } from "../../../worker/monitors/src/search-link.mjs";
 import { groupSourcePriceScope } from "../../../worker/monitors/src/recipe-source.mjs";
 import { cameraPresetManifest } from "../../../worker/monitors/src/camera-presets.mjs";
+import { demoHistoryInput, demoHistoryPage, demoSourceStatus } from "../../../worker/monitors/src/demo-feed.mjs";
 const url = Deno.env.get("SUPABASE_URL")!;
 const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const cors = {
@@ -297,6 +298,29 @@ Deno.serve(async (req) => {
     const user = await auth.json();
     if (!user.id) return reply({ error: "Unauthorized" }, 401);
     const anonymous = user.is_anonymous === true;
+    if (anonymous) {
+      // Populated staging accounts consume one explicitly published projection.
+      // They never inherit the collector's recipes, account state or credentials.
+      if (input.op === "bootstrap" || input.op === "status") {
+        if (Object.keys(input).some(key => key !== "op")) throw new TypeError("Invalid shared feed request");
+        return reply({demoFeed:{enabled:true,readOnly:true},monitors:[],anonymous:true,
+          source:demoSourceStatus(await rpc("monitor_demo_feed_status"))});
+      }
+      if (input.op === "demoHistory") {
+        const args = demoHistoryInput(input);
+        let next = args.p_cursor;
+        for (let pageNumber = 0; pageNumber < 3; pageNumber++) {
+          const page = demoHistoryPage(await rpc("monitor_demo_history", {p_query:args.p_query,p_cursor:next}));
+          if (page.rows.length || !page.nextCursor || pageNumber === 2) return reply(page);
+          if (next && next.at === page.nextCursor.at && next.id === page.nextCursor.id)
+            throw new Error("Monitor shared feed pagination is unavailable");
+          next = page.nextCursor;
+        }
+      }
+      return reply({error:"This test account has a read-only shared listing feed."},403);
+    }
+    if (input.op === "demoHistory")
+      return reply({error:"The shared preview is available in staging test accounts."},403);
     if (input.op === "parseSearchUrl") {
       const search=parseVintedSearchUrl(input.url);
       buildVintedSearchParams(search); // Refuse any facet the catalogue cannot carry.
