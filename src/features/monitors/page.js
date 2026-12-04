@@ -110,6 +110,9 @@
       historyRows = [], historyCursor = null, historyExpanded = false, historyFilter = "all", historyQuery = "", historyToken = 0,
       newFindsAvailable = false,
       feedModeApplied = null,
+      sharedAlertSerial = 0, sharedDeviceSerial = 0, sharedAlertsBusy = false,
+      sharedDevice = {checked:false, subscription:false, status:null, error:""},
+      sharedAlertNotice = "",
       sampleObservedAt = null, sessionBusy = false, sessionSerial = 0, sessionRetryAt = null,
       timer = null, connectionTimer = null,
       dialog = null, dialogSerial = 0, settingsReadSerial = 0;
@@ -227,6 +230,11 @@
     var toolbar = document.createElement("div"); toolbar.className = "monitor-feed-toolbar";
     toolbar.innerHTML = '<label>Monitor<select class="monitor-picker" aria-label="Choose monitor"></select></label><form class="monitor-search-form"><label>Search history<input name="query" type="search" maxlength="100" placeholder="Model, title or listing ID"></label><button class="btn btn-secondary" type="submit">Search</button></form><div class="monitor-filters" role="group" aria-label="Filter found items"><button class="btn btn-secondary is-active" data-action="filter" data-filter="all" aria-pressed="true">All matches</button><button class="btn btn-secondary" data-action="filter" data-filter="new" aria-pressed="false">Unread</button><button class="btn btn-secondary" data-action="filter" data-filter="saved" aria-pressed="false">Saved</button></div>';
     finds.prepend(toolbar);
+    var sharedAlerts = document.createElement("section");
+    sharedAlerts.className = "monitor-card monitor-shared-alerts"; sharedAlerts.hidden = true;
+    sharedAlerts.setAttribute("aria-label", "Shared listing alerts");
+    sharedAlerts.innerHTML = '<div><h2>Shared camera listing alerts</h2><p>Notify this device about new public listings from the shared camera feed. Existing listings stay silent.</p><p class="monitor-shared-personal-note" hidden>These alerts are separate from your personal monitor filters and alert choices.</p></div><div class="monitor-actions"><button class="btn btn-primary" data-action="shared-push" disabled>Enable listing alerts</button><button class="btn btn-secondary" data-action="shared-test" hidden disabled>Send test alert</button><button class="btn btn-secondary" data-action="shared-unpush" hidden disabled>Disable listing alerts</button></div><p class="monitor-shared-status" role="status" aria-live="polite"></p><p class="monitor-shared-notice" role="status" aria-live="polite" hidden></p><p class="monitor-shared-delivery" hidden></p><details class="monitor-shared-help"><summary>Phone setup &amp; notification help</summary><p>On iPhone or iPad: open RETRADE in Safari, choose Share → Add to Home Screen, then open that app and enable alerts here.</p><p>Allow the device’s notification prompt. Use Send test alert to check this device. If a banner is missing, check Notification Centre, Focus / Do Not Disturb and notification settings.</p><p>Disabling listing alerts here stops this shared feed on this device. Your browser permission and any separately enabled personal monitor alerts remain unchanged.</p></details>';
+    finds.prepend(sharedAlerts);
     var searchToggle = document.createElement("button"); searchToggle.className = "btn btn-secondary monitor-search-toggle";
     searchToggle.dataset.action = "search-toggle"; searchToggle.textContent = "Search";
     searchToggle.setAttribute("aria-expanded","false"); searchToggle.setAttribute("aria-controls","monitor-history-search");
@@ -255,6 +263,139 @@
     function isDemoFeed() {
       return !!(data && data.anonymous === true && data.demoFeed && data.demoFeed.enabled === true && data.demoFeed.readOnly === true);
     }
+    function sharedAlertsAvailable() {
+      return !!(data && (isDemoFeed() ? data.demoFeed.alertsAvailable === true : !data.anonymous && data.capabilities && data.capabilities.sharedAlerts === true));
+    }
+    function supportsPush() {
+      return "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+    }
+    function pushKeyBytes(key) {
+      return Uint8Array.from(atob(key.replace(/-/g, "+").replace(/_/g, "/")), function (c) { return c.charCodeAt(0); });
+    }
+    function sharedAlertControls() {
+      var available = sharedAlertsAvailable();
+      sharedAlerts.hidden = !available;
+      if (!available) return;
+      var demo = isDemoFeed();
+      if (demo && sharedAlerts.parentNode !== finds) finds.prepend(sharedAlerts);
+      if (!demo && sharedAlerts.parentNode !== settingsGrid) settingsGrid.appendChild(sharedAlerts);
+      sharedAlerts.querySelector('.monitor-shared-personal-note').hidden = demo;
+      var supported = supportsPush(), permission = supported ? Notification.permission : null;
+      var enabled = !!(sharedDevice.status && sharedDevice.status.enabled === true);
+      var enable = $('[data-action="shared-push"]'), test = $('[data-action="shared-test"]'), disable = $('[data-action="shared-unpush"]');
+      enable.hidden = enabled && permission === "granted";
+      enable.disabled = sharedAlertsBusy || !sharedDevice.checked || !supported || permission === "denied";
+      enable.textContent = enabled ? "Allow notifications" : "Enable listing alerts";
+      test.hidden = !enabled; test.disabled = sharedAlertsBusy || !supported || permission !== "granted" || !sharedDevice.subscription;
+      disable.hidden = !enabled; disable.disabled = sharedAlertsBusy || !sharedDevice.subscription;
+      sharedAlerts.setAttribute("aria-busy", String(sharedAlertsBusy));
+      var state = !supported
+        ? "Web push is unavailable in this browser. On iPhone or iPad, add RETRADE to the Home Screen and open that app."
+        : !sharedDevice.checked ? "Checking listing alerts on this device…"
+        : sharedDevice.error ? "Could not verify listing alerts. Refresh to check this device again."
+        : permission === "denied" ? "Notifications are blocked in your browser or device settings. Allow them there, then reopen RETRADE."
+        : enabled && permission === "granted" ? "Listing alerts are on for this device."
+        : enabled ? "Listing alerts are enabled, but this browser still needs notification permission."
+        : "Listing alerts are off on this device.";
+      if (enabled && sharedDevice.status.subscribedAt) state += " New finds after " + time(sharedDevice.status.subscribedAt) + ".";
+      sharedAlerts.querySelector('.monitor-shared-status').textContent = state;
+      var notice = sharedAlerts.querySelector('.monitor-shared-notice'); notice.textContent = sharedAlertNotice; notice.hidden = !sharedAlertNotice;
+      var delivery = sharedDevice.status && sharedDevice.status.delivery, deliveryText = "";
+      if (delivery) deliveryText = delivery.displayedAt ? "Device acknowledged a notification display request · " + time(delivery.displayedAt)
+        : delivery.failedAt ? "This device could not display the notification. Check its notification settings."
+        : delivery.receivedAt ? "This device received the push; display has not been confirmed."
+        : delivery.state === "sent" ? "Push provider accepted the notification; awaiting this device’s acknowledgement."
+        : delivery.state === "failed" ? "Notification delivery failed. Re-enable listing alerts and send another test."
+        : "Notification queued; awaiting delivery.";
+      var deliveryElement = sharedAlerts.querySelector('.monitor-shared-delivery'); deliveryElement.textContent = deliveryText; deliveryElement.hidden = !deliveryText;
+    }
+    async function sharedDeviceStatus() {
+      if (!alive || !sharedAlertsAvailable() || sharedAlertsBusy) return;
+      var serial = ++sharedDeviceSerial;
+      var next = {checked:true, subscription:false, status:null, error:""};
+      try {
+        if (supportsPush()) {
+          var reg = await navigator.serviceWorker.getRegistration();
+          if (!alive || serial !== sharedDeviceSerial || sharedAlertsBusy || !sharedAlertsAvailable()) return;
+          var sub = reg && reg.pushManager ? await reg.pushManager.getSubscription() : null;
+          if (!alive || serial !== sharedDeviceSerial || sharedAlertsBusy || !sharedAlertsAvailable()) return;
+          next.subscription = !!sub;
+          if (sub) next.status = await api.request("sharedPushStatus", {endpoint:sub.endpoint});
+        }
+      } catch (_) { next.error = "unavailable"; }
+      if (!alive || serial !== sharedDeviceSerial || sharedAlertsBusy || !sharedAlertsAvailable()) return;
+      sharedDevice = next; sharedAlertControls();
+    }
+    function publicSharedAlertError(error) {
+      var text = String(error && error.message || "Could not update listing alerts. Please try again.");
+      return /https?:\/\/|p256dh|vapid|endpoint/i.test(text)
+        ? "Could not update listing alerts. Please refresh and try again." : text.slice(0, 300);
+    }
+    async function sharedPush(action) {
+      if (!alive || !sharedAlertsAvailable() || sharedAlertsBusy) return;
+      if (!supportsPush()) throw new Error("Web push is unavailable here. On iPhone or iPad, open the Home Screen app.");
+      var serial = ++sharedAlertSerial;
+      ++sharedDeviceSerial;
+      sharedAlertsBusy = true; sharedAlertNotice = ""; sharedAlertControls();
+      var stillCurrent = function () { return alive && serial === sharedAlertSerial && sharedAlertsAvailable(); };
+      try {
+        // This request must run directly in the click gesture, before any
+        // service-worker or API await. No page load or polling path prompts.
+        var permission = Notification.permission;
+        if (action === "shared-push" && permission === "default") {
+          try { permission = await Notification.requestPermission(); }
+          catch (_) { throw new Error("The notification prompt could not open. Try enabling alerts again from the Home Screen app."); }
+          if (!stillCurrent()) return;
+        }
+        if (action !== "shared-unpush" && permission !== "granted")
+          throw new Error(permission === "denied" ? "Notifications are blocked. Allow them in your browser or device settings before enabling alerts." : "Notifications were not allowed. Tap Enable listing alerts when you are ready.");
+        var reg;
+        try { reg = await navigator.serviceWorker.getRegistration(); }
+        catch (_) { throw new Error("Notification setup is not ready. Refresh the page, then try again."); }
+        if (!stillCurrent()) return;
+        if (!reg || !reg.active || !reg.pushManager) throw new Error("Notification setup is not ready. Refresh the page, then try again.");
+        var sub;
+        try { sub = await reg.pushManager.getSubscription(); }
+        catch (_) { throw new Error("This browser could not check its notification subscription. Refresh and try again."); }
+        if (!stillCurrent()) return;
+        if (action === "shared-unpush") {
+          if (sub) {
+            var disabled = await api.request("sharedPushUnsubscribe", {endpoint:sub.endpoint});
+            if (!stillCurrent()) return;
+            if (!disabled || disabled.enabled !== false) throw new Error("Listing alerts could not be confirmed off. Please try again.");
+          }
+          // The browser endpoint may also carry personal monitor alerts. Only
+          // remove the explicitly selected shared-feed audience on the server.
+          sharedDevice = {checked:true, subscription:!!sub, status:{enabled:false,subscribedAt:null,delivery:null}, error:""};
+          sharedAlertNotice = "Shared listing alerts are off on this device.";
+        } else if (action === "shared-test") {
+          if (!sub || !sharedDevice.status || sharedDevice.status.enabled !== true) throw new Error("Enable listing alerts on this device first.");
+          var result = await api.request("sharedPushTest", {endpoint:sub.endpoint});
+          if (!stillCurrent()) return;
+          if (!result || result.ok !== true) throw new Error("The test alert could not be confirmed. Please try again.");
+          sharedDevice.status = Object.assign({}, sharedDevice.status, {delivery:result.delivery || null});
+          sharedAlertNotice = publicSharedAlertError({message:result.message || "Test requested for this device. Check for the RETRADE notification."});
+        } else {
+          if (!sub) {
+            var config = await api.request("sharedPushConfig");
+            if (!stillCurrent()) return;
+            if (!config || config.available !== true || typeof config.publicKey !== "string") throw new Error("Listing alerts are not available yet. Refresh and try again.");
+            try { sub = await reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:pushKeyBytes(config.publicKey)}); }
+            catch (_) { throw new Error("This browser could not create a notification subscription. Check notification settings and try again."); }
+            if (!stillCurrent()) return;
+          }
+          var enabled = await api.request("sharedPushSubscribe", {subscription:sub.toJSON()});
+          if (!stillCurrent()) return;
+          if (!enabled || enabled.enabled !== true) throw new Error("Listing alerts could not be confirmed on. Please try again.");
+          sharedDevice = {checked:true, subscription:true, status:enabled, error:""};
+          sharedAlertNotice = "Listing alerts enabled for new finds. Send a test alert to check this device.";
+        }
+      } catch (error) {
+        if (stillCurrent()) sharedAlertNotice = publicSharedAlertError(error);
+      } finally {
+        if (alive && serial === sharedAlertSerial) { sharedAlertsBusy = false; sharedAlertControls(); }
+      }
+    }
     function showSection(name) {
       if (isDemoFeed() && name !== "finds") return;
       root.querySelectorAll("[data-panel]").forEach(function(el) {el.hidden = el.dataset.panel !== name;});
@@ -262,7 +403,10 @@
         el.classList.toggle("is-active", el.dataset.section === name);
         if(el.dataset.section === name) el.setAttribute("aria-current","page"); else el.removeAttribute("aria-current");
       });
-      if (data) connectionControls();
+      if (data) {
+        connectionControls();
+        if (name === "settings" && sharedAlertsAvailable()) void sharedDeviceStatus();
+      }
     }
     function message(s, error) {
       if (alive) {
@@ -308,7 +452,7 @@
         feedModeApplied = demo;
         $(".monitor-header h1").textContent = demo ? "Live camera finds" : "Monitors";
         $(".monitor-header p").textContent = demo
-          ? "Read-only shared staging feed. Browse recent public Vinted listings found by RETRADE. Sign in with a registered staging account to manage your own searches and alerts."
+          ? "Read-only shared staging feed. Browse recent public Vinted listings found by RETRADE."
           : "Only matching items. Your tiers, your rules.";
         $(".monitor-eyebrow").textContent = demo ? "VINTED UK · SHARED STAGING PREVIEW" : "VINTED UK · STAGING";
         $(".monitor-health").setAttribute("aria-label", demo ? "Shared feed status" : "Source status");
@@ -328,6 +472,7 @@
         tools.hidden = demo; alerts.hidden = demo; settingsFiles.hidden = demo;
         if (demo) { $(".monitor-list").replaceChildren(); showSection("finds"); }
       }
+      sharedAlertControls();
       if (demo) {
         var source = data.source || {}, checked = Date.parse(source.checkedAt), age = Date.now() - checked;
         var state = source.status || "blocked";
@@ -562,8 +707,9 @@
           else await loadHistory(false);
         }
         if (!alive || token !== refreshToken) return;
-        if (isDemoFeed()) return;
+        if (isDemoFeed()) { await sharedDeviceStatus(); return; }
         await deviceStatus();
+        if (alive && token === refreshToken && !connection.hidden) await sharedDeviceStatus();
         if (alive && token === refreshToken && $(".monitor-tools").open) await loadFeed();
       } catch (error) {
         if (alive && token === refreshToken && isDemoFeed()) controls();
@@ -573,7 +719,7 @@
       }
     }
     function refreshWhenVisible() {
-      if (!alive || document.hidden || dialog || preview || connectionBusy || sessionBusy || refreshRequests || historyRequests) return;
+      if (!alive || document.hidden || dialog || preview || connectionBusy || sessionBusy || sharedAlertsBusy || refreshRequests || historyRequests) return;
       // Status/history read RETRADE's saved results; they never scan Vinted.
       var token = refreshToken + 1;
       return refresh(true).catch(function (e) { if (token === refreshToken) message(e.message, true); });
@@ -1160,11 +1306,7 @@
       };
     }
     async function push(action) {
-      if (
-        !("serviceWorker" in navigator) ||
-        !("PushManager" in window) ||
-        !("Notification" in window)
-      )
+      if (!supportsPush())
         throw new Error(
           "Push is unavailable here. On iPhone, add staging to your Home Screen and open it there.",
         );
@@ -1208,13 +1350,9 @@
       }
 
       if (!sub) {
-        var key = data.pushKey.replace(/-/g, "+").replace(/_/g, "/");
-        var bytes = Uint8Array.from(atob(key), function (c) {
-          return c.charCodeAt(0);
-        });
         sub = await reg.pushManager.subscribe({
           userVisibleOnly: true,
-          applicationServerKey: bytes,
+          applicationServerKey: pushKeyBytes(data.pushKey),
         });
       }
       await api.request("subscribe", { subscription: sub.toJSON() });
@@ -1230,7 +1368,7 @@
       // Hidden owner controls remain inert even if dispatched programmatically.
       // Public listing links have no data-action and never write read state.
       if (isDemoFeed() && (
-        !["section", "refresh", "search-toggle", "filter", "more", "new-finds"].includes(b.dataset.action) ||
+        !["section", "refresh", "search-toggle", "filter", "more", "new-finds", "shared-push", "shared-test", "shared-unpush"].includes(b.dataset.action) ||
         (b.dataset.action === "section" && b.dataset.section !== "finds") ||
         (b.dataset.action === "filter" && b.dataset.filter !== "all")
       )) { event.preventDefault(); return; }
@@ -1289,6 +1427,7 @@
         if (action === "import-settings") settingsFiles.querySelector('input[type="file"]').click();
         if (action === "camera-presets") await cameraStarterPreview();
         if (action === "refresh") { message(""); historyCursor = null; historyExpanded = false; await refresh(); if(actionNumber === actionSerial) message(isDemoFeed() ? "Live camera finds refreshed." : "Monitors refreshed."); }
+        if (["shared-push", "shared-test", "shared-unpush"].includes(action)) await sharedPush(action);
         if (["push", "test", "test-all", "test-local", "unpush"].includes(action)) await push(action);
         if (action === "toggle" || action === "archive" || action === "alerts-toggle") {
           await api.request(
@@ -1306,6 +1445,7 @@
         message(e.message, true);
       } finally {
         b.disabled = action === "new-finds" ? !newFindsAvailable : false;
+        if (["shared-push", "shared-test", "shared-unpush"].includes(action) && alive) sharedAlertControls();
         if (["push","test","unpush"].includes(action)) await deviceStatus();
       }
     };
@@ -1363,6 +1503,7 @@
 
       ++feedToken;
       ++refreshToken; ++historyToken;
+      ++sharedAlertSerial; ++sharedDeviceSerial;
       api.close();
       clearInterval(timer);
       clearInterval(connectionTimer);

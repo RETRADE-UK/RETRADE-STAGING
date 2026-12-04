@@ -17,7 +17,7 @@ async function reached(gate) {
   } finally { clearTimeout(timeout); }
 }
 
-module.exports = async function checkDemo(browser, mobile) {
+async function checkDemoView(browser, mobile) {
   const {page, context, errors} = await open(browser, {signedIn:true, mobile});
   const calls = [], unexpected = [], gates = [];
   const gate = () => { const value = {reached:deferred(), release:deferred()}; gates.push(value); return value; };
@@ -127,7 +127,7 @@ module.exports = async function checkDemo(browser, mobile) {
     const beforeHiddenActions = calls.length;
     await page.evaluate(async () => {
       const root = document.querySelector('#p-monitors');
-      for (const action of ['new','edit','duplicate','toggle','archive','alerts-toggle','save-item','read-item','view-item','preview','export','export-settings','import-settings','camera-presets','push','test','test-all','test-local','unpush','session-finds']) {
+      for (const action of ['new','edit','duplicate','toggle','archive','alerts-toggle','save-item','read-item','view-item','preview','export','export-settings','import-settings','camera-presets','push','test','test-all','test-local','unpush','shared-push','shared-test','shared-unpush','session-finds']) {
         const button = document.createElement('button'); button.dataset.action = action;
         button.dataset.id = 'foreign-monitor'; button.dataset.listing = '770004'; root.appendChild(button);
         await root.onclick({target:button,preventDefault(){}}); button.remove();
@@ -285,6 +285,207 @@ module.exports = async function checkDemo(browser, mobile) {
     gates.forEach(value => value.release.resolve());
     await context.close();
   }
+}
+
+// Real browser permission, subscriptions and notifications are never used here.
+// The supported/unsupported APIs and every device/server response are synthetic.
+async function checkSharedAlerts(browser, mobile) {
+  const {page, context, errors} = await open(browser, {signedIn:true,mobile});
+  const calls = [], unexpected = [], gates = [];
+  const gate = () => {const value = {reached:deferred(),release:deferred()};gates.push(value);return value;};
+  const endpoint = 'https://fcm.googleapis.com/fcm/send/synthetic-shared-device';
+  const off = () => ({enabled:false,subscribedAt:null,delivery:null});
+  let shared = off(), registered = false, capability = true, failSubscribe = false;
+  let holdSubscribe = null, holdDeviceStatus = null;
+  const count = op => calls.filter(call => call.op === op).length;
+  try {
+    await settled(page);
+    await page.route('**/functions/v1/monitor-service', async route => {
+      const input = route.request().postDataJSON(); calls.push(input);
+      let response, status = 200, held = null;
+      if (input.op === 'bootstrap' || input.op === 'status') {
+        const source = {status:'ready',message:'Public listing collection is running.',checkedAt:new Date().toISOString()};
+        response = registered
+          ? {anonymous:false,monitors:[],source,devices:1,pushKey:'A'.repeat(87),capabilities:capability ? {sharedAlerts:true} : {}}
+          : {anonymous:true,monitors:[],source,demoFeed:{enabled:true,readOnly:true,alertsAvailable:capability}};
+      } else if (input.op === 'demoHistory') response = {rows:[],nextCursor:null};
+      else if (input.op === 'device') {
+        assert(registered, 'Anonymous viewers must not probe personal registration');
+        response = {registered:true};
+      } else if (input.op === 'sharedPushConfig') {
+        assert.deepEqual(input, {op:'sharedPushConfig'});
+        response = {available:true,publicKey:'A'.repeat(87)};
+      } else if (input.op === 'sharedPushStatus') {
+        assert.deepEqual(input, {op:'sharedPushStatus',endpoint});
+        response = structuredClone(shared);
+        if (holdDeviceStatus) {held = holdDeviceStatus;holdDeviceStatus = null;}
+      } else if (input.op === 'sharedPushSubscribe') {
+        assert.deepEqual(Object.keys(input).sort(), ['op','subscription']);
+        assert.deepEqual(input.subscription, {endpoint,keys:{p256dh:'synthetic-public-key',auth:'synthetic-auth'}});
+        if (failSubscribe) {failSubscribe = false;status = 503;response = {error:'Provider endpoint https://private.invalid/secret rejected'};}
+        else {shared = {enabled:true,subscribedAt:'2026-12-04T10:00:00Z',delivery:null};response = structuredClone(shared);}
+        if (holdSubscribe) {held = holdSubscribe;holdSubscribe = null;}
+      } else if (input.op === 'sharedPushUnsubscribe') {
+        assert.deepEqual(input, {op:'sharedPushUnsubscribe',endpoint});
+        shared = off(); response = shared;
+      } else if (input.op === 'sharedPushTest') {
+        assert.deepEqual(input, {op:'sharedPushTest',endpoint}, 'Only the explicitly selected current device receives a test');
+        shared.delivery = {state:'sent',sentAt:new Date().toISOString(),receivedAt:null,displayedAt:null,failedAt:null,error:null};
+        response = {ok:true,message:'Push provider accepted the test. Check this device for the notification.',delivery:shared.delivery};
+      } else {unexpected.push(input.op);status = 400;response = {error:'Unexpected shared alert operation'};}
+      if (held) {held.reached.resolve();await held.release.promise;}
+      await route.fulfill({status,contentType:'application/json',body:JSON.stringify(response)});
+    });
+    await page.evaluate(endpoint => {
+      _currentUserId = 'ui-test';
+      window.__fixtureSession.user.is_anonymous = true;
+      window.__fixtureSession.access_token = 'synthetic-shared-alerts';
+      window.__sharedPermission = 'default';window.__sharedHasSub = false;
+      window.__sharedEvents = [];window.__sharedBrowserUnsubscribe = 0;window.__sharedHoldPermission = false;
+      const sub = {endpoint,toJSON:() => ({endpoint,keys:{p256dh:'synthetic-public-key',auth:'synthetic-auth'}}),unsubscribe:async () => {window.__sharedBrowserUnsubscribe++;return true;}};
+      Object.defineProperty(window,'PushManager',{configurable:true,value:function(){}});
+      Object.defineProperty(window,'Notification',{configurable:true,value:{
+        get permission() {return window.__sharedPermission;},
+        requestPermission() {
+          window.__sharedEvents.push('permission');
+          if (window.__sharedHoldPermission) return new Promise(resolve => {window.__sharedResolvePermission = () => {window.__sharedPermission = 'granted';resolve('granted');};});
+          window.__sharedPermission = 'granted';return Promise.resolve('granted');
+        },
+      }});
+      Object.defineProperty(navigator,'serviceWorker',{configurable:true,value:{getRegistration:async () => {
+        window.__sharedEvents.push('registration');
+        return {active:true,pushManager:{
+          getSubscription:async () => {window.__sharedEvents.push('subscription');return window.__sharedHasSub ? sub : null;},
+          subscribe:async options => {
+            window.__sharedEvents.push('subscribe');
+            window.__sharedSubscribeOptions = {userVisibleOnly:options.userVisibleOnly,keyIsBytes:options.applicationServerKey instanceof Uint8Array};
+            window.__sharedHasSub = true;return sub;
+          },
+        }};
+      }}});
+      const subscribe = _sb.auth.onAuthStateChange;
+      _sb.auth.onAuthStateChange = function(listener) {window.__sharedAuthListener = listener;return subscribe.call(this,listener);};
+      const interval = window.setInterval;
+      window.setInterval = function(fn,ms,...args) {
+        if (ms === 30000) {window.__sharedPoll = fn;return interval(() => {},ms);}
+        return interval(fn,ms,...args);
+      };
+      goToTab('monitors');
+    }, endpoint);
+    const root = page.locator('#p-monitors'), card = root.locator('.monitor-shared-alerts');
+    const enable = card.locator('[data-action="shared-push"]'), test = card.locator('[data-action="shared-test"]'), disable = card.locator('[data-action="shared-unpush"]');
+    await card.getByText('Listing alerts are off on this device.', {exact:true}).waitFor();
+    await page.evaluate(() => {
+      const root = document.querySelector('#p-monitors'), click = root.onclick;
+      window.__sharedActions = {};
+      root.onclick = function(event) {
+        const promise = click.call(this,event), action = event.target.closest('[data-action]')?.dataset.action;
+        if (action) window.__sharedActions[action] = promise;
+        return promise;
+      };
+    });
+    assert.equal(await enable.isEnabled(),true);
+    assert.equal(await card.locator('.monitor-shared-personal-note').isVisible(),false);
+    assert.match(await card.textContent(), /new public listings[\s\S]*Existing listings stay silent/);
+    assert.equal(await page.evaluate(() => window.__sharedEvents.includes('permission') || window.__sharedEvents.includes('subscribe')),false,'Page load never prompts or subscribes');
+    assert.equal(calls.some(call => /Subscribe|Unsubscribe|Test/.test(call.op)),false,'Page load never registers or sends a notification');
+
+    // API feature detection gives Home Screen guidance instead of a fake denial.
+    await page.evaluate(() => {delete window.PushManager;return window.__sharedPoll();});
+    assert.equal(await enable.isDisabled(),true);
+    assert.match(await card.locator('.monitor-shared-status').textContent(), /unavailable[\s\S]*Home Screen/);
+    await page.evaluate(() => {Object.defineProperty(window,'PushManager',{configurable:true,value:function(){}});window.__sharedPermission = 'denied';return window.__sharedPoll();});
+    assert.equal(await enable.isDisabled(),true);
+    assert.match(await card.locator('.monitor-shared-status').textContent(), /blocked/);
+    assert.equal(await page.evaluate(() => window.__sharedEvents.includes('permission')),false,'Blocked permission is not repeatedly prompted');
+    await page.evaluate(() => {window.__sharedPermission = 'default';return window.__sharedPoll();});
+
+    const enabling = gate();holdSubscribe = enabling;
+    await page.evaluate(() => {window.__sharedEvents = [];});
+    await enable.click();await reached(enabling);
+    assert.deepEqual(await page.evaluate(() => window.__sharedEvents),['permission','registration','subscription','subscribe'],'Permission is requested inside the click before service-worker work');
+    assert.deepEqual(await page.evaluate(() => window.__sharedSubscribeOptions),{userVisibleOnly:true,keyIsBytes:true});
+    assert.equal(await enable.isDisabled(),true);
+    assert.equal(await test.isVisible(),false,'Server acceptance is required before the device is shown as enabled');
+    await page.evaluate(() => {const root = document.querySelector('#p-monitors');return root.onclick({target:root.querySelector('[data-action="shared-push"]'),preventDefault(){}});});
+    assert.equal(count('sharedPushSubscribe'),1,'Repeated enable cannot duplicate a pending registration');
+    enabling.release.resolve();
+    await card.getByText('Listing alerts enabled for new finds. Send a test alert to check this device.',{exact:true}).waitFor();
+    assert.equal(await test.isEnabled(),true);assert.equal(await disable.isEnabled(),true);
+    assert.equal(count('sharedPushTest'),0,'Enable does not automatically send a test');
+
+    await test.click();await page.evaluate(() => window.__sharedActions['shared-test']);
+    assert.match(await card.locator('.monitor-shared-delivery').textContent(), /provider accepted[\s\S]*awaiting this device/);
+    shared.delivery.receivedAt = new Date().toISOString();shared.delivery.displayedAt = new Date().toISOString();
+    await page.evaluate(() => window.__sharedPoll());
+    assert.match(await card.locator('.monitor-shared-delivery').textContent(), /acknowledged a notification display request/);
+
+    // A stale enabled read must not undo the user's later disable choice.
+    const late = gate();holdDeviceStatus = late;
+    await page.evaluate(() => {window.__sharedPendingPoll = window.__sharedPoll();});await reached(late);
+    await disable.click();await page.evaluate(() => window.__sharedActions['shared-unpush']);
+    late.release.resolve();await page.evaluate(() => window.__sharedPendingPoll);
+    assert.equal(await test.isVisible(),false);
+    assert.match(await card.locator('.monitor-shared-status').textContent(), /alerts are off/);
+    assert.equal(await page.evaluate(() => window.__sharedBrowserUnsubscribe),0,'Disabling shared alerts preserves the personal browser subscription');
+
+    failSubscribe = true;
+    await enable.click();await page.evaluate(() => window.__sharedActions['shared-push']);
+    assert.match(await card.locator('.monitor-shared-notice').textContent(), /Could not update listing alerts/);
+    assert.doesNotMatch(await card.textContent(), /private\.invalid|synthetic-shared-device|synthetic-public-key|synthetic-auth/);
+    assert.equal(await test.isVisible(),false,'A failed server registration cannot be presented as enabled');
+    const beforeReconnect = await page.evaluate(() => window.__sharedEvents.filter(event => event === 'subscribe').length);
+    await enable.click();await page.evaluate(() => window.__sharedActions['shared-push']);
+    assert.equal(await test.isEnabled(),true);
+    assert.equal(await page.evaluate(() => window.__sharedEvents.filter(event => event === 'subscribe').length),beforeReconnect,'Reconnect reuses this origin subscription');
+
+    // Upgrading the same identity leaves an existing shared opt-in manageable.
+    registered = true;
+    await page.evaluate(() => {window.__fixtureSession.user.is_anonymous = false;return window.__sharedPoll();});
+    assert.equal(await root.locator('[data-panel="finds"] .monitor-shared-alerts').count(),0);
+    await root.locator('[data-action="section"][data-section="settings"]').first().click();
+    await root.locator('[data-panel="settings"] .monitor-shared-alerts').waitFor();
+    await card.getByText('Shared camera listing alerts',{exact:true}).waitFor();
+    assert.equal(await card.locator('.monitor-shared-personal-note').isVisible(),true);
+    await disable.click();await page.evaluate(() => window.__sharedActions['shared-unpush']);
+    assert.equal(await root.locator('[data-action="push"]').isEnabled(),true,'Personal notification controls remain available independently');
+    assert.equal(calls.some(call => ['subscribe','unsubscribe','testPush'].includes(call.op)),false,'Shared controls never mutate the personal channel');
+    capability = false;
+    await page.evaluate(() => window.__sharedPoll());
+    assert.equal(await card.isVisible(),false,'Older registered backends do not expose unsupported shared controls');
+    const beforeUnavailable = calls.length;
+    await page.evaluate(async () => {const root = document.querySelector('#p-monitors');for (const action of ['shared-push','shared-test','shared-unpush']) await root.onclick({target:root.querySelector('[data-action="'+action+'"]'),preventDefault(){}});});
+    assert.equal(calls.length,beforeUnavailable);
+
+    capability = true;registered = false;
+    await page.evaluate(() => {window.__fixtureSession.user.is_anonymous = true;return window.__sharedPoll();});
+    await card.waitFor();
+    for (const width of mobile ? [320,390] : [1024,1440]) {
+      await page.setViewportSize({width,height:900});
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),false,'Shared alert controls fit width ' + width);
+    }
+    // Sign-out during the permission dialog must not enroll the next account.
+    await page.evaluate(() => {window.__sharedPermission = 'default';window.__sharedHasSub = false;window.__sharedHoldPermission = true;return window.__sharedPoll();});
+    await enable.click();
+    await page.waitForFunction(() => typeof window.__sharedResolvePermission === 'function');
+    const beforeSignout = calls.length, beforeBrowserWork = await page.evaluate(() => window.__sharedEvents.length);
+    await page.evaluate(() => {window.__sharedAuthListener('SIGNED_OUT',null);window.__sharedResolvePermission();});
+    await page.evaluate(() => window.__sharedActions['shared-push']);
+    assert.equal(await root.textContent(),'');
+    assert.equal(calls.length,beforeSignout,'Disposal fences every server write after permission resolves');
+    assert.equal(await page.evaluate(() => window.__sharedEvents.length),beforeBrowserWork,'Disposal also prevents browser enrollment after permission resolves');
+    assert.equal(await page.evaluate(() => window.__sharedBrowserUnsubscribe),0);
+    assert.deepEqual(unexpected,[]);assert.deepEqual(errors,[]);
+    console.log('Monitor shared alerts ' + (mobile ? 'mobile' : 'desktop') + ': explicit consent, permission order, provider/device distinction, disable isolation, stale-read/auth fences and registered upgrade controls passed.');
+  } finally {
+    gates.forEach(value => value.release.resolve());
+    await context.close();
+  }
+}
+
+module.exports = async function checkDemo(browser,mobile) {
+  await checkDemoView(browser,mobile);
+  await checkSharedAlerts(browser,mobile);
 };
 
 if (require.main === module) (async () => {

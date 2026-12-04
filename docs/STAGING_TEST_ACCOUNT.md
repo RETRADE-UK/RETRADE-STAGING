@@ -15,10 +15,20 @@ start another collector or use the test account's four old paused presets.
 Existing test accounts receive the same view without reseeding their workspace.
 
 The feed supports search, older pages, refresh and ordinary Vinted listing
-links. Read, save, comparison, source setup and notification actions are absent
-from this read-only view. Registered accounts retain their personal monitor
-controls and owner-scoped history. The staging preview never receives another
+links. Read, save, comparison and source setup actions are absent from this
+read-only view. A separate **Enable listing alerts** card lets the current user
+explicitly subscribe their own device to future eligible public finds. It does
+not join the collector owner's private notification audience. Registered accounts
+retain their personal monitor controls and owner-scoped history, with independent
+shared-feed alert controls in Settings. The staging preview never receives another
 account's identity, recipes, bookmarks, private connection or push details.
+
+On iPhone or iPad, add the staging website to the Home Screen and open that web
+app before enabling alerts. Permission is requested only after the user taps
+Enable. Send a labelled test on that device to verify delivery, and use Disable
+to stop shared alerts. Existing history is not sent as an initial backlog. See
+[shared listing alerts](features/monitors/SHARED_LISTING_ALERTS_2026-12-04.md)
+for consent, device ownership and physical-phone acceptance.
 
 Listings keep their recorded observation time and original seven-day expiry.
 The feed displays collector health separately from a successful page refresh;

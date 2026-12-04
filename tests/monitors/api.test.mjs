@@ -12,17 +12,20 @@ import { cameraPresetManifest } from '../../worker/monitors/src/camera-presets.m
 let handler;
 globalThis.Deno = { env: { get: key => key === 'SUPABASE_URL' ? 'https://dvnrxmdejxfuazmpnudj.supabase.co' : 'fixture-key' }, serve: fn => { handler = fn; } };
 let source = readFileSync(new URL('../../supabase/functions/monitor-service/index.ts', import.meta.url), 'utf8');
-source = source.replace('import webpush from "npm:web-push@3.6.7";', 'const webpush = { generateVAPIDKeys() { throw new Error("Unexpected key generation"); } };');
+source = source.replace('import webpush from "npm:web-push@3.6.7";', 'const webpush = { generateVAPIDKeys() { throw new Error("Unexpected key generation"); }, generateRequestDetails(...args) { return globalThis.fixturePushRequest(...args); } };');
 source = source.replaceAll('"../../../worker/', '"' + new URL('../../worker/', import.meta.url).href);
 await import('data:text/javascript;base64,' + Buffer.from(stripTypeScriptTypes(source)).toString('base64'));
 const user = '11111111-1111-4111-8111-111111111111';
 const id = '22222222-2222-4222-8222-222222222222';
+const pushSubscription = {endpoint: 'https://fcm.googleapis.com/fcm/send/fixture', keys: {p256dh: 'A'.repeat(87), auth: 'B'.repeat(22)}};
+const sharedEnabled = {enabled: true, subscribedAt: '2026-12-04T18:00:00Z', delivery: null};
 const config = { token: 'fixture-cron', vapid: { publicKey: 'fixture-public' }, source_status: 'blocked', source_message: 'Blocked fixture' };
 const post = (body, auth = true, headers = {}) => handler(new Request('https://fixture.test/', {
   method: 'POST', headers: { 'Content-Type': 'application/json', ...(auth ? { Authorization: 'Bearer fixture-user' } : {}), ...headers }, body: JSON.stringify(body),
 }));
 function transport(respond) {
   const calls = [];
+  globalThis.fixturePushRequest = () => { throw new Error('Unexpected push generation'); };
   globalThis.fetch = async (url, options = {}) => {
     const u = new URL(url); const path = u.pathname + u.search;
     const body = options.body ? JSON.parse(options.body) : undefined;
@@ -197,6 +200,7 @@ test('status is read-only and retains server ownership scope', async () => {
   assert.equal(response.status, 200);
   const payload=await response.json();
   assert.equal(payload.source.status, 'blocked');
+  assert.equal(payload.capabilities.sharedAlerts, true);
   assert.deepEqual(payload.cameraPolicy,{highSpendThresholdPence:30000,highSpendMinProfitPence:10000});
   assert(!calls.some(c => c.path.includes('monitor_save')));
 });
@@ -214,7 +218,7 @@ test('anonymous demo bootstrap and status read only the public projection withou
     assert.equal(response.status, 200);
     assert.equal(response.headers.get('cache-control'), 'no-store');
     assert.deepEqual(await response.json(), {
-      demoFeed: {enabled: true, readOnly: true}, monitors: [], anonymous: true,
+      demoFeed: {enabled: true, readOnly: true, alertsAvailable: true}, monitors: [], anonymous: true,
       source: {status: 'degraded', message: 'Some shared searches are paused or delayed.', checkedAt, retryAt: null},
     });
   }
@@ -349,7 +353,9 @@ test('no connected accounts tick drains recovery only and releases both lease la
     if (path.endsWith('/rpc/monitor_tick_record_start') || path.endsWith('/rpc/monitor_tick_record_finish')) return true;
     if (path.endsWith('/rpc/monitor_tick_lease')) return true;
     if (path.endsWith('/rpc/monitor_auto_claim')) return [];
-    if (path.endsWith('/rpc/monitor_push_claim')) return [];
+    if (path.endsWith('/rpc/monitor_push_claim_bounded')) return [];
+    if (path.endsWith('/rpc/monitor_shared_push_candidates')) return {devices: []};
+    if (path.endsWith('/rpc/monitor_shared_push_claim')) return [];
     if (path.endsWith('/rpc/monitor_release_claims') || path.endsWith('/rpc/monitor_tick_release')) return null;
   });
   assert.equal((await post({ op: 'tick' }, false, { 'x-monitor-token': config.token })).status, 200);
@@ -363,7 +369,9 @@ test('authorised API tick returns a redacted server failure and records it after
     if (path.endsWith('/rpc/monitor_tick_record_start') || path.endsWith('/rpc/monitor_tick_record_finish')) return true;
     if (path.endsWith('/rpc/monitor_tick_lease')) return true;
     if (path.endsWith('/rpc/monitor_auto_claim')) return Response.json({message:'private database diagnostic'}, {status:500});
-    if (path.endsWith('/rpc/monitor_push_claim')) return [];
+    if (path.endsWith('/rpc/monitor_push_claim_bounded')) return [];
+    if (path.endsWith('/rpc/monitor_shared_push_candidates')) return {devices: []};
+    if (path.endsWith('/rpc/monitor_shared_push_claim')) return [];
     if (path.endsWith('/rpc/monitor_release_claims') || path.endsWith('/rpc/monitor_tick_release')) return null;
   });
   const response=await post({op:'tick'},false,{'x-monitor-token':config.token});
@@ -382,7 +390,7 @@ test('operator configuration failure is a server failure without unauthorised te
   assert.deepEqual(await response.json(),{error:'Monitor service is unavailable.',stage:'configuration'});
   assert.deepEqual(calls.map(c=>c.path),['/rest/v1/rpc/monitor_config']);
 });
-test('anonymous staging users cannot subscribe or send pushes', async () => {
+test('anonymous staging users cannot subscribe to or send personal pushes', async () => {
   transport(path => path === '/auth/v1/user' ? { id: user, is_anonymous: true } : undefined);
   assert.equal((await post({ op: 'subscribe', subscription: {} })).status, 403);
   assert.equal((await post({ op: 'testPush' })).status, 403);
@@ -422,7 +430,9 @@ test('request-heavy recipes cannot starve never-scanned monitors in an unordered
     if (path.startsWith('/svc-catalogue/items?')) return {items:Array.from({length:50},(_,i)=>({id:i+1,title:'Canon 600D',price:{amount:'80',currency_code:'GBP'}}))};
     if (path.endsWith('/rpc/monitor_catalog_commit')||path.endsWith('/rpc/monitor_public_session_save')) return true;
     if (path.endsWith('/rpc/monitor_source_state')) return null;
-    if (path.endsWith('/rpc/monitor_push_claim')) return [];
+    if (path.endsWith('/rpc/monitor_push_claim_bounded')) return [];
+    if (path.endsWith('/rpc/monitor_shared_push_candidates')) return {devices: []};
+    if (path.endsWith('/rpc/monitor_shared_push_claim')) return [];
     if (path.endsWith('/rpc/monitor_release_claims') || path.endsWith('/rpc/monitor_tick_release')) return null;
   });
   assert.equal((await post({op:'tick'},false,{'x-monitor-token':config.token})).status,200);
@@ -458,4 +468,184 @@ test('trial start is registered-owner scoped and pausing does not start another 
  assert.equal((await post({op:'connectionAutomatic',enabled:false})).status,200);
  assert.equal(calls.filter(c=>c.path.endsWith('/monitor_trial_start')).length,1);
  assert(!calls.some(c=>c.path.includes('oauth')));
+});
+
+test('all shared alert operations require verified Auth before any device or configuration query', async () => {
+  const calls = transport(() => undefined);
+  for (const body of [
+    {op: 'sharedPushConfig'}, {op: 'sharedPushStatus', endpoint: pushSubscription.endpoint},
+    {op: 'sharedPushSubscribe', subscription: pushSubscription},
+    {op: 'sharedPushUnsubscribe', endpoint: pushSubscription.endpoint}, {op: 'sharedPushTest', endpoint: pushSubscription.endpoint},
+  ]) assert.equal((await post(body, false)).status, 401);
+  assert.deepEqual(calls, []);
+});
+
+test('anonymous and registered users can manage only their explicit shared device and public config', async () => {
+  for (const anonymous of [true, false]) {
+    const calls = transport((path, body) => {
+      if (path === '/auth/v1/user') return {id: user, is_anonymous: anonymous};
+      if (path.endsWith('/rpc/monitor_config')) return {...config, vapid: {...config.vapid, privateKey: 'PRIVATE_VAPID_KEY'}};
+      if (path.endsWith('/rpc/monitor_shared_push_subscribe')) {
+        assert.deepEqual(body, {p_user: user, p_subscription: pushSubscription});
+        return {...sharedEnabled, endpoint: pushSubscription.endpoint, user_id: 'PRIVATE_OWNER', subscription: 'PRIVATE_SUBSCRIPTION'};
+      }
+      if (path.endsWith('/rpc/monitor_shared_push_status')) {
+        assert.deepEqual(body, {p_user: user, p_endpoint: pushSubscription.endpoint}); return sharedEnabled;
+      }
+      if (path.endsWith('/rpc/monitor_shared_push_unsubscribe')) {
+        assert.deepEqual(body, {p_user: user, p_endpoint: pushSubscription.endpoint});
+        return {enabled: false, subscribedAt: null, delivery: null};
+      }
+    });
+    assert.deepEqual(await (await post({op: 'sharedPushConfig'})).json(), {available: true, publicKey: 'fixture-public'});
+    const subscribed = await post({op: 'sharedPushSubscribe', subscription: {...pushSubscription, user_id: 'forged'}});
+    assert.equal(subscribed.status, 200); assert.equal(subscribed.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await subscribed.json(), sharedEnabled);
+    assert.deepEqual(await (await post({op: 'sharedPushStatus', endpoint: pushSubscription.endpoint})).json(), sharedEnabled);
+    assert.deepEqual(await (await post({op: 'sharedPushUnsubscribe', endpoint: pushSubscription.endpoint})).json(),
+      {enabled: false, subscribedAt: null, delivery: null});
+    assert(calls.every(call => call.path === '/auth/v1/user' || call.path.endsWith('/rpc/monitor_config')
+      || call.path.includes('/rpc/monitor_shared_push_')), 'No owner recipe write, personal registration or source collection');
+    assert.equal(calls.filter(call => call.path.endsWith('/rpc/monitor_shared_push_subscribe')).length, 1);
+  }
+});
+
+test('shared routes reject caller-selected owners, sources and broadcast requests before a device query', async () => {
+  const calls = transport(path => path === '/auth/v1/user' ? {id: user, is_anonymous: true} : undefined);
+  for (const base of [
+    {op: 'sharedPushConfig'}, {op: 'sharedPushStatus', endpoint: pushSubscription.endpoint},
+    {op: 'sharedPushSubscribe', subscription: pushSubscription}, {op: 'sharedPushUnsubscribe', endpoint: pushSubscription.endpoint},
+    {op: 'sharedPushTest', endpoint: pushSubscription.endpoint},
+  ]) {
+    for (const extra of [{user_id: 'foreign'}, {ownerId: user}, {monitorId: id}, {source: id}, {all: true}])
+      assert.equal((await post({...base, ...extra})).status, 400);
+  }
+  assert.equal((await post({op: 'sharedPushStatus', endpoint: 'https://private.test/secret'})).status, 400);
+  assert(calls.every(call => call.path === '/auth/v1/user'));
+});
+
+test('shared status and errors cannot expose stored private diagnostic fields', async () => {
+  let failing = false;
+  transport(path => {
+    if (path === '/auth/v1/user') return {id: user, is_anonymous: true};
+    if (path.endsWith('/rpc/monitor_shared_push_status')) return failing
+      ? Response.json({code: 'P0001', message: 'Monitor PRIVATE_ENDPOINT PRIVATE_KEY PRIVATE_OWNER'}, {status: 400})
+      : {...sharedEnabled, delivery: {state: 'failed', sentAt: null, receivedAt: 'invalid', error: 'PRIVATE_PROVIDER_ERROR',
+        user_id: 'PRIVATE_OWNER', endpoint: 'PRIVATE_ENDPOINT', receipt_token: 'PRIVATE_RECEIPT', payload: {value: 'PRIVATE_PAYLOAD'}}};
+  });
+  const status = await (await post({op: 'sharedPushStatus', endpoint: pushSubscription.endpoint})).json();
+  assert.deepEqual(status.delivery, {state: 'failed', sentAt: null, receivedAt: null, displayedAt: null, failedAt: null,
+    error: 'Shared alert delivery failed. Reconnect this device and try a test.'});
+  assert(!JSON.stringify(status).includes('PRIVATE'));
+  failing = true;
+  const failure = await post({op: 'sharedPushStatus', endpoint: pushSubscription.endpoint});
+  assert.equal(failure.status, 503);
+  assert.deepEqual(await failure.json(), {error: 'Shared alerts are unavailable. Please retry.'});
+});
+
+test('shared test claims only the current device job and uses the existing provider transport with a public payload', async () => {
+  const receiptToken = '33333333-3333-4333-8333-333333333333';
+  const sentAt = '2026-12-04T18:30:00Z';
+  const delivery = {state: 'sent', sentAt, receivedAt: null, displayedAt: null, failedAt: null, error: null};
+  const calls = transport((path, body) => {
+    if (path === '/auth/v1/user') return {id: user, is_anonymous: true};
+    if (path.endsWith('/rpc/monitor_shared_push_test')) {
+      assert.deepEqual(body, {p_user: user, p_endpoint: pushSubscription.endpoint}); return {jobId: id};
+    }
+    if (path.endsWith('/rpc/monitor_config')) return config;
+    if (path.endsWith('/rpc/monitor_shared_push_claim')) {
+      assert.deepEqual(body, {p_limit: 1, p_only: id}); return [{id, attempts: 1}];
+    }
+    if (path.endsWith('/rpc/monitor_shared_push_dispatch')) {
+      assert.deepEqual(body, {p_job: id, p_attempt: 1});
+      return {kind: 'test', listing: null, subscription: pushSubscription, attempts: 1, receipt: {id, token: receiptToken}};
+    }
+    if (path === '/fcm/send/fixture') {
+      assert.deepEqual(body, {title: 'RETRADE · Test notification', body: 'Your device received a RETRADE test. Tap to open staging.',
+        tag: 'shared-test-' + id, listingId: null, receipt: {id, token: receiptToken, channel: 'shared'}});
+      return new Response(null, {status: 201});
+    }
+    if (path.endsWith('/rpc/monitor_shared_push_finish')) {
+      assert.deepEqual(body, {p_job: id, p_attempt: 1, p_state: 'sent', p_retry: null, p_expire_device: false}); return true;
+    }
+    if (path.endsWith('/rpc/monitor_shared_push_status')) {
+      assert.deepEqual(body, {p_user: user, p_endpoint: pushSubscription.endpoint}); return {...sharedEnabled, delivery};
+    }
+  });
+  let generations = 0;
+  globalThis.fixturePushRequest = (sub, payload, options) => {
+    generations++; assert.deepEqual(sub, pushSubscription);
+    assert.equal(options.TTL, 300); assert.equal(options.urgency, 'normal'); assert.equal(options.topic, id.replaceAll('-', ''));
+    assert.equal(options.vapidDetails.subject, 'https://test.retrade-uk.com');
+    return {endpoint: sub.endpoint, body: payload, headers: {}};
+  };
+  const response = await post({op: 'sharedPushTest', endpoint: pushSubscription.endpoint});
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(result.ok, true); assert.deepEqual(result.delivery, delivery);
+  assert.match(result.message, /requested for this device/);
+  assert.equal(generations, 1);
+  assert.equal(calls.filter(call => call.path === '/fcm/send/fixture').length, 1);
+  assert(calls.every(call => !call.path.includes('monitor_push_claim') && !call.path.includes('candidates')
+    && !call.path.includes('monitor_recipes') && !call.path.includes('catalogue')));
+});
+
+test('shared test reports durable requests already claimed by a scheduler without claiming other work', async () => {
+  const calls = transport((path, body) => {
+    if (path === '/auth/v1/user') return {id: user};
+    if (path.endsWith('/rpc/monitor_config')) return config;
+    if (path.endsWith('/rpc/monitor_shared_push_test')) return {jobId: id};
+    if (path.endsWith('/rpc/monitor_shared_push_claim')) {assert.deepEqual(body, {p_limit: 1, p_only: id}); return [];}
+    if (path.endsWith('/rpc/monitor_shared_push_status')) return {...sharedEnabled, delivery: {state: 'sending'}};
+  });
+  const response = await post({op: 'sharedPushTest', endpoint: pushSubscription.endpoint});
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(result.ok, true); assert.equal(result.delivery.state, 'sending');
+  assert(!calls.some(call => call.path.includes('dispatch') || call.path.includes('candidates') || call.path.includes('/fcm/')));
+});
+
+test('shared test rate limiting and disabled devices stop before configuration or provider work', async () => {
+  let outcome = {jobId: null, rateLimited: true, retryAt: '2026-12-04T18:31:00Z'};
+  const calls = transport(path => {
+    if (path === '/auth/v1/user') return {id: user, is_anonymous: true};
+    if (path.endsWith('/rpc/monitor_shared_push_test')) return outcome;
+  });
+  const limited = await post({op: 'sharedPushTest', endpoint: pushSubscription.endpoint});
+  assert.equal(limited.status, 429);
+  assert.deepEqual(await limited.json(), {error: 'Please wait before sending another test.', retryAt: outcome.retryAt});
+  outcome = {jobId: null};
+  const disabled = await post({op: 'sharedPushTest', endpoint: pushSubscription.endpoint});
+  assert.equal(disabled.status, 409);
+  assert.deepEqual(await disabled.json(), {error: 'Enable shared listing alerts on this device first.'});
+  assert(calls.every(call => call.path === '/auth/v1/user' || call.path.endsWith('/rpc/monitor_shared_push_test')));
+});
+
+test('push receipts preserve the personal wire, route explicit shared receipts and reject unknown channels', async () => {
+  const calls = transport((path, body) => {
+    assert(['/rest/v1/rpc/monitor_push_receipt', '/rest/v1/rpc/monitor_shared_push_receipt'].includes(path));
+    assert.deepEqual(body, {p_id: id, p_token: user, p_status: 'displayed'}); return null;
+  });
+  const base = {op: 'pushReceipt', id, token: user, status: 'displayed'};
+  assert.equal((await post(base, false)).status, 200);
+  assert.equal((await post({...base, channel: 'shared'}, false)).status, 200);
+  for (const channel of ['personal', 'other', null, 1])
+    assert.equal((await post({...base, channel}, false)).status, 400);
+  assert.equal((await post({...base, channel: 'shared', token: 'invalid'}, false)).status, 400);
+  assert.deepEqual(calls.map(call => call.path), ['/rest/v1/rpc/monitor_push_receipt', '/rest/v1/rpc/monitor_shared_push_receipt']);
+});
+
+test('personal test keeps its existing queue and does not trigger shared-audience work', async () => {
+  const calls = transport(path => {
+    if (path === '/auth/v1/user') return {id: user};
+    if (path.startsWith('/rest/v1/monitor_push_subscriptions?')) return [{id, user_id: user}];
+    if (path.startsWith('/rest/v1/monitor_outbox?')) return [];
+    if (path === '/rest/v1/monitor_outbox') return [{id}];
+    if (path.endsWith('/rpc/monitor_config')) return config;
+    if (path.endsWith('/rpc/monitor_push_claim')) return [];
+    if (path.endsWith('/rpc/monitor_push_status')) return [];
+  });
+  assert.equal((await post({op: 'testPush', endpoint: pushSubscription.endpoint})).status, 200);
+  assert.equal(calls.filter(call => call.path.endsWith('/rpc/monitor_push_claim')).length, 1);
+  assert(!calls.some(call => call.path.includes('shared_push')));
 });
