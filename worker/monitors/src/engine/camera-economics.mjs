@@ -54,6 +54,8 @@ const modelPatterns = cameraMarket.models.map(model => ({
 }));
 const patternsByModel = new Map(modelPatterns.map(entry => [entry.model.id, entry]));
 const knownBrands = new Set(modelPatterns.map(entry => entry.brand));
+const brandPatterns = [...knownBrands].map(brand => ({ brand, pattern: phrasePattern(brand) }));
+brandPatterns.push({ brand: 'canon', pattern: /(?:^| )(?:eos(?= |r?\d)|(?:rebel|kiss)(?= |$))/g });
 const ambiguousPatterns = cameraMarket.ambiguousFamilies.flatMap(family =>
   family.aliases.map(alias => phrasePattern(alias, '')));
 function positions(text, pattern) {
@@ -83,6 +85,23 @@ function foundModels(text) {
 function uniqueModels(matches) {
   return [...new Map(matches.map(match => [match.model.id, match.model])).values()];
 }
+function identityMatches(text, matches, listedBrand) {
+  if (!matches.length) return matches;
+  const brands = brandPatterns.flatMap(({ brand, pattern }) =>
+    positions(text, pattern).map(position => ({ ...position, brand })))
+    .sort((left, right) => left.start - right.start);
+  return matches.filter(match => {
+    const expected = patternsByModel.get(match.model.id).brand;
+    const preceding = brands.findLast(entry => entry.start <= match.start);
+    // A brand on an included accessory does not name a later, separate camera.
+    const adjacent = preceding && !/\b(?:with|and|plus|includes?|including)\b/.test(text.slice(preceding.end, match.start))
+      ? preceding.brand : null;
+    if (adjacent) return adjacent === expected;
+    // Missing or mistagged seller metadata must not hide an explicitly named camera.
+    if (brands.some(entry => entry.brand === expected)) return true;
+    return !knownBrands.has(listedBrand) || listedBrand === expected;
+  });
+}
 function unnegated(text, pattern) {
   return positions(text, pattern).some(({ start }) => {
     const prefix = text.slice(Math.max(0, start - 36), start).trim();
@@ -97,6 +116,37 @@ const defectPatterns = DEFECT_TERMS.map(term => ({ term, pattern: phrasePattern(
 const workingPatterns = ['fully working', 'tested working', 'tested and working', 'good working order',
   'all functions work'].map(term => phrasePattern(term));
 const ACCESSORY = /\b(?:battery|batteries|charger|charging dock|case|bag|strap|screen protector|body cap|lens cap|battery grip|manual|instruction book|user guide|remote control|remote switch|eyecup)\b/;
+const SUPPORT_ACCESSORY = /\b(?:flash(?:gun)?s?|speedlites?|speedlights?|tripods?|monopods?)\b/i;
+function includesCameraAfter(title, matches, accessoryStart) {
+  return matches.some(match => {
+    if (match.start <= accessoryStart) return false;
+    const between = title.slice(accessoryStart, match.start);
+    if (/\b(?:for|fits|compatible|replacement)\b/.test(between)
+      || !/\b(?:with|and|plus|includes?|including)\b/.test(between)) return false;
+    return /^ (?:(?:digital|dslr|slr|mirrorless) )?(?:camera|body|kit)\b/.test(title.slice(match.end));
+  });
+}
+function standaloneSupportAccessory(title, matches, rawTitle) {
+  const accessory = SUPPORT_ACCESSORY.exec(title);
+  if (!accessory) return false;
+  const before = title.slice(0, accessory.index);
+  const rawAccessory = SUPPORT_ACCESSORY.exec(rawTitle);
+  const punctuatedCamera = rawAccessory && /\b(?:camera|body(?:\s+only)?|kit)\s*[,;]\s*/i.test(rawTitle.slice(0, rawAccessory.index));
+  // A built-in/absent flash is a camera feature or fault, not a separate product.
+  if (matches.some(match => match.end <= accessory.index)
+    && /\b(?:built in|pop up|integrated|internal|no|without) $/.test(before)) return false;
+  const bundled = matches.some(match => {
+    if (match.end <= accessory.index) {
+      const between = title.slice(match.end, accessory.index);
+      return /\b(?:with|and|plus|includes?|including|bundle)\b/.test(between)
+        || (punctuatedCamera && /\b(?:camera|body|kit)\b/.test(between));
+    }
+    return false;
+  });
+  // Keep clearly described cameras outside the recognition catalogue in review.
+  const unknownCameraBundle = /\b(?:camera|body|kit) (?:with|and|plus|includes?|including)\b/.test(before);
+  return !bundled && !unknownCameraBundle && !includesCameraAfter(title, matches, accessory.index);
+}
 function conflictingProductContext(title, matches) {
   // A model number can belong to lighting equipment or a vehicle manual.
   // Conjunctions can occur inside those product names, so inspect the full title.
@@ -118,8 +168,9 @@ function conflictingProductContext(title, matches) {
     return !/^(?: only)? (?:compatible|light|lighting|manual|guide|case|bag|strap|mount|adapter|battery|charger|cap)\b/.test(suffix.slice(camera[0].length));
   });
 }
-function accessoryOnly(title, matches) {
+function accessoryOnly(title, matches, rawTitle) {
   const firstModel = matches.reduce((min, match) => Math.min(min, match.start), Infinity);
+  if (standaloneSupportAccessory(title, matches, rawTitle)) return true;
   if (conflictingProductContext(title, matches)) return true;
   if (/\b(?:nvidia|quadro|graphics card|graphics processor|gpu)\b/.test(title)) return true;
   if (/\b(?:camera bag|camera case|camera strap|camera manual|camera cover)\b/.test(title)) {
@@ -131,7 +182,8 @@ function accessoryOnly(title, matches) {
   if (/\b(?:box only|empty box|no camera included|camera not included)\b/.test(title)) return true;
   const compatibility = /\b(?:for|fits|compatible with|replacement for)\b/.exec(title);
   if (ACCESSORY.test(title) && compatibility && firstModel > compatibility.index) return true;
-  if (/^(?:(?:canon|sony|nikon|panasonic|olympus|fujifilm|ricoh)\s+)?(?:genuine |original |replacement |new )*(?:battery|batteries|charger|case|bag|strap|manual|screen protector|body cap|lens cap|battery grip)\b/.test(title)) return true;
+  if (/^(?:(?:canon|sony|nikon|panasonic|olympus|fujifilm|ricoh)\s+)?(?:genuine |original |replacement |new )*(?:battery|batteries|charger|case|bag|strap|manual|screen protector|body cap|lens cap|battery grip)\b/.test(title)
+    && !includesCameraAfter(title, matches, 0)) return true;
   if (/^(?:canon )?ef(?: s)? \d|^(?:sony )?(?:sel\d|fe \d)|^(?:nikon )?(?:nikkor|af s nikkor)\b/.test(title)) return true;
   const descriptor = /\b(?:screen protector|body cap|lens cap|battery grip|battery charger|remote control|user guide)\b/.exec(title);
   if (descriptor) {
@@ -141,7 +193,8 @@ function accessoryOnly(title, matches) {
   }
   const accessory = ACCESSORY.exec(title);
   if (accessory && firstModel < accessory.index
-    && !/\b(?:with|includes?|including|and|plus|camera|body)\b/.test(title.slice(0, accessory.index))) return true;
+    && !/\b(?:with|includes?|including|and|plus|camera|body|no|without)\b/.test(title.slice(0, accessory.index))
+    && !/^ (?:missing|not included)\b/.test(title.slice(accessory.index + accessory[0].length))) return true;
   return /\blens(?:es)?\b/.test(title) && compatibility !== null && firstModel > compatibility.index;
 }
 function configurationFor(model, title, description) {
@@ -169,17 +222,22 @@ function configurationFor(model, title, description) {
 export function classifyCamera(listing = {}) {
   const title = normalize(listing.title);
   const description = normalize(listing.description);
+  const brand = normalize(listing.brand);
   const titleMatches = foundModels(title);
   const base = { status: 'review', reason: 'unknown_model', modelId: null, modelIds: [],
     model: null, configuration: 'unknown', matchSource: null, confidence: 'unknown',
     warnings: [], riskTerms: [], testedWorking: false };
-  if (accessoryOnly(title, titleMatches)) {
+  if (accessoryOnly(title, titleMatches, String(listing.title ?? ''))) {
     return { ...base, status: 'reject', reason: 'accessory_or_non_camera', warnings: ['accessory_only'] };
   }
-  const titleModels = uniqueModels(titleMatches);
-  const descriptionModels = uniqueModels(foundModels(description));
-  const selected = titleModels.length ? titleModels : descriptionModels;
-  const matchSource = titleModels.length ? 'title' : descriptionModels.length ? 'description' : null;
+  const descriptionMatches = foundModels(description);
+  const titleModels = uniqueModels(identityMatches(title, titleMatches, brand));
+  const descriptionModels = uniqueModels(identityMatches(description, descriptionMatches, brand));
+  const selected = titleMatches.length ? titleModels : descriptionModels;
+  const matchSource = titleMatches.length ? 'title' : descriptionMatches.length ? 'description' : null;
+  if (!selected.length && (titleMatches.length || descriptionMatches.length)) {
+    return { ...base, reason: 'brand_conflict', matchSource, warnings: ['brand_conflict'] };
+  }
   if (selected.length !== 1) {
     const family = ambiguousPatterns.some(pattern => pattern.test(title + ' ' + description));
     const excluded = modelPatterns.some(entry => entry.excluded.some(pattern => pattern.test(title)));
@@ -200,7 +258,6 @@ export function classifyCamera(listing = {}) {
   if (/\b(?:no battery|without battery|battery missing|battery not included)\b/.test(text)) warnings.push('missing_battery');
   if (/\b(?:read description|read desc|see description|see desc)\b/.test(title)) warnings.push('description_review_requested');
   if (/\b(?:japanese only|japan only|japanese menu|japanese language)\b/.test(text)) warnings.push('language_variant');
-  const brand = normalize(listing.brand);
   if (knownBrands.has(brand) && brand !== patternsByModel.get(model.id).brand) warnings.push('brand_conflict');
   const testedWorking = workingPatterns.some(pattern => unnegated(text, pattern));
   if (!testedWorking && listing.condition !== 'new') warnings.push('working_condition_unconfirmed');

@@ -1,7 +1,7 @@
 /* Runtime asset contract. Ordered classic scripts: do not alphabetise.
  * Shared by the browser loader, service worker and validation tools. */
 globalThis.RT_ASSETS = Object.freeze({
-  "build": "20261203-monitor-comparison-staging",
+  "build": "20261204-monitor-fast-finds-staging",
   "environment": "staging",
   "entry": [
     "src/platform/local-recovery.js",

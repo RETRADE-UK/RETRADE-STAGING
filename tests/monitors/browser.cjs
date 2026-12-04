@@ -3,6 +3,7 @@ const screenshotPrefix = require("node:path").join(require("node:os").tmpdir(), 
 const { chromium, webkit } = require("playwright");
 const useWebkit = process.argv.includes('--webkit');
 const { open, settled } = require("../startup-browser.cjs");
+const checkFreshness = require("./freshness-browser.cjs");
 (async () => {
   const { preset } = await import(
     "../../worker/monitors/src/service-validation.mjs"
@@ -475,6 +476,7 @@ const { open, settled } = require("../startup-browser.cjs");
       assert.equal(await page.locator("#p-monitors").textContent(), "");
       assert.deepEqual(errors, []);
       await context.close();
+      await checkFreshness(browser, mobile);
       console.log(
         "Monitor browser " +
           (mobile ? "mobile" : "desktop") +
