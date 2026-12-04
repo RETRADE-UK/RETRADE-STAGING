@@ -109,6 +109,7 @@
       preview = false,
       historyRows = [], historyCursor = null, historyExpanded = false, historyFilter = "all", historyQuery = "", historyToken = 0,
       newFindsAvailable = false,
+      feedModeApplied = null,
       sampleObservedAt = null, sessionBusy = false, sessionSerial = 0, sessionRetryAt = null,
       timer = null, connectionTimer = null,
       dialog = null, dialogSerial = 0, settingsReadSerial = 0;
@@ -117,6 +118,7 @@
     var $ = function (s) {
       return root.querySelector(s);
     };
+    $('[data-action="new"]').disabled = true;
     // Finds lead in DOM and visual order at every width.
     var nav = document.createElement("div");
     nav.className = "monitor-navigation"; nav.setAttribute("role", "navigation"); nav.setAttribute("aria-label", "Monitor workspace");
@@ -172,7 +174,7 @@
       }
     }
     connection.querySelector('[data-connection="sample"]').onclick = async function() {
-      if (sessionBusy || connectionBusy || !current()) return;
+      if (!data || isDemoFeed() || sessionBusy || connectionBusy || !current()) return;
       ++refreshToken;
       var serial = ++sessionSerial; sessionBusy = true; connectionControls();
       persistent.querySelector('.monitor-persistent-result').textContent = 'Checking the selected search…';
@@ -190,7 +192,7 @@
       finally {sessionBusy = false;if(alive) connectionControls();}
     };
     persistent.querySelector('[data-connection="automatic"]').onclick = async function() {
-      if(connectionBusy || sessionBusy) return;
+      if(!data || isDemoFeed() || connectionBusy || sessionBusy) return;
       ++refreshToken;
       connectionBusy=true;connectionOperation='automatic';connectionControls();
       try {
@@ -250,7 +252,11 @@
     tools.appendChild(finds.querySelector(".monitor-section-title")); tools.querySelector("h2").remove();
     tools.appendChild($(".monitor-comparison")); connection.appendChild(tools);
     var more = document.createElement("button"); more.className = "btn btn-secondary monitor-load-more"; more.dataset.action = "more"; more.textContent = "Load older finds"; more.hidden = true; finds.appendChild(more);
+    function isDemoFeed() {
+      return !!(data && data.anonymous === true && data.demoFeed && data.demoFeed.enabled === true && data.demoFeed.readOnly === true);
+    }
     function showSection(name) {
+      if (isDemoFeed() && name !== "finds") return;
       root.querySelectorAll("[data-panel]").forEach(function(el) {el.hidden = el.dataset.panel !== name;});
       nav.querySelectorAll('[data-action="section"]').forEach(function(el) {
         el.classList.toggle("is-active", el.dataset.section === name);
@@ -278,7 +284,7 @@
       setNewFindsAvailable(false);
       lastFeed = null;
       comparison = null;
-      $(".monitor-feed").innerHTML = '<p role="status">Loading this monitor…</p>';
+      $(".monitor-feed").innerHTML = '<p role="status">' + (isDemoFeed() ? 'Loading live camera finds…' : 'Loading this monitor…') + '</p>';
       $(".monitor-feed-note").textContent = "";
       $(".monitor-stats").replaceChildren();
       $(".monitor-comparison-rows").replaceChildren();
@@ -294,9 +300,53 @@
       clearFeed();
     }
     function controls() {
-      var signature = JSON.stringify([data, selected, sampleObservedAt]);
+      var demo = isDemoFeed();
+      var signature = JSON.stringify([data, selected, sampleObservedAt, demo ? Math.floor(Date.now() / 60000) : null]);
       if (signature === lastControls) return;
       lastControls = signature;
+      if (feedModeApplied !== demo) {
+        feedModeApplied = demo;
+        $(".monitor-header h1").textContent = demo ? "Live camera finds" : "Monitors";
+        $(".monitor-header p").textContent = demo
+          ? "Read-only shared staging feed. Browse recent public Vinted listings found by RETRADE. Sign in with a registered staging account to manage your own searches and alerts."
+          : "Only matching items. Your tiers, your rules.";
+        $(".monitor-eyebrow").textContent = demo ? "VINTED UK · SHARED STAGING PREVIEW" : "VINTED UK · STAGING";
+        $(".monitor-health").setAttribute("aria-label", demo ? "Shared feed status" : "Source status");
+        $('[data-action="new"]').hidden = demo;
+        $('[data-action="new"]').disabled = demo;
+        nav.querySelectorAll('[data-action="section"]').forEach(function(button) {
+          button.hidden = demo && button.dataset.section !== "finds";
+          button.disabled = demo && button.dataset.section !== "finds";
+        });
+        $(".monitor-picker").closest("label").hidden = demo;
+        toolbar.style.gridTemplateColumns = demo ? "minmax(0, 1fr)" : "";
+        root.querySelectorAll('[data-action="filter"]').forEach(function(button) {
+          button.hidden = demo && button.dataset.filter !== "all";
+          button.disabled = demo && button.dataset.filter !== "all";
+          if (button.dataset.filter === "all") button.textContent = demo ? "All finds" : "All matches";
+        });
+        tools.hidden = demo; alerts.hidden = demo; settingsFiles.hidden = demo;
+        if (demo) { $(".monitor-list").replaceChildren(); showSection("finds"); }
+      }
+      if (demo) {
+        var source = data.source || {}, checked = Date.parse(source.checkedAt), age = Date.now() - checked;
+        var state = source.status || "blocked";
+        if (state === "ready" && (!Number.isFinite(checked) || age > 180000)) state = "degraded";
+        var title = state === "ready" ? "Shared feed is updating"
+          : state === "paused" ? "Shared collection is paused"
+          : state === "degraded" || state === "rate_limited" ? "Shared updates are delayed"
+          : state === "starting" ? "Shared collection is starting"
+          : "Shared feed is unavailable";
+        var minutes = Number.isFinite(age) ? Math.max(0, Math.floor(age / 60000)) : null;
+        var ageText = minutes === null ? "" : minutes < 1 ? "just now" : minutes < 60 ? minutes + " min ago" : minutes < 1440 ? Math.floor(minutes / 60) + " hr ago" : Math.floor(minutes / 1440) + (minutes < 2880 ? " day ago" : " days ago");
+        var health = $(".monitor-health");
+        health.classList.remove("skeleton"); health.dataset.state = state; health.setAttribute("aria-label", "Shared feed status");
+        health.innerHTML = '<span class="monitor-dot"></span><div><strong>' + esc(title) + '</strong><p>' +
+          esc(source.message || "Collection status is not available. Retained finds may still be browsed below.") + '</p><small>Last successful collection: ' +
+          esc(Number.isFinite(checked) ? time(source.checkedAt) + " · " + ageText : "Not yet") +
+          (source.retryAt ? " · Next attempt " + esc(time(source.retryAt)) : "") + '</small></div>';
+        return;
+      }
       var focus = document.activeElement;
       var focusAction = focus && focus.dataset && focus.dataset.action;
       var focusId = focus && focus.dataset && focus.dataset.id;
@@ -411,7 +461,7 @@
     }
     // Clock-only updates never rebuild fields, move focus or make network requests.
     function connectionActions() {
-      if (!data) return;
+      if (!data || isDemoFeed()) return;
       var c = data.connection || {state:'disconnected',stored:false};
       var busy = connectionBusy || sessionBusy || c.state === 'testing';
       var retry = Math.max(Date.parse(c.retryAt) || 0, Date.parse(c.checkRetryAt) || 0, Date.parse(sessionRetryAt) || 0);
@@ -435,6 +485,7 @@
       if (!hasSearch && !busy) { wait.hidden = false; wait.textContent = 'Create a monitor in the Monitors tab before checking access.'; }
     }
     function connectionControls() {
+      if (isDemoFeed()) return;
       var supported = !!(data.capabilities && data.capabilities.publicCatalogue) && !data.anonymous;
       persistent.hidden = !supported;
       var c = data.connection || {state:'disconnected',stored:false};
@@ -497,7 +548,10 @@
         // flight owns its history response, even if that response already ended.
         var updateHistory = !background || (!historyRequests && historyToken === historyAtStart);
         data = result;
-        if (!selected || !current() || current().archived) {
+        if (isDemoFeed()) {
+          // A local view identity only: never sent as an owner or monitor ID.
+          if (selected !== "shared-staging-preview") select("shared-staging-preview");
+        } else if (!selected || !current() || current().archived) {
           var first = data.monitors.find(function(m) {return !m.archived && !m.recipe.setupRequired;}) || data.monitors.find(function(m) {return !m.archived;}) || data.monitors[0];
           select(first && first.id);
         }
@@ -508,8 +562,12 @@
           else await loadHistory(false);
         }
         if (!alive || token !== refreshToken) return;
+        if (isDemoFeed()) return;
         await deviceStatus();
         if (alive && token === refreshToken && $(".monitor-tools").open) await loadFeed();
+      } catch (error) {
+        if (alive && token === refreshToken && isDemoFeed()) controls();
+        throw error;
       } finally {
         --refreshRequests;
       }
@@ -521,6 +579,7 @@
       return refresh(true).catch(function (e) { if (token === refreshToken) message(e.message, true); });
     }
     async function deviceStatus() {
+      if (isDemoFeed()) return;
       var sub = null, ready = false;
       var note = data.anonymous ? "Sign in with a registered staging account to enable push." : "Notifications are not enabled on this device.";
       try {
@@ -544,7 +603,13 @@
       ++historyRequests;
       var result;
       try {
-        result = await api.request("history", {id:id, filter:historyFilter, query:historyQuery, cursor:more ? historyCursor : null});
+        result = await historyRequest(more ? historyCursor : null);
+      } catch (error) {
+        if (alive && token === historyToken && id === selected && isDemoFeed() && !historyRows.length) {
+          $(".monitor-feed").innerHTML = '<p role="status">Could not load live camera finds. Use Refresh to try again.</p>';
+          lastFeed = null;
+        }
+        throw error;
       } finally { --historyRequests; }
       if (!alive || token !== historyToken || id !== selected || preview) return null;
       var matches = result.rows.filter(function(row) { return row.result && row.result.status === "match"; });
@@ -554,19 +619,26 @@
       historyCursor = result.nextCursor;
       historyRows.forEach(function(row) { if(row.listing.captureMode === "session_check" && (!sampleObservedAt || Date.parse(row.observed_at) > Date.parse(sampleObservedAt))) sampleObservedAt = row.observed_at; });
       controls();
-      $(".monitor-feed-note").textContent = historyRows.length + (historyCursor ? "+" : "") + (historyRows.length === 1 && !historyCursor ? " match" : " matches") + " · current tier rules" + (historyQuery ? ' · Search: “' + historyQuery + '”' : ' · saved to your account');
+      $(".monitor-feed-note").textContent = historyRows.length + (historyCursor ? "+" : "") +
+        (isDemoFeed() ? (historyRows.length === 1 && !historyCursor ? " public listing" : " public listings") + " · shared staging preview" : (historyRows.length === 1 && !historyCursor ? " match" : " matches") + " · current tier rules") +
+        (historyQuery ? ' · Search: “' + historyQuery + '”' : isDemoFeed() ? " · read only" : ' · saved to your account');
       $('[data-action="more"]').hidden = !historyCursor;
-      var signature = JSON.stringify([id,historyFilter,historyRows]);
+      var signature = JSON.stringify([id,historyFilter,historyRows,isDemoFeed() ? !!historyCursor : null]);
       if (signature === lastFeed) return token;
       var expanded = Array.from($(".monitor-feed").querySelectorAll(".monitor-listing details[open]")).map(function(el) {return el.closest("[data-listing]").dataset.listing + ":" + el.className;});
       var focus = document.activeElement, focusId = focus && focus.dataset.listing, focusAction = focus && focus.dataset.action;
       cards(historyRows,false); lastFeed = signature;
       $(".monitor-feed").querySelectorAll(".monitor-listing details").forEach(function(el) {el.open = expanded.includes(el.closest("[data-listing]").dataset.listing + ":" + el.className);});
       if (focusId) {
-        var next = Array.from($(".monitor-feed").querySelectorAll("[data-action]")).find(function(el) {return el.dataset.listing === focusId && el.dataset.action === focusAction;});
+        var next = Array.from($(".monitor-feed").querySelectorAll("[data-action], a[data-listing]")).find(function(el) {return el.dataset.listing === focusId && el.dataset.action === focusAction;});
         if(next) next.focus({preventScroll:true});
       }
       return token;
+    }
+    function historyRequest(cursor) {
+      return isDemoFeed()
+        ? api.request("demoHistory", {query:historyQuery, cursor:cursor})
+        : api.request("history", {id:selected, filter:historyFilter, query:historyQuery, cursor:cursor});
     }
     async function checkHistoryHead() {
       if (!selected || preview || !historyExpanded || historyRequests) return;
@@ -574,7 +646,7 @@
       ++historyRequests;
       var result;
       try {
-        result = await api.request("history", {id:id, filter:historyFilter, query:historyQuery, cursor:null});
+        result = await historyRequest(null);
       } finally { --historyRequests; }
       if (!alive || token !== historyToken || id !== selected || preview || !historyExpanded) return;
       var visibleIds = new Set(historyRows.map(function(row) { return row.listing.id; }));
@@ -613,11 +685,14 @@
         (opportunity && opportunity.economicStatus === 'provisional_estimate' ? '<p>This estimate uses assumptions that still need checking.</p>' : '') + '</section>';
     }
     function cards(rows, isPreview) {
+      var demo = isDemoFeed();
       if (!isPreview) rows = rows.filter(function(row) { return row.result && row.result.status === "match"; });
       if (!rows.length) {
         $(".monitor-feed").innerHTML =
           '<div class="monitor-empty"><div class="monitor-radar" aria-hidden="true">◎</div><h3>No finds to show</h3><p>' +
-          (historyQuery ? "No matches for this search. Try a different model, title or listing ID." :
+          (demo && historyCursor ? "No eligible camera listings on this page. Load older finds to continue through the shared feed." :
+            historyQuery ? "No matches for this search. Try a different model, title or listing ID." :
+            demo ? "No recent listings are available in the shared staging feed. The source status above shows when collection last succeeded." :
             historyFilter === "saved" ? "Save listings to keep a shortlist here. This saves in RETRADE, not in your Vinted favourites." :
             historyFilter === "new" ? "You have no unread confirmed matches." :
             data.source.status === "blocked" ? "Your searches are saved, but the live listing source is not connected. No items have been invented or imported from Discord." :
@@ -647,6 +722,7 @@
             '<div><div class="monitor-section-title"><span class="monitor-state">' +
             (isPreview
               ? "Example · not a live listing"
+              : demo ? "Public listing · read-only preview"
               : l.captureMode === "session_check"
                 ? (row.result.status === "pending" ? "Connection sample · needs details" : "Connection sample · no alert")
               : row.baseline
@@ -662,7 +738,7 @@
             esc(l.brand || "Brand unknown") +
             " · " +
             esc(l.condition || "Condition unknown") +
-            '</p><p class="monitor-meta">Seller ' +
+            '</p>' + (demo ? '' : '<p class="monitor-meta">Seller ' +
             esc((l.seller && l.seller.username) || "unknown") +
             " · " +
             esc(
@@ -676,8 +752,8 @@
                 ? l.seller.reviews + " reviews"
                 : "Review count unknown",
             ) +
-            '</p>' + opportunitySummary(row.result) + '<details class="monitor-item-details"><summary>Description &amp; photos</summary><p>' +
-            esc(l.description || "Description not supplied by the catalogue.") +
+            '</p>') + opportunitySummary(row.result) + '<details class="monitor-item-details"><summary>' + (demo ? 'Photos &amp; listing details' : 'Description &amp; photos') + '</summary><p>' +
+            esc(demo ? "Open Vinted for the full description and current availability." : l.description || "Description not supplied by the catalogue.") +
             '</p><p class="monitor-meta">Buyer fee and delivery: not verified. Check availability and the final total on Vinted.</p>' +
             (photos.length > 1 ? '<details class="monitor-gallery"><summary>' + photos.length + ' listing photos</summary><div>' + photos.map(function (src) {
               return '<img loading="lazy" referrerpolicy="no-referrer" alt="Listing photo" src="' + esc(src) + '">';
@@ -692,12 +768,13 @@
             '<div class="monitor-item-actions"><small>' +
             (isPreview
               ? "Preview only"
+              : demo ? "Found " + esc(time(row.observed_at))
               : (row.result.status === "match" ? "Confirmed " + esc(time(row.confirmed_at || row.observed_at)) : "First seen " + esc(time(row.observed_at)))) +
             "</small>" +
             (id && !isPreview
-              ? '<a class="btn btn-primary" data-action="view-item" data-listing="' + id + '" target="_blank" rel="noopener noreferrer" href="https://www.vinted.co.uk/items/' +
+              ? '<a class="btn btn-primary"' + (demo ? '' : ' data-action="view-item"') + ' data-listing="' + id + '" target="_blank" rel="noopener noreferrer" href="https://www.vinted.co.uk/items/' +
                 id +
-                '">View on Vinted ↗</a><button class="btn btn-secondary" data-action="save-item" data-listing="' + id + '" aria-pressed="' + !!row.saved + '">' + (row.saved ? 'Saved' : 'Save') + '</button><button class="btn btn-secondary" data-action="read-item" data-listing="' + id + '">' + (row.read_at ? 'Mark unread' : 'Mark read') + '</button>'
+                '">View on Vinted ↗</a>' + (demo ? '' : '<button class="btn btn-secondary" data-action="save-item" data-listing="' + id + '" aria-pressed="' + !!row.saved + '">' + (row.saved ? 'Saved' : 'Save') + '</button><button class="btn btn-secondary" data-action="read-item" data-listing="' + id + '">' + (row.read_at ? 'Mark unread' : 'Mark read') + '</button>')
               : "") +
             "</div></div></article>"
           );
@@ -766,7 +843,7 @@
       setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
     }
     async function loadFeed() {
-      if (!selected || preview) return;
+      if (isDemoFeed() || !selected || preview) return;
       var token = ++feedToken,
         id = selected;
       var result = await api.request("feed", { id: id });
@@ -774,6 +851,7 @@
       stats(result);
     }
     function examples() {
+      if (isDemoFeed()) return;
       preview = !preview;
       lastFeed = null;
       ++feedToken; ++historyToken;
@@ -894,6 +972,7 @@
       };
     }
     settingsFiles.querySelector('input[type="file"]').onchange = async function (event) {
+      if (!data || isDemoFeed()) return;
       var file = event.target.files && event.target.files[0];
       var serial = ++settingsReadSerial, expectedDialog = dialogSerial;
       event.target.value = '';
@@ -1148,6 +1227,13 @@
       var b = event.target.closest("[data-action]");
       if (!b) return;
       if (!data && b.dataset.action !== "refresh") return;
+      // Hidden owner controls remain inert even if dispatched programmatically.
+      // Public listing links have no data-action and never write read state.
+      if (isDemoFeed() && (
+        !["section", "refresh", "search-toggle", "filter", "more", "new-finds"].includes(b.dataset.action) ||
+        (b.dataset.action === "section" && b.dataset.section !== "finds") ||
+        (b.dataset.action === "filter" && b.dataset.filter !== "all")
+      )) { event.preventDefault(); return; }
       var action = b.dataset.action,
         actionNumber = ++actionSerial,
         m = data && data.monitors.find(function (x) {
@@ -1202,7 +1288,7 @@
         if (action === "export-settings") exportSettings();
         if (action === "import-settings") settingsFiles.querySelector('input[type="file"]').click();
         if (action === "camera-presets") await cameraStarterPreview();
-        if (action === "refresh") { message(""); historyCursor = null; historyExpanded = false; await refresh(); if(actionNumber === actionSerial) message("Monitors refreshed."); }
+        if (action === "refresh") { message(""); historyCursor = null; historyExpanded = false; await refresh(); if(actionNumber === actionSerial) message(isDemoFeed() ? "Live camera finds refreshed." : "Monitors refreshed."); }
         if (["push", "test", "test-all", "test-local", "unpush"].includes(action)) await push(action);
         if (action === "toggle" || action === "archive" || action === "alerts-toggle") {
           await api.request(
@@ -1224,11 +1310,13 @@
       }
     };
     $(".monitor-session-form").elements.monitor.onchange = async function(event) {
+      if (!data || isDemoFeed()) return;
       select(event.target.value); controls(); connectionControls();
       try {await loadHistory(false);} catch(e) {message(e.message,true);}
     };
     $(".monitor-session-form").onsubmit = function(event) { event.preventDefault(); };
     $(".monitor-picker").onchange = async function(event) {
+      if (!data || isDemoFeed()) return;
       select(event.target.value); controls(); connectionControls();
       try {await loadHistory(false);} catch(e) {message(e.message,true);}
     };
@@ -1237,9 +1325,10 @@
       $('[data-action="preview"]').textContent = "Preview example cards";
       try {await loadHistory(false);} catch(e) {message(e.message,true);}
     };
-    $(".monitor-tools").ontoggle = function() {if (this.open && data) loadFeed().catch(function(e) {message(e.message,true);});};
+    $(".monitor-tools").ontoggle = function() {if (this.open && data && !isDemoFeed()) loadFeed().catch(function(e) {message(e.message,true);});};
     $(".monitor-compare-form").onsubmit = async function (event) {
       event.preventDefault();
+      if (!data || isDemoFeed()) return;
       var form = event.currentTarget,
         button = form.querySelector("button"),
         fd = new FormData(form);
@@ -1293,6 +1382,7 @@
     refresh().catch(function (e) {
       if (!alive) return;
       message(e.message, true);
+      if (isDemoFeed()) return;
       $(".monitor-health").classList.remove("skeleton");
       $(".monitor-health").textContent =
         "Could not load monitors. Use Refresh to try again.";

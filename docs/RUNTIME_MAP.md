@@ -1,3 +1,20 @@
+# Live monitor feed in staging test accounts — 4 December 2026
+
+`src/features/monitors/page.js` consumes the service-declared `demoFeed` mode
+for authenticated anonymous staging accounts. It reuses the history renderer,
+search, paging and refresh lifecycle while exposing only read-only listing
+actions. `cloud.js` retains its authenticated session and account-change fences.
+The service's separate `demoHistory` operation reads a service-only projection
+of explicitly approved source monitors; it never substitutes another owner into
+the personal history path. Private source configuration, strict public-field
+projection, deduplication and original expiry belong to the additive database
+migration. No extra collector, outbox or listing-copy store is introduced.
+
+The cache generation is `20261204-monitor-demo-feed-staging`; script order and
+the staging binding are unchanged. See
+`docs/features/monitors/DEMO_LIVE_FEED_2026-12-04.md` for the contract and release
+verification. The earlier generation below records the preceding release.
+
 # Monitor freshness and retention — 4 December 2026
 
 `src/features/monitors/page.js` owns visible-resume refreshes and the paginated

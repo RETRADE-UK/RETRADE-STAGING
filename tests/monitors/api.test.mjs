@@ -33,6 +33,16 @@ function transport(respond) {
   };
   return calls;
 }
+function demoRow(listingId = '123', title = 'Canon EOS 6D camera') {
+  const observed = new Date(Date.now() - 60000).toISOString();
+  return {
+    listing_id: listingId,
+    listing: {id: listingId, url: 'https://www.vinted.co.uk/items/' + listingId,
+      title, brand: 'Canon', currency: 'GBP', itemPricePence: 18000,
+      condition: 'good', imageUrls: ['https://images.vinted.net/public-camera.jpg'], observedAt: observed},
+    observed_at: observed, expires_at: new Date(Date.parse(observed) + 7 * 86400000).toISOString(),
+  };
+}
 test('saved-search parsing preserves filters and refuses unsupported facets before any provider request',async()=>{
  const calls=transport(path=>path==='/auth/v1/user'?{id:user}:undefined);
  const url='https://www.vinted.co.uk/catalog?catalog[]=3075&brand_ids[]=217414&status_ids[]=2&price_from=50.01&price_to=100&currency=GBP&order=newest_first';
@@ -189,6 +199,139 @@ test('status is read-only and retains server ownership scope', async () => {
   assert.equal(payload.source.status, 'blocked');
   assert.deepEqual(payload.cameraPolicy,{highSpendThresholdPence:30000,highSpendMinProfitPence:10000});
   assert(!calls.some(c => c.path.includes('monitor_save')));
+});
+test('anonymous demo bootstrap and status read only the public projection without seeding or account queries', async () => {
+  const checkedAt = '2026-12-04T16:50:03.615912+00:00';
+  const calls = transport(path => {
+    if (path === '/auth/v1/user') return {id: user, is_anonymous: true};
+    if (path.endsWith('/rpc/monitor_demo_feed_status')) return {
+      status: 'degraded', message: 'Some shared searches are paused or delayed.', checkedAt,
+      retryAt: null, owner_id: 'PRIVATE_OWNER', recipe: {private: 'PRIVATE_RULES'}, pushKey: 'PRIVATE_PUSH',
+    };
+  });
+  for (const op of ['bootstrap', 'status']) {
+    const response = await post({op});
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await response.json(), {
+      demoFeed: {enabled: true, readOnly: true}, monitors: [], anonymous: true,
+      source: {status: 'degraded', message: 'Some shared searches are paused or delayed.', checkedAt, retryAt: null},
+    });
+  }
+  assert.deepEqual(calls.map(c => c.path), [
+    '/auth/v1/user', '/rest/v1/rpc/monitor_demo_feed_status',
+    '/auth/v1/user', '/rest/v1/rpc/monitor_demo_feed_status',
+  ]);
+});
+test('demo history requires verified anonymous Auth and rejects caller-selected owners, sources and invalid cursors', async () => {
+  let anonymous = true;
+  const calls = transport(path => path === '/auth/v1/user' ? {
+    id: user, is_anonymous: anonymous, user_metadata: {staging_demo: true},
+  } : undefined);
+  assert.equal((await post({op: 'demoHistory', query: ''}, false)).status, 401);
+  assert.equal(calls.length, 0);
+  for (const extra of [
+    {user_id: 'foreign'}, {ownerId: user}, {id}, {monitorId: id}, {source: id}, {filter: 'saved'},
+    {query: 'x'.repeat(101)}, {query: null}, {cursor: []},
+    {cursor: {at: 'invalid', id: '1'}}, {cursor: {at: '2026-12-04T12:00:00Z', id: '0'}},
+    {cursor: {at: '2026-12-04T12:00:00Z', id: '1', owner: user}},
+  ]) assert.equal((await post({op: 'demoHistory', query: '', ...extra})).status, 400);
+  assert.equal((await post({op: 'bootstrap', user_id: 'foreign'})).status, 400);
+  anonymous = false;
+  assert.equal((await post({op: 'demoHistory', query: '', anonymous: true})).status, 403,
+    'Client flags and editable metadata cannot opt a registered account into another data path');
+  assert(calls.every(c => c.path === '/auth/v1/user'));
+});
+test('demo history exposes only public listing fields and independently unknown economics', async () => {
+  const row = demoRow();
+  row.owner_id = 'PRIVATE_OWNER'; row.monitor_id = id; row.saved = true;
+  row.read_at = 'PRIVATE_READ'; row.baseline = true;
+  row.result = {camera: {modelId: 'PRIVATE_MODEL'}, opportunity: {estimatedProfitPence: 999999, economicStatus: 'supported_estimate'}, private: 'PRIVATE_RESULT'};
+  row.listing.seller = {username: 'PRIVATE_SELLER'}; row.listing.description = 'PRIVATE_DESCRIPTION';
+  row.listing.url = 'https://private.example/PRIVATE_URL';
+  row.listing.imageUrls.push('http://images.vinted.net/not-https.jpg', 'https://images.vinted.net.attacker.test/private.jpg', 'https://secret@images.vinted.net/private.jpg');
+  const expired = demoRow('124'); expired.expires_at = new Date(Date.now() - 1000).toISOString();
+  const invalidMoney = demoRow('125'); invalidMoney.listing.itemPricePence = '18000';
+  const emptyTitle = demoRow('126', '   ');
+  const missingTitle = demoRow('127'); delete missingTitle.listing.title;
+  const calls = transport((path, body) => {
+    if (path === '/auth/v1/user') return {id: user, is_anonymous: true};
+    if (path.endsWith('/rpc/monitor_demo_history')) {
+      assert.deepEqual(body, {p_query: 'Canon', p_cursor: null});
+      return {rows: [row, expired, invalidMoney, emptyTitle, missingTitle], nextCursor: null, private: 'PRIVATE_ENVELOPE'};
+    }
+  });
+  const response = await post({op: 'demoHistory', query: 'Canon'});
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.deepEqual(Object.keys(result).sort(), ['nextCursor', 'rows']);
+  assert.equal(result.rows.length, 1);
+  const visible = result.rows[0];
+  assert.deepEqual(Object.keys(visible).sort(), ['expires_at', 'listing', 'listing_id', 'observed_at', 'result']);
+  assert.deepEqual(Object.keys(visible.listing).sort(), ['brand', 'condition', 'currency', 'id', 'imageUrls', 'itemPricePence', 'observedAt', 'title', 'url']);
+  assert.equal(visible.listing.url, 'https://www.vinted.co.uk/items/123');
+  assert.deepEqual(visible.listing.imageUrls, ['https://images.vinted.net/public-camera.jpg']);
+  assert.equal(visible.result.camera.modelId, 'canon_6d');
+  assert.equal(visible.result.opportunity.economicStatus, 'unknown');
+  assert.equal(visible.result.opportunity.estimatedProfitPence, null);
+  assert.equal(visible.result.opportunity.eligibleForProfitAlert, false);
+  assert(!JSON.stringify(result).includes('PRIVATE_'));
+  assert(!JSON.stringify(result).includes(id));
+  assert(calls.every(c => c.path === '/auth/v1/user' || c.path.endsWith('/rpc/monitor_demo_history')));
+});
+test('demo history advances past an entire accessory page without skipping the next camera or reusing owner classifications', async () => {
+  const nextCursor = {at: new Date(Date.now() - 60000).toISOString(), id: '500'};
+  const finalCursor = {at: new Date(Date.now() - 120000).toISOString(), id: '400'};
+  let pages = 0;
+  const calls = transport((path, body) => {
+    if (path === '/auth/v1/user') return {id: user, is_anonymous: true};
+    if (path.endsWith('/rpc/monitor_demo_history')) {
+      pages++;
+      assert.equal(body.p_query, '');
+      if (pages === 1) {
+        assert.equal(body.p_cursor, null);
+        return {rows: Array.from({length: 50}, (_, i) => {
+          const row = demoRow(String(600 - i), i % 2 ? 'Joby gorillapod' : 'Nikon sb-700');
+          row.listing.brand = i % 2 ? 'JOBY' : 'Nikon';
+          return row;
+        }), nextCursor};
+      }
+      assert.deepEqual(body.p_cursor, nextCursor);
+      const camera = demoRow('499', 'Canon EOS 6D camera with Nikon SB-700');
+      const ricoh = demoRow('498', 'Ricoh FF-700D camera'); ricoh.listing.brand = 'Ricoh';
+      ricoh.result = {camera: {modelId: 'canon_700d'}};
+      return {rows: [camera, ricoh], nextCursor: finalCursor};
+    }
+  });
+  const result = await (await post({op: 'demoHistory', query: ''})).json();
+  assert.equal(pages, 2);
+  assert.deepEqual(result.rows.map(row => row.listing.id), ['499', '498']);
+  assert.equal(result.rows[0].result.camera.modelId, 'canon_6d');
+  assert.equal(result.rows[1].result.camera.modelId, null);
+  assert.deepEqual(result.nextCursor, finalCursor);
+  assert.equal(calls.length, 3, 'One auth read and two database reads; no source or notification request');
+});
+test('demo history bounds empty-page recovery and leaves an honest continuation cursor', async () => {
+  const cursors = [1, 2, 3].map(n => ({at: new Date(Date.now() - n * 60000).toISOString(), id: String(100 - n)}));
+  let pages = 0;
+  transport((path, body) => {
+    if (path === '/auth/v1/user') return {id: user, is_anonymous: true};
+    if (path.endsWith('/rpc/monitor_demo_history')) {
+      assert.deepEqual(body.p_cursor, pages ? cursors[pages - 1] : null);
+      return {rows: [demoRow(String(100 - pages), 'Joby gorillapod')], nextCursor: cursors[pages++]};
+    }
+  });
+  const result = await (await post({op: 'demoHistory', query: ''})).json();
+  assert.equal(pages, 3);
+  assert.deepEqual(result, {rows: [], nextCursor: cursors[2]});
+});
+test('anonymous shared-feed accounts cannot mutate or query private monitor paths', async () => {
+  const calls = transport(path => path === '/auth/v1/user' ? {id: user, is_anonymous: true} : undefined);
+  for (const op of ['save', 'installCameraPresets', 'itemState', 'compare', 'connectionAutomatic',
+    'subscribe', 'unsubscribe', 'testPush', 'history', 'feed', 'device']) {
+    assert.equal((await post({op, id, user_id: 'foreign', enabled: true, saved: true})).status, 403);
+  }
+  assert(calls.every(c => c.path === '/auth/v1/user'), 'No owner lookup, source request, write or push call');
 });
 test('feed checks ownership then uses exact-identity snapshot, not a display-only comparison', async () => {
   transport(path => {

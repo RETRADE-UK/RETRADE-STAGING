@@ -6,6 +6,27 @@ its authenticated staging session across reloads. Signing out ends access to
 that disposable account; the next click creates a separate one. Existing
 accounts are never overwritten or automatically refreshed.
 
+## Live monitor finds
+
+The populated test account opens Monitors as **Live camera finds**, a read-only
+view of recent public Vinted listings collected by the existing staging engine.
+This feed is separate from the synthetic business records below. It does not
+start another collector or use the test account's four old paused presets.
+Existing test accounts receive the same view without reseeding their workspace.
+
+The feed supports search, older pages, refresh and ordinary Vinted listing
+links. Read, save, comparison, source setup and notification actions are absent
+from this read-only view. Registered accounts retain their personal monitor
+controls and owner-scoped history. The staging preview never receives another
+account's identity, recipes, bookmarks, private connection or push details.
+
+Listings keep their recorded observation time and original seven-day expiry.
+The feed displays collector health separately from a successful page refresh;
+old or unavailable source data is not described as fresh. Prices are recorded
+asking prices, and availability, condition and profit still require review.
+See [the live demo feed handover](features/monitors/DEMO_LIVE_FEED_2026-12-04.md)
+for deployment and isolation checks.
+
 The generated account has 120 items: 70 sold, 20 returned, 20 listed and 10
 unlisted, with categories, storage locations and expected prices. It also has
 three accounts, eight sourcing runs, 16 costs, eight trips, return/parts records,

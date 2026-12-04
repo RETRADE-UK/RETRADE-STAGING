@@ -4,6 +4,7 @@ const { chromium, webkit } = require("playwright");
 const useWebkit = process.argv.includes('--webkit');
 const { open, settled } = require("../startup-browser.cjs");
 const checkFreshness = require("./freshness-browser.cjs");
+const checkDemo = require("./demo-browser.cjs");
 (async () => {
   const { preset } = await import(
     "../../worker/monitors/src/service-validation.mjs"
@@ -477,6 +478,7 @@ const checkFreshness = require("./freshness-browser.cjs");
       assert.deepEqual(errors, []);
       await context.close();
       await checkFreshness(browser, mobile);
+      await checkDemo(browser, mobile);
       console.log(
         "Monitor browser " +
           (mobile ? "mobile" : "desktop") +
