@@ -626,3 +626,46 @@
  .monitor-filter-summary { align-items:flex-start; }
  .monitor-filter-summary .btn { padding:10px; }
 }
+
+/* Resale guides stay part of the listing, with assumptions one tap away. */
+.monitor-resale-controls { grid-column:1 / -1; display:flex; align-items:end; gap:14px 20px; padding-top:12px; border-top:1px solid var(--border); }
+.monitor-resale-controls label { display:grid; gap:6px; min-width:0; flex:0 1 285px; }
+.monitor-resale-controls select { box-sizing:border-box; width:100%; min-width:0; min-height:44px; padding:10px 12px; border:1px solid var(--border); border-radius:8px; background:var(--surface2); color:var(--text); font:inherit; font-size:16px; }
+.monitor-page .monitor-resale-controls p { margin:0 0 8px; font-size:14px; line-height:1.5; max-width:470px; }
+.monitor-resale { margin:16px 0; padding:14px 0 0; border-top:1px solid var(--border); min-width:0; overflow-wrap:anywhere; }
+.monitor-resale-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px 16px; }
+.monitor-page .monitor-resale-heading p { margin:0; display:flex; flex-wrap:wrap; align-items:baseline; gap:5px 10px; color:var(--text); }
+.monitor-resale-heading p > span { color:var(--muted); font-size:14px; }
+.monitor-resale-heading strong { font-size:20px; font-weight:650; font-variant-numeric:tabular-nums; letter-spacing:-.02em; }
+.monitor-deal-label { display:inline-flex; align-items:center; min-height:28px; padding:3px 9px; border:1px solid var(--border); border-radius:6px; color:var(--muted); font-size:14px; line-height:1.35; font-weight:600; }
+.monitor-deal-label[data-grade="big_bargain"] { border-color:var(--accent); color:var(--accent); }
+.monitor-deal-label[data-grade="decent_flip"] { border-color:var(--green,#4d9b71); color:var(--green,#4d9b71); }
+.monitor-deal-label[data-grade="risk_of_loss"], .monitor-deal-label[data-grade="likely_loss"] { color:var(--red,#b42318); border-color:currentColor; }
+.monitor-resale-figures { display:flex; flex-wrap:wrap; gap:12px 30px; margin:12px 0 0; }
+.monitor-resale-figures > div { display:grid; gap:2px; min-width:0; }
+.monitor-resale-figures dt { color:var(--muted); font-size:14px; }
+.monitor-resale-figures dd { margin:0; color:var(--text); font-size:18px; font-weight:600; font-variant-numeric:tabular-nums; }
+.monitor-page .monitor-resale-condition { font-size:14px; line-height:1.5; margin:8px 0 10px; }
+.monitor-page .monitor-resale-details > summary { background:transparent; border-color:transparent; padding:8px 0; font-size:14px; min-height:44px; }
+.monitor-page .monitor-resale-details[open] > summary { margin-bottom:6px; }
+.monitor-page .monitor-resale-details > summary:hover { color:var(--accent); }
+.monitor-resale-details h4 { margin:16px 0 8px; font-size:15px; color:var(--text); }
+.monitor-page .monitor-resale-details p, .monitor-resale-details .monitor-rule-list, .monitor-resale-assumptions, .monitor-resale-sources { font-size:14px; line-height:1.6; }
+.monitor-resale-details .monitor-rule-list { margin:10px 0 12px; gap:5px; }
+.monitor-resale-details .monitor-rule-list > div { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
+.monitor-resale-details .monitor-rule-list dd { text-align:right; }
+.monitor-resale-assumptions, .monitor-resale-sources { margin:10px 0; padding-left:20px; color:var(--muted); }
+.monitor-resale-assumptions li + li, .monitor-resale-sources li + li { margin-top:7px; }
+.monitor-resale-sources a { color:var(--accent); overflow-wrap:anywhere; text-decoration:underline; text-underline-offset:3px; }
+.monitor-resale-sources span { display:block; margin-top:3px; }
+.monitor-page .monitor-resale-unavailable p { display:grid; gap:3px; font-size:14px; margin:0; }
+.monitor-resale-unavailable strong { font-weight:500; color:var(--text); }
+@media(max-width:600px) {
+ .monitor-resale-controls { display:grid; gap:8px; }
+ .monitor-resale-controls label { width:100%; }
+ .monitor-page .monitor-resale-controls p { margin:0; }
+ .monitor-resale-heading { gap:8px; }
+ .monitor-resale-heading strong { font-size:19px; }
+ .monitor-resale-figures { gap:10px 20px; }
+ .monitor-resale-figures dd { font-size:17px; }
+}

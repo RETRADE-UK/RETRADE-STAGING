@@ -1,0 +1,204 @@
+{
+  "version": 1,
+  "market": "UK",
+  "currency": "GBP",
+  "purpose": "Dated, provisional listing-card guides. These do not approve valuations or change profit-alert eligibility. Ranges are conservative editorial judgments, not statistical intervals.",
+  "guides": [
+    {
+      "id": "canon-700d-18-55-2026-12-05",
+      "modelId": "canon_700d",
+      "configuration": "kit_18_55",
+      "lowPence": 14500,
+      "highPence": 18000,
+      "asOf": "2026-12-05",
+      "validUntil": "2027-01-04",
+      "confidence": "medium",
+      "basis": "observed_sold_prices",
+      "notes": "Working used 700D with 18–55mm lens. Observed kits use the IS STM version; confirm the lens and battery/charger before relying on this guide. Range is a conservative judgment from three sold-page observations; private and dealer conditions differ. Buyer-protection charges are excluded from the item values.",
+      "sources": [
+        {
+          "url": "https://www.ebay.co.uk/itm/800780270211",
+          "soldAt": "2026-10-17",
+          "itemPricePence": 14748,
+          "sellerType": "private",
+          "notes": "Auction, five bids. IS STM lens, two batteries and charger; normal wear. Displayed £154.02 less £6.54 buyer protection."
+        },
+        {
+          "url": "https://www.ebay.co.uk/itm/257735296618",
+          "soldAt": "2026-09-17",
+          "itemPricePence": 16375,
+          "sellerType": "private",
+          "notes": "Auction, four bids. IS STM kit with batteries/charger; missing eyecup. Displayed £170.94 less £7.19 buyer protection."
+        },
+        {
+          "url": "https://www.ebay.co.uk/itm/168676160671",
+          "soldAt": "2026-09-26",
+          "itemPricePence": 17995,
+          "sellerType": "business",
+          "notes": "Working, very good used IS STM kit and battery; charger not stated. Free UK postage included in displayed price."
+        }
+      ]
+    },
+    {
+      "id": "nikon-d3400-18-55-2026-12-05",
+      "modelId": "nikon_d3400",
+      "configuration": "kit_18_55",
+      "lowPence": 19000,
+      "highPence": 22000,
+      "asOf": "2026-12-05",
+      "validUntil": "2027-01-04",
+      "confidence": "medium",
+      "basis": "observed_sold_prices",
+      "notes": "Working D3400 with an AF-P 18–55mm lens, battery and charger. Check lens version: two observations explicitly include VR, one does not confirm VR. The higher dealer/red-body sale is context rather than the default target. Seller warranty, shutter count and kit completeness can change value.",
+      "sources": [
+        {
+          "url": "https://www.ebay.co.uk/itm/287595969294",
+          "soldAt": "2026-09-20",
+          "itemPricePence": 20000,
+          "sellerType": "private",
+          "notes": "Boxed AF-P 18–55mm VR kit, 4,892 shutter count. Displayed £208.63 less £8.63 buyer protection."
+        },
+        {
+          "url": "https://www.ebay.co.uk/itm/188997740690",
+          "soldAt": "2026-10-27",
+          "itemPricePence": 21500,
+          "sellerType": "business",
+          "notes": "Working AF-P 18–55mm kit, 49,244 shutter count, battery/charger/bag/card/box. VR not explicitly confirmed; free dispatch."
+        },
+        {
+          "url": "https://www.ebay.co.uk/itm/267784001529",
+          "soldAt": "2026-10-08",
+          "itemPricePence": 23995,
+          "sellerType": "business",
+          "notes": "Red body with AF-P DX 18–55mm VR; 3,606 shutter count. Higher dealer example is not the guide floor."
+        }
+      ]
+    },
+    {
+      "id": "nikon-d3300-18-55-2026-12-05",
+      "modelId": "nikon_d3300",
+      "configuration": "kit_18_55",
+      "lowPence": 15000,
+      "highPence": 18000,
+      "asOf": "2026-12-05",
+      "validUntil": "2027-01-04",
+      "confidence": "limited",
+      "basis": "observed_sold_prices",
+      "notes": "Limited evidence: one clean private AF-S 18–55mm VR kit sale. The range is judgmental and needs checking against more comparable sales. Dealer-refurbished prices and a high-shutter worn example were excluded.",
+      "sources": [
+        {
+          "url": "https://www.ebay.co.uk/itm/237062724453",
+          "soldAt": "2026-09-22",
+          "itemPricePence": 15317,
+          "sellerType": "private",
+          "notes": "Excellent working kit, 3,889 shutter count, two batteries and USB charger. Displayed £159.94 less £6.77 buyer protection."
+        }
+      ]
+    },
+    {
+      "id": "sony-a6000-body-2026-12-05",
+      "modelId": "sony_a6000",
+      "configuration": "body_only",
+      "lowPence": 22000,
+      "highPence": 25000,
+      "asOf": "2026-12-05",
+      "validUntil": "2027-01-04",
+      "confidence": "limited",
+      "basis": "observed_sold_prices",
+      "notes": "Limited dealer-used evidence. Assumes a working body with battery and charging provision; any lens is unvalued. The observed body had 134,599 shutter actuations and a six-month guarantee. This range is a cautious guide, not an equivalent private-sale prediction.",
+      "sources": [
+        {
+          "url": "https://www.ebay.co.uk/itm/940045956920",
+          "soldAt": "2026-10-29",
+          "itemPricePence": 24999,
+          "sellerType": "business",
+          "notes": "Used, working body with battery/charging lead and adapter, six-month guarantee; 134,599 shutter actuations. Refurbished £319.99 comparison was excluded."
+        }
+      ]
+    },
+    {
+      "id": "canon-m50-ii-15-45-2026-12-05",
+      "modelId": "canon_m50_m2",
+      "configuration": "kit_15_45",
+      "lowPence": 32000,
+      "highPence": 35000,
+      "asOf": "2026-12-05",
+      "validUntil": "2027-01-04",
+      "confidence": "limited",
+      "basis": "observed_sold_prices",
+      "notes": "Limited evidence: one excellent boxed Mark II kit with EF-M 15–45mm IS STM, battery/charger and extras. This does not value the original M50, a body alone, or an unspecified lens. The seller's low shutter count was an unverified estimate.",
+      "sources": [
+        {
+          "url": "https://www.ebay.co.uk/itm/158305158044",
+          "soldAt": "2026-09-25",
+          "itemPricePence": 35000,
+          "sellerType": "private",
+          "notes": "Auction, 15 bids. Boxed excellent working Mark II with 15–45mm IS STM, 256GB card/case. Separately displayed buyer protection excluded."
+        }
+      ]
+    },
+    {
+      "id": "sony-rx100-iii-2026-12-01",
+      "modelId": "sony_rx100_m3",
+      "configuration": "integrated_lens",
+      "lowPence": 22000,
+      "highPence": 26500,
+      "asOf": "2026-12-01",
+      "validUntil": "2026-12-31",
+      "confidence": "medium",
+      "basis": "observed_sold_prices",
+      "notes": "Working RX100 III only. Range keeps the existing conservative £220 working guide and a rounded middle observation; the £316.95 high example is not the target floor. Public sold-page observations do not establish payment completion or matching condition.",
+      "sources": [
+        {
+          "url": "https://www.ebay.co.uk/itm/800772850968",
+          "soldAt": "2026-10-15",
+          "itemPricePence": 22260,
+          "sellerType": "private",
+          "notes": "Auction, 38 bids; item amount after excluding separately displayed buyer protection. Inspected 1 December."
+        },
+        {
+          "url": "https://www.ebay.co.uk/itm/307200778841",
+          "soldAt": "2026-09-27",
+          "itemPricePence": 26499,
+          "sellerType": "business",
+          "notes": "Explicit sold amount; dealer condition/warranty can differ. Inspected 1 December."
+        },
+        {
+          "url": "https://www.ebay.co.uk/itm/127722811579",
+          "soldAt": "2026-10-06",
+          "itemPricePence": 31695,
+          "sellerType": "private",
+          "notes": "Displayed £330.10 less £13.15 buyer protection in original check. Higher observation not used as the expected floor. Inspected 1 December."
+        }
+      ]
+    },
+    {
+      "id": "nikon-d5300-18-55-2026-12-01",
+      "modelId": "nikon_d5300",
+      "configuration": "kit_18_55",
+      "lowPence": 19000,
+      "highPence": 22000,
+      "asOf": "2026-12-01",
+      "validUntil": "2026-12-31",
+      "confidence": "medium",
+      "basis": "observed_sold_prices",
+      "notes": "Provisional working D5300 and Nikkor 18–55mm VR guide from two October observations. Other lenses and body-only examples require their own evidence.",
+      "sources": [
+        {
+          "url": "https://www.ebay.co.uk/itm/178527023650",
+          "soldAt": "2026-10-03",
+          "itemPricePence": 20000,
+          "sellerType": "business",
+          "notes": "Auction, 12 bids; 18–55mm VR kit. Inspected 1 December."
+        },
+        {
+          "url": "https://www.ebay.co.uk/itm/287619859007",
+          "soldAt": "2026-10-02",
+          "itemPricePence": 22000,
+          "sellerType": "private",
+          "notes": "Working kit with two batteries. Displayed £229.58 less £9.58 buyer protection. Inspected 1 December."
+        }
+      ]
+    }
+  ]
+}

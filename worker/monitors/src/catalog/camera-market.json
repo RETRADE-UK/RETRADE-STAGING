@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "asOf": "2026-12-04",
+  "asOf": "2026-12-05",
   "market": "UK",
   "currency": "GBP",
   "researchStatus": "starter_incomplete",
@@ -367,6 +367,66 @@
         "eos6d mark ii"
       ],
       "recognitionSource": "https://www.canon.co.uk/store/buying-guides/compare-cameras-eos-6d-mark-ii/"
+    },
+    {
+      "id": "canon_m50",
+      "label": "Canon EOS M50",
+      "brand": "Canon",
+      "lensType": "interchangeable",
+      "aliases": [
+        "m50",
+        "m 50",
+        "eosm50",
+        "eos m50",
+        "eos m 50",
+        "m50 mark i",
+        "m50 mark 1",
+        "m50 mk1",
+        "m50 mki"
+      ],
+      "excludedAliases": [
+        "m50 iii",
+        "m50 mark iii",
+        "m50 mark 3",
+        "m50 mk3",
+        "m50 mkiii",
+        "m50 mark 2s"
+      ],
+      "recognitionSource": "https://www.canon.co.uk/cameras/eos-m50/specifications/"
+    },
+    {
+      "id": "canon_m50_m2",
+      "label": "Canon EOS M50 Mark II",
+      "brand": "Canon",
+      "lensType": "interchangeable",
+      "aliases": [
+        "m50 ii",
+        "m50ii",
+        "m 50 ii",
+        "m50 2",
+        "m50 mark ii",
+        "m50 mark 2",
+        "m50 mkii",
+        "m50 mk ii",
+        "m50 mk2",
+        "m50 mk 2",
+        "eosm50ii",
+        "eos m50ii",
+        "eos m50 ii",
+        "eos m 50 ii",
+        "eos m50 2",
+        "eos m50 mark ii",
+        "eos m50 mark 2",
+        "eos m50 mkii",
+        "eos m50 mk ii",
+        "eos m50 mk2",
+        "eos m50 mk 2",
+        "eosm50 mark ii",
+        "eosm50 mark 2",
+        "eosm50 mk2",
+        "eosm50 mkii"
+      ],
+      "recognitionSource": "https://cam.start.canon/uk/C007/manual/html/UG-11_Reference_0090.html"
     },
     {
       "id": "canon_r100",
@@ -1447,6 +1507,7 @@
     "Sold-page evidence is not a promise of payment completion or a future resale price.",
     "Best Offer accepted, active multi-quantity sold counters, dealer asking prices and ended-unavailable listings do not establish a known sold amount.",
     "All source observations were checked read-only. No purchases, notifications or saved search activation were performed.",
-    "4 December recognition-only additions distinguish Canon EOS 6D/6D Mark II, EOS R100 and Sony ZV-1/II/F/A using manufacturer model names. No resale estimates or comparable evidence were added for these cameras."
+    "4 December recognition-only additions distinguish Canon EOS 6D/6D Mark II, EOS R100 and Sony ZV-1/II/F/A using manufacturer model names. No resale estimates or comparable evidence were added for these cameras.",
+    "5 December: original EOS M50 and EOS M50 Mark II have distinct recognition. Read-time advisory resale ranges live in camera-resale-guides.json; none of these additions approve profit alerts."
   ]
 }

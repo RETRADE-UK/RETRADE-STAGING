@@ -487,6 +487,7 @@ module.exports = async function checkDemo(browser,mobile) {
   await checkDemoView(browser,mobile);
   await checkSharedAlerts(browser,mobile);
   await require('./filters-browser.cjs')(browser,mobile);
+  await require('./resale-browser.cjs')(browser,mobile);
 };
 
 if (require.main === module) (async () => {
