@@ -375,6 +375,7 @@
 .monitor-session-result { overflow-wrap: anywhere; }
 .monitor-page .is-active, .monitor-page [aria-pressed="true"] { color: var(--accent); border-color: var(--accent); background: var(--surface2); }
 .monitor-feed-toolbar { display: grid; grid-template-columns: minmax(200px, 1fr) minmax(240px, 1fr); gap: 16px; }
+.monitor-feed-toolbar.is-shared-feed { grid-template-columns:minmax(0,1fr); }
 .monitor-search-form { display: flex; gap: 8px; align-items: end; }
 .monitor-search-form label { flex: 1; min-width: 0; }
 .monitor-page .monitor-search-toggle { display: none; }
@@ -421,9 +422,7 @@
  .monitor-navigation { gap: 4px; }
  .monitor-navigation .btn { padding: 9px 10px; font-size: 12px; }
  .monitor-feed-toolbar { grid-template-columns: minmax(0,1fr); gap: 12px; }
- .monitor-search-form { display: none; grid-row: 3; }
- .monitor-search-form.is-open { display: flex; }
- .monitor-page .monitor-search-toggle { display: inline-flex; align-items: center; }
+ .monitor-search-form { display:flex; }
  .monitor-filters { flex-wrap: wrap; }
  .monitor-filters .btn { padding: 10px 12px; font-size: 12px; }
  .monitor-list { grid-template-columns: minmax(0,1fr); }
@@ -593,4 +592,37 @@
  .monitor-rule-list > div { grid-template-columns:minmax(0,1fr); gap:2px; }
  .monitor-price-fields { grid-template-columns:minmax(0,1fr); }
  .monitor-dialog .monitor-section-title { flex-wrap:wrap; }
+}
+
+/* Read-only controls for the loaded feed; the native monitor settings stay separate. */
+.monitor-quick-filters { grid-column:1 / -1; display:grid; grid-template-columns:minmax(170px,.65fr) minmax(0,2fr); gap:16px; align-items:end; }
+.monitor-quick-filters label, .monitor-view-filter-fields label, .monitor-feed-toolbar > label, .monitor-search-form label { display:grid; gap:6px; }
+.monitor-quick-filters > *, .monitor-view-filter-fields > *, .monitor-feed-toolbar > * { min-width:0; }
+.monitor-price-filter > span { display:block; margin-bottom:6px; }
+.monitor-price-presets { display:flex; flex-wrap:wrap; gap:6px; }
+.monitor-page .monitor-price-presets .btn { font-size:15px; min-height:44px; padding:10px 12px; }
+.monitor-brand-picker, .monitor-view-filter-fields select, .monitor-view-filter-fields input { box-sizing:border-box; width:100%; min-width:0; min-height:44px; padding:10px 12px; border:1px solid var(--border); border-radius:8px; background:var(--surface2); color:var(--text); font:inherit; font-size:16px; }
+.monitor-more-filters { grid-column:1 / -1; border:1px solid var(--border); border-radius:10px; background:var(--surface); }
+.monitor-more-filters > summary { min-height:44px; padding:10px 14px; display:flex; align-items:center; gap:8px; cursor:pointer; color:var(--text); font-size:16px; font-weight:600; list-style:none; }
+.monitor-more-filters > summary::-webkit-details-marker { display:none; }
+.monitor-more-filters > summary::after { content:'+'; margin-left:auto; color:var(--accent); font-size:20px; }
+.monitor-more-filters[open] > summary::after { content:'−'; }
+.monitor-filter-count { min-width:24px; padding:2px 6px; border-radius:6px; background:var(--surface2); color:var(--accent); text-align:center; font-size:14px; }
+.monitor-view-filter-form { border-top:1px solid var(--border); padding:14px; }
+.monitor-view-filter-fields { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; }
+.monitor-page .monitor-view-filter-help { font-size:14px; margin:14px 0; }
+.monitor-page .monitor-view-filter-error { color:var(--red, #b42318); font-size:15px; margin:12px 0; }
+.monitor-view-filter-fields [aria-invalid="true"] { border-color:var(--red, #b42318); }
+.monitor-filter-summary { grid-column:1 / -1; display:flex; gap:12px; justify-content:space-between; align-items:center; }
+.monitor-page .monitor-active-filters { margin:0; font-size:14px; overflow-wrap:anywhere; }
+.monitor-filter-summary .btn { flex:none; }
+.monitor-more-filters > summary:focus-visible, .monitor-feed-toolbar input:focus-visible, .monitor-feed-toolbar select:focus-visible, .monitor-feed-toolbar button:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+@media(max-width:900px) {
+ .monitor-quick-filters { grid-template-columns:minmax(0,1fr); gap:12px; }
+ .monitor-view-filter-fields { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media(max-width:400px) {
+ .monitor-view-filter-fields { grid-template-columns:minmax(0,1fr); }
+ .monitor-filter-summary { align-items:flex-start; }
+ .monitor-filter-summary .btn { padding:10px; }
 }

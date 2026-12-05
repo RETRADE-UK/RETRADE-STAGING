@@ -5804,7 +5804,7 @@ function renderMonitors(){
   if(!_currentUserId){page.textContent='Sign in to use monitors.';return;}
   const uid=_currentUserId;
   if(!_monitorLoad){
-    _monitorLoad=['src/features/monitors/cloud.js','src/features/monitors/page.js'].reduce(function(p,file){return p.then(function(){return new Promise(function(resolve,reject){const s=document.createElement('script');s.src='/'+file+'?v='+window.__rtBuildId;s.onload=resolve;s.onerror=function(){s.remove();reject(new Error('Monitor page failed to load. Try again.'));};document.head.appendChild(s);});});},Promise.resolve()).catch(function(e){_monitorLoad=null;throw e;});
+    _monitorLoad=['src/features/monitors/cloud.js','src/features/monitors/filters.js','src/features/monitors/page.js'].reduce(function(p,file){return p.then(function(){return new Promise(function(resolve,reject){const s=document.createElement('script');s.src='/'+file+'?v='+window.__rtBuildId;s.onload=resolve;s.onerror=function(){s.remove();reject(new Error('Monitor page failed to load. Try again.'));};document.head.appendChild(s);});});},Promise.resolve()).catch(function(e){_monitorLoad=null;throw e;});
   }
   _monitorLoad.then(function(){if(page.classList.contains('on')&&_currentUserId===uid)window.RETRADE_MONITORS.mount({root:page,client:_sb,userId:uid});}).catch(function(e){if(page.classList.contains('on'))page.textContent=e.message;});
 }

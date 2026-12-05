@@ -1,7 +1,7 @@
 /* Runtime asset contract. Ordered classic scripts: do not alphabetise.
  * Shared by the browser loader, service worker and validation tools. */
 globalThis.RT_ASSETS = Object.freeze({
-  "build": "20261204-shared-listing-alerts-staging",
+  "build": "20261205-find-filters-staging",
   "environment": "staging",
   "entry": [
     "src/platform/local-recovery.js",
@@ -62,6 +62,7 @@ globalThis.RT_ASSETS = Object.freeze({
   ],
   "lazy": [
     "src/features/monitors/cloud.js",
+    "src/features/monitors/filters.js",
     "src/features/monitors/page.js",
     "src/features/sales/defaults.js",
     "src/features/partners/statements.js",
