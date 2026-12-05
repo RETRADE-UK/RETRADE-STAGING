@@ -788,7 +788,7 @@
       } catch (error) {
         if (alive && token === refreshToken) {
           if (isDemoFeed()) controls();
-          renderHistory();
+          if (historyRows.length) renderHistory();
         }
         throw error;
       } finally {
@@ -799,7 +799,7 @@
       if (!alive || document.hidden || dialog || preview) return;
       // Expire loaded valuations using the local clock before asking the service.
       // A refused, slow or offline refresh must not preserve an old buying signal.
-      renderHistory();
+      if (historyRows.length) renderHistory();
       if (connectionBusy || sessionBusy || sharedAlertsBusy || refreshRequests || historyRequests) return;
       // Status/history read RETRADE's saved results; they never scan Vinted.
       var token = refreshToken + 1;
