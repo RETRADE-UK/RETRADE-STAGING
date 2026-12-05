@@ -93,6 +93,10 @@
   }
   function mount(ctx) {
     if (dispose) dispose();
+    var viewFilter = window.RT_MONITOR_FILTERS;
+    var viewStorageKey = "retrade:monitor-view-filters:v1:" + (window.RT_ASSETS && window.RT_ASSETS.environment || "staging") + ":" + ctx.userId;
+    var viewFilters = viewFilter.defaults();
+    try { viewFilters = viewFilter.normalize(JSON.parse(localStorage.getItem(viewStorageKey))); } catch (_) { /* Browsing works without device storage. */ }
     var root = ctx.root,
       api = RT_MONITOR_CLOUD.create(ctx.client, ctx.userId),
       alive = true,
@@ -108,7 +112,7 @@
       lastFeed = null,
       preview = false,
       historyRows = [], historyCursor = null, historyExpanded = false, historyFilter = "all", historyQuery = "", historyToken = 0,
-      newFindsAvailable = false,
+      newFindsAvailable = false, historyHeadRows = [],
       feedModeApplied = null,
       sharedAlertSerial = 0, sharedDeviceSerial = 0, sharedAlertsBusy = false,
       sharedDevice = {checked:false, subscription:false, status:null, error:""},
@@ -229,6 +233,15 @@
     var choices = document.createElement("div"); choices.className = "monitor-alert-list"; alerts.appendChild(choices);
     var toolbar = document.createElement("div"); toolbar.className = "monitor-feed-toolbar";
     toolbar.innerHTML = '<label>Monitor<select class="monitor-picker" aria-label="Choose monitor"></select></label><form class="monitor-search-form"><label>Search history<input name="query" type="search" maxlength="100" placeholder="Model, title or listing ID"></label><button class="btn btn-secondary" type="submit">Search</button></form><div class="monitor-filters" role="group" aria-label="Filter found items"><button class="btn btn-secondary is-active" data-action="filter" data-filter="all" aria-pressed="true">All matches</button><button class="btn btn-secondary" data-action="filter" data-filter="new" aria-pressed="false">Unread</button><button class="btn btn-secondary" data-action="filter" data-filter="saved" aria-pressed="false">Saved</button></div>';
+    var quickFilters = document.createElement("div"); quickFilters.className = "monitor-quick-filters";
+    quickFilters.innerHTML = '<label>Brand<select class="monitor-brand-picker" aria-label="Brand"></select></label><div class="monitor-price-filter"><span id="monitor-price-label">Asking price</span><div class="monitor-price-presets" role="group" aria-labelledby="monitor-price-label"><button type="button" class="btn btn-secondary" data-action="price-filter" data-price="all">Any price</button><button type="button" class="btn btn-secondary" data-action="price-filter" data-price="under100">Up to £100</button><button type="button" class="btn btn-secondary" data-action="price-filter" data-price="100to200">£100.01–£200</button><button type="button" class="btn btn-secondary" data-action="price-filter" data-price="200to350">£200.01–£350</button><button type="button" class="btn btn-secondary" data-action="price-filter" data-price="over350">Over £350</button></div></div>';
+    toolbar.querySelector('.monitor-filters').before(quickFilters);
+    var moreFilters = document.createElement("details"); moreFilters.className = "monitor-more-filters";
+    moreFilters.innerHTML = '<summary>More filters<span class="monitor-filter-count" hidden></span></summary><form class="monitor-view-filter-form" novalidate><div class="monitor-view-filter-fields"><label>Minimum price (£)<input name="minPrice" inputmode="decimal" maxlength="12" placeholder="No minimum" autocomplete="off"></label><label>Maximum price (£)<input name="maxPrice" inputmode="decimal" maxlength="12" placeholder="No maximum" autocomplete="off"></label><label>Reported condition<select name="condition"><option value="all">Any condition</option><option value="new">New</option><option value="very_good">Very good</option><option value="good">Good</option><option value="satisfactory">Satisfactory</option><option value="unknown">Condition unknown</option></select></label><label>Found in the last<select name="foundWithin"><option value="all">Any time</option><option value="1h">Hour</option><option value="24h">24 hours</option><option value="3d">3 days</option><option value="7d">7 days</option></select></label><label>Sort loaded finds<select name="sort"><option value="newest">Newest found first</option><option value="oldest">Oldest found first</option><option value="price-asc">Price: low to high</option><option value="price-desc">Price: high to low</option></select></label></div><p class="monitor-view-filter-help">Prices exclude buyer fees and delivery. “Found” is when RETRADE discovered the listing.</p><p class="monitor-view-filter-error" role="alert" hidden></p><button type="submit" class="btn btn-primary">Apply filters</button></form>';
+    quickFilters.after(moreFilters);
+    var filterSummary = document.createElement("div"); filterSummary.className = "monitor-filter-summary";
+    filterSummary.innerHTML = '<p class="monitor-active-filters"></p><button type="button" class="btn btn-secondary" data-action="clear-filters">Clear filters</button>';
+    moreFilters.after(filterSummary);
     finds.prepend(toolbar);
     var sharedAlerts = document.createElement("section");
     sharedAlerts.className = "monitor-card monitor-shared-alerts"; sharedAlerts.hidden = true;
@@ -237,6 +250,7 @@
     finds.prepend(sharedAlerts);
     var searchToggle = document.createElement("button"); searchToggle.className = "btn btn-secondary monitor-search-toggle";
     searchToggle.dataset.action = "search-toggle"; searchToggle.textContent = "Search";
+    searchToggle.hidden = true;
     searchToggle.setAttribute("aria-expanded","false"); searchToggle.setAttribute("aria-controls","monitor-history-search");
     $(".monitor-search-form").id = "monitor-history-search"; $(".monitor-filters").appendChild(searchToggle);
     var newFinds = document.createElement("button"); newFinds.className = "btn btn-secondary";
@@ -251,6 +265,58 @@
       newFinds.disabled = !value;
     }
     setNewFindsAvailable(false);
+    var priceRanges = {all:["", ""], under100:["", "100.00"], "100to200":["100.01", "200.00"], "200to350":["200.01", "350.00"], over350:["350.01", ""]};
+    var conditionNames = {new:"New", very_good:"Very good", good:"Good", satisfactory:"Satisfactory", unknown:"Condition unknown"};
+    var ageNames = {"1h":"Last hour", "24h":"Last 24 hours", "3d":"Last 3 days", "7d":"Last 7 days"};
+    var sortNames = {oldest:"Oldest found first", "price-asc":"Price: low to high", "price-desc":"Price: high to low"};
+    var brandOptionsSignature = null;
+    function syncViewControls(updateDraft) {
+      var brandOptions = viewFilter.brands(historyRows, viewFilters.brand), signature = JSON.stringify(brandOptions);
+      var brandPicker = $('.monitor-brand-picker');
+      if (signature !== brandOptionsSignature && document.activeElement !== brandPicker) {
+        brandPicker.innerHTML = brandOptions.map(function(option) { return '<option value="' + esc(option.value) + '">' + esc(option.label) + '</option>'; }).join('');
+        brandOptionsSignature = signature;
+      }
+      brandPicker.value = viewFilters.brand;
+      root.querySelectorAll('[data-action="price-filter"]').forEach(function(button) {
+        var range = priceRanges[button.dataset.price], active = viewFilters.minPrice === range[0] && viewFilters.maxPrice === range[1];
+        button.classList.toggle('is-active', active); button.setAttribute('aria-pressed', String(active));
+      });
+      var form = $('.monitor-view-filter-form');
+      if (updateDraft) {
+        var fields = Array.isArray(updateDraft) ? updateDraft : ['minPrice', 'maxPrice', 'condition', 'foundWithin', 'sort'];
+        fields.forEach(function(key) { form.elements[key].value = viewFilters[key]; });
+        $('.monitor-view-filter-error').hidden = true;
+        form.querySelectorAll('[aria-invalid]').forEach(function(input) { input.removeAttribute('aria-invalid'); });
+      }
+      var labels = [], count = 0;
+      if (viewFilters.brand !== 'all') {
+        var option = brandOptions.find(function(value) { return value.value === viewFilters.brand; });
+        labels.push(option ? option.label : viewFilters.brand);
+      }
+      if (viewFilters.minPrice || viewFilters.maxPrice) {
+        labels.push(viewFilters.minPrice && viewFilters.maxPrice ? '£' + viewFilters.minPrice + '–£' + viewFilters.maxPrice : viewFilters.minPrice ? 'From £' + viewFilters.minPrice : 'Up to £' + viewFilters.maxPrice); count++;
+      }
+      if (viewFilters.condition !== 'all') { labels.push(conditionNames[viewFilters.condition]); count++; }
+      if (viewFilters.foundWithin !== 'all') { labels.push(ageNames[viewFilters.foundWithin]); count++; }
+      if (viewFilters.sort !== 'newest') { labels.push(sortNames[viewFilters.sort]); count++; }
+      if (historyQuery) labels.push('Search: “' + historyQuery + '”');
+      $('.monitor-active-filters').textContent = labels.length ? labels.join(' · ') : 'All brands · Any price · Newest first';
+      var badge = $('.monitor-filter-count'); badge.hidden = !count; badge.textContent = String(count);
+    }
+    function updateNewFindsForView() {
+      var loaded = new Set(historyRows.map(function(row) { return row.listing.id; }));
+      setNewFindsAvailable(historyHeadRows.some(function(row) {
+        return row.result && row.result.status === 'match' && !loaded.has(row.listing.id) && viewFilter.matches(row, viewFilters, Date.now());
+      }));
+    }
+    function applyViewFilters(next, updateDraft) {
+      viewFilters = next;
+      try { localStorage.setItem(viewStorageKey, JSON.stringify(viewFilters)); } catch (_) { /* Filters still work for this visit. */ }
+      preview = false; $('[data-action="preview"]').textContent = 'Preview example cards';
+      syncViewControls(updateDraft === undefined ? true : updateDraft); updateNewFindsForView(); renderHistory();
+    }
+    syncViewControls(true);
     $(".monitor-feed").setAttribute("tabindex", "-1");
     var retention = document.createElement("p"); retention.className = "monitor-meta";
     retention.textContent = "Listings kept for 7 days.";
@@ -425,6 +491,7 @@
     function clearFeed() {
       ++feedToken; ++historyToken;
       historyRows = []; historyCursor = null; historyExpanded = false;
+      historyHeadRows = [];
       setNewFindsAvailable(false);
       lastFeed = null;
       comparison = null;
@@ -463,7 +530,7 @@
           button.disabled = demo && button.dataset.section !== "finds";
         });
         $(".monitor-picker").closest("label").hidden = demo;
-        toolbar.style.gridTemplateColumns = demo ? "minmax(0, 1fr)" : "";
+        toolbar.classList.toggle('is-shared-feed', demo);
         root.querySelectorAll('[data-action="filter"]').forEach(function(button) {
           button.hidden = demo && button.dataset.filter !== "all";
           button.disabled = demo && button.dataset.filter !== "all";
@@ -761,25 +828,32 @@
       var matches = result.rows.filter(function(row) { return row.result && row.result.status === "match"; });
       historyRows = more ? historyRows.concat(matches) : matches;
       historyExpanded = !!more;
-      if (!more) setNewFindsAvailable(false);
+      if (!more) { historyHeadRows = []; setNewFindsAvailable(false); }
       historyCursor = result.nextCursor;
       historyRows.forEach(function(row) { if(row.listing.captureMode === "session_check" && (!sampleObservedAt || Date.parse(row.observed_at) > Date.parse(sampleObservedAt))) sampleObservedAt = row.observed_at; });
       controls();
-      $(".monitor-feed-note").textContent = historyRows.length + (historyCursor ? "+" : "") +
-        (isDemoFeed() ? (historyRows.length === 1 && !historyCursor ? " public listing" : " public listings") + " · shared staging preview" : (historyRows.length === 1 && !historyCursor ? " match" : " matches") + " · current tier rules") +
-        (historyQuery ? ' · Search: “' + historyQuery + '”' : isDemoFeed() ? " · read only" : ' · saved to your account');
+      updateNewFindsForView(); renderHistory();
+      return token;
+    }
+    function renderHistory() {
+      if (!alive || preview || !data) return;
+      var visibleRows = viewFilter.apply(historyRows, viewFilters, Date.now());
+      syncViewControls(false);
+      $(".monitor-feed-note").textContent = 'Showing ' + visibleRows.length + ' of ' + historyRows.length + ' loaded finds' +
+        (historyQuery ? ' for “' + historyQuery + '”' : '') +
+        (historyCursor ? '. Load older finds to include more listings in these filters.' : '.') +
+        (isDemoFeed() ? ' Shared staging preview.' : ' Current monitor rules.');
       $('[data-action="more"]').hidden = !historyCursor;
-      var signature = JSON.stringify([id,historyFilter,historyRows,isDemoFeed() ? !!historyCursor : null]);
-      if (signature === lastFeed) return token;
+      var signature = JSON.stringify([selected, historyFilter, viewFilters, visibleRows, !!historyCursor, historyRows.length]);
+      if (signature === lastFeed) return;
       var expanded = Array.from($(".monitor-feed").querySelectorAll(".monitor-listing details[open]")).map(function(el) {return el.closest("[data-listing]").dataset.listing + ":" + el.className;});
       var focus = document.activeElement, focusId = focus && focus.dataset.listing, focusAction = focus && focus.dataset.action;
-      cards(historyRows,false); lastFeed = signature;
+      cards(visibleRows,false); lastFeed = signature;
       $(".monitor-feed").querySelectorAll(".monitor-listing details").forEach(function(el) {el.open = expanded.includes(el.closest("[data-listing]").dataset.listing + ":" + el.className);});
       if (focusId) {
         var next = Array.from($(".monitor-feed").querySelectorAll("[data-action], a[data-listing]")).find(function(el) {return el.dataset.listing === focusId && el.dataset.action === focusAction;});
         if(next) next.focus({preventScroll:true});
       }
-      return token;
     }
     function historyRequest(cursor) {
       return isDemoFeed()
@@ -795,10 +869,10 @@
         result = await historyRequest(null);
       } finally { --historyRequests; }
       if (!alive || token !== historyToken || id !== selected || preview || !historyExpanded) return;
-      var visibleIds = new Set(historyRows.map(function(row) { return row.listing.id; }));
-      setNewFindsAvailable(result.rows.some(function(row) {
-        return row.result && row.result.status === "match" && !visibleIds.has(row.listing.id);
-      }));
+      historyHeadRows = result.rows;
+      updateNewFindsForView();
+      // Relative-age filters continue to age even while an older page is open.
+      renderHistory();
     }
     function safePhoto(s) {
       try {
@@ -835,8 +909,9 @@
       if (!isPreview) rows = rows.filter(function(row) { return row.result && row.result.status === "match"; });
       if (!rows.length) {
         $(".monitor-feed").innerHTML =
-          '<div class="monitor-empty"><div class="monitor-radar" aria-hidden="true">◎</div><h3>No finds to show</h3><p>' +
-          (demo && historyCursor ? "No eligible camera listings on this page. Load older finds to continue through the shared feed." :
+          '<div class="monitor-empty"><div class="monitor-radar" aria-hidden="true">◎</div><h3>' + (historyRows.length ? 'No loaded finds match' : 'No finds to show') + '</h3><p>' +
+          (historyRows.length ? 'Try a different brand or price, or use Clear filters.' + (historyCursor ? ' Load older finds below to check more listings.' : '') :
+            demo && historyCursor ? "No eligible camera listings on this page. Load older finds to continue through the shared feed." :
             historyQuery ? "No matches for this search. Try a different model, title or listing ID." :
             demo ? "No recent listings are available in the shared staging feed. The source status above shows when collection last succeeded." :
             historyFilter === "saved" ? "Save listings to keep a shortlist here. This saves in RETRADE, not in your Vinted favourites." :
@@ -855,7 +930,7 @@
             id = /^[1-9]\d{0,19}$/.test(l.id) ? l.id : null;
           var day = isPreview ? "Example layout" : new Date(row.observed_at).toLocaleDateString("en-GB", {day:"numeric",month:"long",year:"numeric"});
           var group = !isPreview && row.result.status === "pending" ? "pending" : "match";
-          var heading = day !== previousDay[group] ? '<h2 class="monitor-day">' + esc(day) + '</h2>' : ""; previousDay[group] = day;
+          var heading = (!isPreview && /^price-/.test(viewFilters.sort)) || day === previousDay[group] ? "" : '<h2 class="monitor-day">' + esc(day) + '</h2>'; previousDay[group] = day;
           var markup = (
             heading + '<article class="monitor-card monitor-listing" data-listing="' + esc(l.id) + '">' +
             (photo
@@ -1368,7 +1443,7 @@
       // Hidden owner controls remain inert even if dispatched programmatically.
       // Public listing links have no data-action and never write read state.
       if (isDemoFeed() && (
-        !["section", "refresh", "search-toggle", "filter", "more", "new-finds", "shared-push", "shared-test", "shared-unpush"].includes(b.dataset.action) ||
+        !["section", "refresh", "search-toggle", "filter", "price-filter", "clear-filters", "more", "new-finds", "shared-push", "shared-test", "shared-unpush"].includes(b.dataset.action) ||
         (b.dataset.action === "section" && b.dataset.section !== "finds") ||
         (b.dataset.action === "filter" && b.dataset.filter !== "all")
       )) { event.preventDefault(); return; }
@@ -1403,6 +1478,21 @@
           $('[data-action="preview"]').textContent = "Preview example cards";
           root.querySelectorAll('[data-action="filter"]').forEach(function(el) {el.classList.toggle("is-active",el === b); el.setAttribute("aria-pressed",String(el === b));});
           await loadHistory(false);
+        }
+        if (action === "price-filter" && priceRanges[b.dataset.price]) {
+          var range = priceRanges[b.dataset.price];
+          applyViewFilters(Object.assign({}, viewFilters, {minPrice:range[0], maxPrice:range[1]}), ['minPrice', 'maxPrice']);
+        }
+        if (action === "clear-filters") {
+          var reloadHistory = !!historyQuery || historyFilter !== 'all' || preview;
+          historyQuery = ''; historyFilter = 'all';
+          $('.monitor-search-form').elements.query.value = '';
+          root.querySelectorAll('[data-action="filter"]').forEach(function(button) {
+            var active = button.dataset.filter === 'all';
+            button.classList.toggle('is-active', active); button.setAttribute('aria-pressed', String(active));
+          });
+          applyViewFilters(viewFilter.defaults());
+          if (reloadHistory) { clearFeed(); await loadHistory(false); }
         }
         if (action === "more") await loadHistory(true);
         if (action === "new-finds") {
@@ -1459,6 +1549,24 @@
       if (!data || isDemoFeed()) return;
       select(event.target.value); controls(); connectionControls();
       try {await loadHistory(false);} catch(e) {message(e.message,true);}
+    };
+    $('.monitor-brand-picker').onchange = function(event) {
+      if (!data || !alive) return;
+      applyViewFilters(viewFilter.normalize(Object.assign({}, viewFilters, {brand:event.target.value})), false);
+    };
+    $('.monitor-brand-picker').onblur = function() { if (alive) syncViewControls(false); };
+    $('.monitor-view-filter-form').onsubmit = function(event) {
+      event.preventDefault();
+      if (!data || !alive) return;
+      var next = Object.assign({}, viewFilters), form = this;
+      ['minPrice', 'maxPrice', 'condition', 'foundWithin', 'sort'].forEach(function(key) { next[key] = form.elements[key].value; });
+      var checked = viewFilter.validate(next), error = $('.monitor-view-filter-error');
+      error.textContent = checked.error || ''; error.hidden = !checked.error;
+      if (checked.error) {
+        form.elements.minPrice.setAttribute('aria-invalid', 'true'); form.elements.maxPrice.setAttribute('aria-invalid', 'true');
+        return;
+      }
+      applyViewFilters(checked.value);
     };
     $(".monitor-search-form").onsubmit = async function(event) {
       event.preventDefault(); historyQuery = this.elements.query.value.trim(); preview = false; clearFeed();

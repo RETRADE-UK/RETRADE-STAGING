@@ -418,10 +418,8 @@ const checkDemo = require("./demo-browser.cjs");
         result:{status:'match',warnings:[],camera:{status:'identified',model:{label:'Canon EOS 600D'}},opportunity:{decision:'review',economicStatus:'unknown',estimatedProfitPence:null,minProfitPence:4000}}, observed_at:'2026-09-27T10:00:00Z' }];
       await page.getByRole('button',{name:'Finds',exact:true}).click();
       if(mobile) {
-        assert.equal(await page.locator('.monitor-search-form').isVisible(),false);
-        await page.locator('[data-action="search-toggle"]').click();
         assert.equal(await page.locator('.monitor-search-form').isVisible(),true);
-        await page.locator('[data-action="search-toggle"]').click();
+        assert.equal(await page.getByLabel('Search history',{exact:true}).isVisible(),true);
       }
       await page.getByRole('button',{name:'Refresh',exact:true}).click();
       await page.getByText('<script>hostile title</script>',{exact:true}).waitFor();

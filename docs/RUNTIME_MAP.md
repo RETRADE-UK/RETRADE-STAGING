@@ -1,3 +1,17 @@
+# Listing view filters — 5 December 2026
+
+`src/features/monitors/filters.js` owns pure filtering and sorting of loaded
+listing rows. The existing authenticated monitor loader loads it between
+`cloud.js` and `page.js`; all three remain on-demand assets. `page.js` owns
+the brand picker, quick price bands, detailed form, loaded-result count and
+account/environment-scoped device preferences. It reuses the existing history
+and paging lifecycle. Polls preserve unfinished form edits and use the current
+applied filters; the new-find action tests candidates against that same view.
+
+The cache generation is `20261205-find-filters-staging`. See
+`docs/features/monitors/FIND_FILTERS_2026-12-05.md` for exact scope and checks.
+There is no database, service, collection, notification or accounting change.
+
 # Shared camera listing alerts — 4 December 2026
 
 `src/features/monitors/page.js` owns the explicit per-device shared-alert card,
