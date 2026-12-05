@@ -111,6 +111,8 @@ module.exports = async function checkResale(browser, mobile) {
     assert.equal(await card(660001).locator('.monitor-resale-sources a').getAttribute('href'),'https://www.ebay.co.uk/itm/900000000001');
     assert.match(await card(660001).locator('.monitor-resale-details').textContent(),/Margin is estimated profit divided by resale value/);
     assert.match(await card(660001).locator('.monitor-resale-details').textContent(),/15% \+ £0\.40/);
+    await mode.focus();
+    assert.equal(await mode.evaluate(el => el === document.activeElement),true,'The scenario picker is focused before changing its value');
     const requestsBeforeMode=calls.length;
     await mode.selectOption('feeFree');
     assert.equal(calls.length,requestsBeforeMode,'Changing the scenario makes no request');
