@@ -1,3 +1,19 @@
+# Monitor resale estimates — 5 December 2026
+
+`worker/monitors/src/engine/resale-guide.mjs` owns read-time, provisional resale
+ranges and cost scenarios. The monitor service attaches its public projection
+after shared-feed sanitization or personal ownership/rule checks. Existing
+economic decisions, persistence, collection and push paths do not consume these
+advisory grades. Distinct M50 generations and 15–45mm/multi-lens classification
+remain with the existing camera classifier.
+
+`src/features/monitors/page.js` owns card figures, evidence/cost disclosures and
+the account/environment-scoped device selling-cost scenario. Its existing
+history/filter refresh lifecycle preserves disclosures and draft filters.
+The cache generation is `20261205-resale-guides-staging`; script loading order
+is unchanged. See `docs/features/monitors/RESALE_GUIDES_2026-12-05.md` for
+evidence coverage, cost assumptions, expiry and release checks.
+
 # Listing view filters — 5 December 2026
 
 `src/features/monitors/filters.js` owns pure filtering and sorting of loaded

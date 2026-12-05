@@ -1,5 +1,7 @@
 # Vinted monitors — takeover, 23 September 2026
 
+**5 December, valuations:** [Resale ranges, profit and margin](RESALE_GUIDES_2026-12-05.md). Listing cards gain dated, conditional resale guides and conservative opportunity labels, with explicit selling-cost scenarios and evidence breakdowns. Unknown values remain visible without a profit claim; ordinary matching and alert eligibility remain separate.
+
 **5 December, browsing:** [Quick and detailed listing filters](FIND_FILTERS_2026-12-05.md). Both shared test-account finds and personal monitor history gain a brand dropdown, one-tap price bands, exact price/condition/discovery-age filters, sorting and device-remembered choices. Counts explicitly describe loaded finds; existing retained-history text search and older-page loading remain available.
 
 **4 December, shared alerts:** [Explicit device opt-in for public camera finds](SHARED_LISTING_ALERTS_2026-12-04.md). The existing installable web app gains a separate shared-feed notification audience. Each user enables their own device; future-only, deduplicated alerts reuse the existing collector and push transport. Personal monitor subscriptions remain separate. Hosted release evidence and actual phone receipt must be recorded independently.

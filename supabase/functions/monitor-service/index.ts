@@ -23,6 +23,7 @@ import { parseVintedSearchUrl, buildVintedSearchParams } from "../../../worker/m
 import { groupSourcePriceScope } from "../../../worker/monitors/src/recipe-source.mjs";
 import { cameraPresetManifest } from "../../../worker/monitors/src/camera-presets.mjs";
 import { demoHistoryInput, demoHistoryPage, demoSourceStatus } from "../../../worker/monitors/src/demo-feed.mjs";
+import { resaleGuideForListing } from "../../../worker/monitors/src/engine/resale-guide.mjs";
 import { sharedPushOperations, sharedPushInput, sharedPushStatus, prepareSharedAlerts, deliverSharedAlerts, drainPushQueues } from "../../../worker/monitors/src/shared-alerts.mjs";
 const url = Deno.env.get("SUPABASE_URL")!;
 const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -349,6 +350,9 @@ Deno.serve(async (req) => {
         let next = args.p_cursor;
         for (let pageNumber = 0; pageNumber < 3; pageNumber++) {
           const page = demoHistoryPage(await rpc("monitor_demo_history", {p_query:args.p_query,p_cursor:next}));
+          // Advisory values use only the already-sanitized public listing, never
+          // the collector owner's configuration, stored score or private costs.
+          page.rows = page.rows.map((row:any) => ({...row, resaleGuide:resaleGuideForListing(row.listing)}));
           if (page.rows.length || !page.nextCursor || pageNumber === 2) return reply(page);
           if (next && next.at === page.nextCursor.at && next.id === page.nextCursor.id)
             throw new Error("Monitor shared feed pagination is unavailable");
@@ -472,7 +476,8 @@ Deno.serve(async (req) => {
       if (c != null && (typeof c !== 'object' || typeof c.at !== 'string' || c.at.length > 40 || !Number.isFinite(Date.parse(c.at)) || typeof c.id !== 'string' || !/^[1-9]\d{0,19}$/.test(c.id)))
         throw new TypeError("Invalid history cursor");
       const history = await rpc("monitor_history", {p_user:user.id,p_monitor:m.id,p_filter:input.filter,p_query:input.query,p_cursor:c || null});
-      history.rows = history.rows.filter((row:any) => matchListing(row.listing,m.recipe).status === 'match');
+      history.rows = history.rows.filter((row:any) => matchListing(row.listing,m.recipe).status === 'match')
+        .map((row:any) => ({...row, resaleGuide:resaleGuideForListing(row.listing)}));
       return reply(history);
     }
     if (input.op === "itemState") {
@@ -489,7 +494,8 @@ Deno.serve(async (req) => {
       const snapshot = await rpc("monitor_feed_snapshot", {
         p_user: user.id, p_monitor: m.id, p_revision: m.revision,
       });
-      snapshot.matches = snapshot.matches.filter((row:any) => matchListing(row.listing,m.recipe).status === 'match');
+      snapshot.matches = snapshot.matches.filter((row:any) => matchListing(row.listing,m.recipe).status === 'match')
+        .map((row:any) => ({...row, resaleGuide:resaleGuideForListing(row.listing)}));
       return reply(buildFeed(snapshot));
     }
 

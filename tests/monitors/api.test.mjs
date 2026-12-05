@@ -246,11 +246,12 @@ test('demo history requires verified anonymous Auth and rejects caller-selected 
     'Client flags and editable metadata cannot opt a registered account into another data path');
   assert(calls.every(c => c.path === '/auth/v1/user'));
 });
-test('demo history exposes only public listing fields and independently unknown economics', async () => {
+test('demo history exposes only public fields and computes separate advisory values without private economics', async () => {
   const row = demoRow();
   row.owner_id = 'PRIVATE_OWNER'; row.monitor_id = id; row.saved = true;
   row.read_at = 'PRIVATE_READ'; row.baseline = true;
   row.result = {camera: {modelId: 'PRIVATE_MODEL'}, opportunity: {estimatedProfitPence: 999999, economicStatus: 'supported_estimate'}, private: 'PRIVATE_RESULT'};
+  row.resaleGuide = {notes:'PRIVATE_GUIDE',profitLowPence:999999};
   row.listing.seller = {username: 'PRIVATE_SELLER'}; row.listing.description = 'PRIVATE_DESCRIPTION';
   row.listing.url = 'https://private.example/PRIVATE_URL';
   row.listing.imageUrls.push('http://images.vinted.net/not-https.jpg', 'https://images.vinted.net.attacker.test/private.jpg', 'https://secret@images.vinted.net/private.jpg');
@@ -271,7 +272,7 @@ test('demo history exposes only public listing fields and independently unknown 
   assert.deepEqual(Object.keys(result).sort(), ['nextCursor', 'rows']);
   assert.equal(result.rows.length, 1);
   const visible = result.rows[0];
-  assert.deepEqual(Object.keys(visible).sort(), ['expires_at', 'listing', 'listing_id', 'observed_at', 'result']);
+  assert.deepEqual(Object.keys(visible).sort(), ['expires_at', 'listing', 'listing_id', 'observed_at', 'resaleGuide', 'result']);
   assert.deepEqual(Object.keys(visible.listing).sort(), ['brand', 'condition', 'currency', 'id', 'imageUrls', 'itemPricePence', 'observedAt', 'title', 'url']);
   assert.equal(visible.listing.url, 'https://www.vinted.co.uk/items/123');
   assert.deepEqual(visible.listing.imageUrls, ['https://images.vinted.net/public-camera.jpg']);
@@ -279,9 +280,72 @@ test('demo history exposes only public listing fields and independently unknown 
   assert.equal(visible.result.opportunity.economicStatus, 'unknown');
   assert.equal(visible.result.opportunity.estimatedProfitPence, null);
   assert.equal(visible.result.opportunity.eligibleForProfitAlert, false);
+  assert.equal(visible.resaleGuide.status, 'unavailable');
+  assert.equal(visible.resaleGuide.scenarios.standard, null);
   assert(!JSON.stringify(result).includes('PRIVATE_'));
   assert(!JSON.stringify(result).includes(id));
   assert(calls.every(c => c.path === '/auth/v1/user' || c.path.endsWith('/rpc/monitor_demo_history')));
+});
+test('read-only shared history adds cost-aware resale ranges without altering alerts or consulting private settings', async () => {
+  const previousNow = Date.now;
+  Date.now = () => Date.parse('2026-12-05T18:00:00Z');
+  try {
+    const row = demoRow('123', 'Nikon D3400 with AF-P 18-55mm lens');
+    row.listing.brand = 'Nikon'; row.listing.itemPricePence = 10000;
+    row.listing.description = 'PRIVATE_DESCRIPTION';
+    row.result = {opportunity:{estimatedProfitPence:999999,eligibleForProfitAlert:true}};
+    const calls = transport(path => {
+      if (path === '/auth/v1/user') return {id:user,is_anonymous:true};
+      if (path.endsWith('/rpc/monitor_demo_history')) return {rows:[row],nextCursor:null};
+    });
+    const response = await post({op:'demoHistory',query:''});
+    assert.equal(response.status,200);
+    const visible = (await response.json()).rows[0];
+    assert.equal(visible.resaleGuide.status,'estimate');
+    assert.equal(visible.resaleGuide.resaleLowPence,19000);
+    assert.equal(visible.resaleGuide.resaleHighPence,22000);
+    assert.equal(visible.resaleGuide.scenarios.standard.profitLowPence,3540);
+    assert.equal(visible.resaleGuide.scenarios.feeFree.profitLowPence,6430);
+    assert.equal(visible.resaleGuide.scenarios.standard.grade,'decent_flip');
+    assert.equal(visible.result.opportunity.eligibleForProfitAlert,false);
+    assert.equal(visible.result.opportunity.estimatedProfitPence,null);
+    assert(!JSON.stringify(visible).includes('PRIVATE_DESCRIPTION'));
+    assert.deepEqual(calls.map(call => call.path),['/auth/v1/user','/rest/v1/rpc/monitor_demo_history']);
+    // An estimate is recomputed on read, and expires without a database rewrite.
+    Date.now = () => Date.parse('2027-01-05T18:00:00Z');
+    row.observed_at = row.listing.observedAt = new Date(Date.now()-60000).toISOString();
+    row.expires_at = new Date(Date.now()+86400000).toISOString();
+    const later = (await (await post({op:'demoHistory',query:''})).json()).rows[0];
+    assert.equal(later.resaleGuide.status,'unavailable');
+  } finally { Date.now = previousNow; }
+});
+test('personal history adds advisory figures while preserving stored decisions, ownership and request scope', async () => {
+  const previousNow = Date.now;
+  Date.now = () => Date.parse('2026-12-05T18:00:00Z');
+  try {
+    const recipe = createRecipe({kind:'custom',cameraMode:'review',searchUrl:'https://www.vinted.co.uk/catalog?catalog[]=3075&price_to=500&currency=GBP&order=newest_first',minPricePence:0,maxPricePence:50000});
+    const row = demoRow('321','Sony A6000 body only camera');
+    row.listing.platform = 'vinted'; row.listing.brand = 'Sony'; row.listing.itemPricePence = 10000;
+    row.result = {status:'match',opportunity:{decision:'review',estimatedProfitPence:null,eligibleForProfitAlert:false}};
+    const original = JSON.stringify(row);
+    const calls = transport((path,body) => {
+      if (path === '/auth/v1/user') return {id:user};
+      if (path.startsWith('/rest/v1/monitor_recipes?')) {
+        assert(path.includes('user_id=eq.'+user)); return [{id,revision:1,recipe}];
+      }
+      if (path.endsWith('/rpc/monitor_history')) {
+        assert.equal(body.p_user,user); assert.equal(body.p_monitor,id);
+        return {rows:[row],nextCursor:null};
+      }
+    });
+    const response = await post({op:'history',id,filter:'all',query:''});
+    assert.equal(response.status,200);
+    const visible = (await response.json()).rows[0];
+    assert.equal(visible.resaleGuide.resaleLowPence,22000);
+    assert.deepEqual(visible.result,row.result);
+    assert.equal(JSON.stringify(row),original,'Display values do not mutate stored listings');
+    assert.equal(calls.length,3,'Only auth, owner lookup and history read are required');
+  } finally { Date.now = previousNow; }
 });
 test('demo history advances past an entire accessory page without skipping the next camera or reusing owner classifications', async () => {
   const nextCursor = {at: new Date(Date.now() - 60000).toISOString(), id: '500'};

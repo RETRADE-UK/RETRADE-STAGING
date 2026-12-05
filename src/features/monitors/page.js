@@ -97,6 +97,9 @@
     var viewStorageKey = "retrade:monitor-view-filters:v1:" + (window.RT_ASSETS && window.RT_ASSETS.environment || "staging") + ":" + ctx.userId;
     var viewFilters = viewFilter.defaults();
     try { viewFilters = viewFilter.normalize(JSON.parse(localStorage.getItem(viewStorageKey))); } catch (_) { /* Browsing works without device storage. */ }
+    var resaleStorageKey = "retrade:monitor-resale-scenario:v1:" + (window.RT_ASSETS && window.RT_ASSETS.environment || "staging") + ":" + ctx.userId;
+    var resaleScenario = "standard";
+    try { if (localStorage.getItem(resaleStorageKey) === "feeFree") resaleScenario = "feeFree"; } catch (_) { /* Estimates work without device storage. */ }
     var root = ctx.root,
       api = RT_MONITOR_CLOUD.create(ctx.client, ctx.userId),
       alive = true,
@@ -242,6 +245,10 @@
     var filterSummary = document.createElement("div"); filterSummary.className = "monitor-filter-summary";
     filterSummary.innerHTML = '<p class="monitor-active-filters"></p><button type="button" class="btn btn-secondary" data-action="clear-filters">Clear filters</button>';
     moreFilters.after(filterSummary);
+    var resaleControls = document.createElement("div"); resaleControls.className = "monitor-resale-controls";
+    resaleControls.innerHTML = '<label>Selling cost assumption<select class="monitor-resale-scenario" aria-label="Selling cost assumption"><option value="standard">15% selling fee allowance</option><option value="feeFree">0% selling fees</option></select></label><p>Resale and profit are estimates. Open a listing’s breakdown for costs and price evidence.</p>';
+    filterSummary.after(resaleControls);
+    resaleControls.querySelector('select').value = resaleScenario;
     finds.prepend(toolbar);
     var sharedAlerts = document.createElement("section");
     sharedAlerts.className = "monitor-card monitor-shared-alerts"; sharedAlerts.hidden = true;
@@ -779,14 +786,21 @@
         if (alive && token === refreshToken && !connection.hidden) await sharedDeviceStatus();
         if (alive && token === refreshToken && $(".monitor-tools").open) await loadFeed();
       } catch (error) {
-        if (alive && token === refreshToken && isDemoFeed()) controls();
+        if (alive && token === refreshToken) {
+          if (isDemoFeed()) controls();
+          renderHistory();
+        }
         throw error;
       } finally {
         --refreshRequests;
       }
     }
     function refreshWhenVisible() {
-      if (!alive || document.hidden || dialog || preview || connectionBusy || sessionBusy || sharedAlertsBusy || refreshRequests || historyRequests) return;
+      if (!alive || document.hidden || dialog || preview) return;
+      // Expire loaded valuations using the local clock before asking the service.
+      // A refused, slow or offline refresh must not preserve an old buying signal.
+      renderHistory();
+      if (connectionBusy || sessionBusy || sharedAlertsBusy || refreshRequests || historyRequests) return;
       // Status/history read RETRADE's saved results; they never scan Vinted.
       var token = refreshToken + 1;
       return refresh(true).catch(function (e) { if (token === refreshToken) message(e.message, true); });
@@ -837,14 +851,15 @@
     }
     function renderHistory() {
       if (!alive || preview || !data) return;
-      var visibleRows = viewFilter.apply(historyRows, viewFilters, Date.now());
+      var now = Date.now(), visibleRows = viewFilter.apply(historyRows, viewFilters, now);
       syncViewControls(false);
       $(".monitor-feed-note").textContent = 'Showing ' + visibleRows.length + ' of ' + historyRows.length + ' loaded finds' +
         (historyQuery ? ' for “' + historyQuery + '”' : '') +
         (historyCursor ? '. Load older finds to include more listings in these filters.' : '.') +
         (isDemoFeed() ? ' Shared staging preview.' : ' Current monitor rules.');
       $('[data-action="more"]').hidden = !historyCursor;
-      var signature = JSON.stringify([selected, historyFilter, viewFilters, visibleRows, !!historyCursor, historyRows.length]);
+      var signature = JSON.stringify([selected, historyFilter, viewFilters, resaleScenario, visibleRows,
+        visibleRows.map(function(row) { return resaleGuideIsStale(row.resaleGuide, now); }), !!historyCursor, historyRows.length]);
       if (signature === lastFeed) return;
       var expanded = Array.from($(".monitor-feed").querySelectorAll(".monitor-listing details[open]")).map(function(el) {return el.closest("[data-listing]").dataset.listing + ":" + el.className;});
       var focus = document.activeElement, focusId = focus && focus.dataset.listing, focusAction = focus && focus.dataset.action;
@@ -903,6 +918,70 @@
       return '<section class="monitor-opportunity" aria-label="Camera review"><strong>' + esc(title) + '</strong><dl class="monitor-rule-list">' + rows.map(function (row) { return '<div><dt>' + esc(row[0]) + '</dt><dd>' + esc(row[1]) + '</dd></div>'; }).join('') + '</dl>' +
         (opportunity && opportunity.economicStatus === 'unknown' ? '<p>Checkout costs or resale evidence are still needed to estimate profit.</p>' : '') +
         (opportunity && opportunity.economicStatus === 'provisional_estimate' ? '<p>This estimate uses assumptions that still need checking.</p>' : '') + '</section>';
+    }
+    function resaleGuideIsStale(guide, now) {
+      if (!guide || !['estimate','needs_review'].includes(guide.status)) return false;
+      var asOf = Date.parse(guide.asOf), until = Date.parse(guide.validUntil);
+      if (typeof guide.validUntil === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(guide.validUntil)) until += 86400000 - 1;
+      return !Number.isFinite(asOf) || !Number.isFinite(until) || asOf > now || until < now || now - asOf > 30 * 86400000;
+    }
+    function resaleSummary(row) {
+      var guide = row.resaleGuide;
+      if (!guide || typeof guide !== 'object' || Array.isArray(guide)) return opportunitySummary(row.result);
+      var amount = function(value) { return Number.isSafeInteger(value) && Math.abs(value) <= 100000000; };
+      var shortMoney = function(value) {
+        return (value < 0 ? '−' : '') + '£' + (Math.abs(value) / 100).toFixed(value % 100 ? 2 : 0);
+      };
+      var range = function(low, high, format) { return format(low) + (low === high ? '' : '–' + format(high)); };
+      var percent = function(value) { return (value < 0 ? '−' : '') + Math.abs(value).toFixed(1).replace(/\.0$/, '') + '%'; };
+      var date = function(value) {
+        return typeof value === 'string' && Number.isFinite(Date.parse(value))
+          ? new Date(value).toLocaleDateString('en-GB', {day:'numeric', month:'short', year:'numeric'}) : '';
+      };
+      // A tab can remain open past a guide's validity. Old numbers must not keep
+      // their buying signal while the next server refresh is still pending.
+      if (resaleGuideIsStale(guide, Date.now())) {
+        return '<section class="monitor-resale monitor-resale-unavailable" aria-label="Resale estimate"><p><strong>Resale not yet valued</strong><span>Price evidence needs refreshing.</span></p></section>';
+      }
+      if (!['estimate','needs_review'].includes(guide.status)) {
+        return '<section class="monitor-resale monitor-resale-unavailable" aria-label="Resale estimate"><p><strong>Resale not yet valued</strong><span>' + esc(typeof guide.reason === 'string' ? guide.reason : 'A matching resale guide is still needed.') + '</span></p></section>';
+      }
+      var hasRange = amount(guide.resaleLowPence) && amount(guide.resaleHighPence) && guide.resaleLowPence > 0 && guide.resaleHighPence >= guide.resaleLowPence;
+      var scenario = guide.scenarios && guide.scenarios[resaleScenario];
+      var hasProfit = guide.status === 'estimate' && hasRange && scenario && amount(scenario.profitLowPence) && amount(scenario.profitHighPence) && scenario.profitHighPence >= scenario.profitLowPence && Number.isFinite(scenario.marginLowPercent) && Number.isFinite(scenario.marginHighPercent) && scenario.marginHighPercent >= scenario.marginLowPercent && scenario.marginHighPercent <= 100;
+      var grades = ['big_bargain','decent_flip','small_margin','risk_of_loss','likely_loss','needs_review'];
+      var grade = hasProfit && grades.includes(scenario.grade) ? scenario.grade : 'needs_review';
+      var label = hasProfit ? {big_bargain:'Potential big bargain',decent_flip:'Potential decent flip',small_margin:'Small margin',risk_of_loss:'Risk of loss',likely_loss:'Likely loss',needs_review:'Needs review'}[grade] : 'Check listing details';
+      var rows = [], costs = scenario && scenario.costs || {};
+      if (guide.modelLabel) rows.push(['Model', String(guide.modelLabel)]);
+      if (guide.configurationLabel) rows.push(['Valued as', String(guide.configurationLabel)]);
+      if (scenario && amount(scenario.landedCostPence)) rows.push(['Purchase with buyer costs', shortMoney(scenario.landedCostPence)]);
+      [['buyerFeePence','Buyer protection allowance'], ['inboundShippingPence','Delivery to you'], ['outboundShippingPence','Resale delivery'], ['packagingPence','Packaging'], ['riskReservePence','Contingency']].forEach(function(field) {
+        if (amount(costs[field[0]])) rows.push([field[1], shortMoney(costs[field[0]])]);
+      });
+      if (Number.isSafeInteger(costs.sellingFeeBps) && costs.sellingFeeBps >= 0 && costs.sellingFeeBps <= 10000) {
+        rows.push(['Selling fee allowance', percent(costs.sellingFeeBps / 100) + (amount(costs.sellingFixedFeePence) && costs.sellingFixedFeePence ? ' + ' + shortMoney(costs.sellingFixedFeePence) : '')]);
+      }
+      var sources = (Array.isArray(guide.sources) ? guide.sources : []).slice(0, 12).map(function(source) {
+        if (!source || typeof source !== 'object' || typeof source.url !== 'string') return '';
+        var url;
+        try {
+          url = new URL(source.url);
+          if (url.protocol !== 'https:' || !['www.ebay.co.uk','ebay.co.uk'].includes(url.hostname) || url.username || url.password || url.port || url.search || url.hash || !/^\/itm\/\d+$/.test(url.pathname)) return '';
+        } catch (_) { return ''; }
+        var description = [date(source.soldAt), amount(source.itemPricePence) && source.itemPricePence > 0 ? shortMoney(source.itemPricePence) : '', source.sellerType === 'business' ? 'Business seller' : source.sellerType === 'private' ? 'Private seller' : ''].filter(Boolean).join(' · ');
+        return '<li><a target="_blank" rel="noopener noreferrer" href="' + esc(url.href) + '">eBay price reference' + (description ? ' · ' + esc(description) : '') + '</a>' + (typeof source.notes === 'string' && source.notes ? '<span>' + esc(source.notes.slice(0, 600)) + '</span>' : '') + '</li>';
+      }).filter(Boolean);
+      var assumptions = (Array.isArray(guide.assumptions) ? guide.assumptions : []).filter(function(value) { return typeof value === 'string' && value; }).slice(0, 12);
+      var confidence = guide.confidence === 'medium' ? 'Medium confidence' : 'Limited price evidence';
+      return '<section class="monitor-resale" aria-label="Resale estimate"><div class="monitor-resale-heading"><p><span>' + (guide.status === 'needs_review' ? 'Resale if working' : 'Estimated resale') + '</span><strong>' + (hasRange ? esc(range(guide.resaleLowPence, guide.resaleHighPence, shortMoney)) : 'Not yet valued') + '</strong></p><span class="monitor-deal-label" data-grade="' + grade + '">' + esc(label) + '</span></div>' +
+        (hasProfit ? '<dl class="monitor-resale-figures"><div><dt>Est. profit</dt><dd>' + esc(range(scenario.profitLowPence, scenario.profitHighPence, shortMoney)) + '</dd></div><div><dt>Est. margin</dt><dd>' + esc(range(scenario.marginLowPercent, scenario.marginHighPercent, percent)) + '</dd></div></dl><p class="monitor-resale-condition">' + (guide.configurationLabel ? esc(String(guide.configurationLabel)) + ' · ' : '') + 'Assumes working condition and the costs below.</p>' : '<p class="monitor-resale-condition">' + esc(typeof guide.reason === 'string' ? guide.reason : 'Check condition and included items before estimating profit.') + '</p>') +
+        '<details class="monitor-resale-details"><summary>Estimate breakdown</summary><p class="monitor-resale-evidence-note">' + esc(confidence + (date(guide.asOf) ? ' · Checked ' + date(guide.asOf) : '')) + '</p>' +
+        (rows.length ? '<dl class="monitor-rule-list">' + rows.map(function(pair) { return '<div><dt>' + esc(pair[0]) + '</dt><dd>' + esc(pair[1]) + '</dd></div>'; }).join('') + '</dl>' : '') +
+        (typeof guide.notes === 'string' && guide.notes ? '<p>' + esc(guide.notes.slice(0, 1000)) + '</p>' : '') +
+        (assumptions.length ? '<ul class="monitor-resale-assumptions">' + assumptions.map(function(value) { return '<li>' + esc(value.slice(0, 600)) + '</li>'; }).join('') + '</ul>' : '') +
+        '<p>Margin is estimated profit divided by resale value. Figures are before income tax; actual fees, delivery and condition may change the result.</p>' +
+        (sources.length ? '<h4>Price evidence</h4><ul class="monitor-resale-sources">' + sources.join('') + '</ul>' : '') + '</details></section>';
     }
     function cards(rows, isPreview) {
       var demo = isDemoFeed();
@@ -973,7 +1052,7 @@
                 ? l.seller.reviews + " reviews"
                 : "Review count unknown",
             ) +
-            '</p>') + opportunitySummary(row.result) + '<details class="monitor-item-details"><summary>' + (demo ? 'Photos &amp; listing details' : 'Description &amp; photos') + '</summary><p>' +
+            '</p>') + resaleSummary(row) + '<details class="monitor-item-details"><summary>' + (demo ? 'Photos &amp; listing details' : 'Description &amp; photos') + '</summary><p>' +
             esc(demo ? "Open Vinted for the full description and current availability." : l.description || "Description not supplied by the catalogue.") +
             '</p><p class="monitor-meta">Buyer fee and delivery: not verified. Check availability and the final total on Vinted.</p>' +
             (photos.length > 1 ? '<details class="monitor-gallery"><summary>' + photos.length + ' listing photos</summary><div>' + photos.map(function (src) {
@@ -1555,6 +1634,13 @@
       applyViewFilters(viewFilter.normalize(Object.assign({}, viewFilters, {brand:event.target.value})), false);
     };
     $('.monitor-brand-picker').onblur = function() { if (alive) syncViewControls(false); };
+    $('.monitor-resale-scenario').onchange = function() {
+      if (!alive || !data || !['standard','feeFree'].includes(this.value)) return;
+      resaleScenario = this.value;
+      try { localStorage.setItem(resaleStorageKey, resaleScenario); } catch (_) { /* Keep this visit's choice. */ }
+      preview = false; $('[data-action="preview"]').textContent = 'Preview example cards';
+      renderHistory();
+    };
     $('.monitor-view-filter-form').onsubmit = function(event) {
       event.preventDefault();
       if (!data || !alive) return;

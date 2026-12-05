@@ -209,16 +209,19 @@ function configurationFor(model, title, description) {
   const bodyOnly = titleBody || withoutLens.test(description);
   const kit18 = /\b18 55(?:mm| mm)?\b/;
   const kit16 = /\b16 50(?:mm| mm)?\b/;
+  const kit15 = /\b15 45(?:mm| mm)?\b/;
   const includedDetails = /\b(?:with|includes?|including|comes with|supplied with)\b/.test(description);
   const lens18 = kit18.test(title) || (includedDetails && kit18.test(description));
   const lens16 = kit16.test(title) || (includedDetails && kit16.test(description));
-  if (bodyOnly) return (lens18 || lens16) && !titleBody ? 'unknown' : 'body_only';
-  const withoutKitNames = details.replace(/\b(?:18 55|16 50)(?:mm| mm)?\b/g, '');
-  const extraLens = /\b(?:(?:55 250|75 300|70 300|18 140|18 105)(?:mm| mm)?|35 ?mm|50 ?mm)\b/.test(withoutKitNames);
-  if ((lens18 || lens16) && extraLens) return 'bundle';
+  const lens15 = kit15.test(title) || (includedDetails && kit15.test(description));
+  if (bodyOnly) return (lens18 || lens16 || lens15) && !titleBody ? 'unknown' : 'body_only';
+  const withoutKitNames = details.replace(/\b(?:18 55|16 50|15 45)(?:mm| mm)?\b/g, '');
+  const extraLens = /\b(?:(?:55 250|55 200|75 300|70 300|18 140|18 105|11 22)(?:mm| mm)?|22 ?mm|32 ?mm|35 ?mm|50 ?mm)\b/.test(withoutKitNames);
+  if (((lens18 || lens16 || lens15) && extraLens) || [lens18, lens16, lens15].filter(Boolean).length > 1
+    || /\b(?:two lenses|2 lenses|three lenses|3 lenses)\b/.test(details)) return 'bundle';
   if (lens18) return 'kit_18_55';
   if (lens16) return 'kit_16_50';
-  if (/\b(?:two lenses|2 lenses|three lenses|3 lenses)\b/.test(details)) return 'bundle';
+  if (lens15) return 'kit_15_45';
   return 'unknown';
 }
 
