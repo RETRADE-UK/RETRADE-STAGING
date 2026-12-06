@@ -7,7 +7,7 @@ provides configuration retry, iPhone installation help and a registered Finds
 shortcut to alert settings. Shared and personal controls remain separate.
 
 No script order, database or service ownership changes. The cache generation is
-`20261206-alert-setup-staging`. See
+`20261206-alert-layout-staging`. See
 `docs/features/monitors/PHONE_ALERT_SETUP_2026-12-06.md` for consent, lifecycle
 and physical-device acceptance boundaries.
 

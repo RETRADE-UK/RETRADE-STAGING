@@ -432,6 +432,10 @@ async function checkSharedAlerts(browser, mobile) {
     assert.equal(await installHelp.isVisible(),true);
     assert.match(await installHelp.textContent(), /Add to Home Screen[\s\S]*Open as Web App/);
     if (process.env.RETRADE_CAPTURE) await page.screenshot({path:process.env.RETRADE_CAPTURE+'/alerts-install-'+(mobile?'mobile':'desktop')+'.png',fullPage:true,animations:'disabled'});
+    const [cardBox, headingBox, helpBox] = await Promise.all([card.boundingBox(), card.locator('h2').boundingBox(), installHelp.boundingBox()]);
+    assert(cardBox && headingBox && helpBox && headingBox.width >= Math.min(240, cardBox.width / 2)
+      && helpBox.width >= cardBox.width - 60 && helpBox.y >= headingBox.y + headingBox.height,
+    'Installation guidance spans the card below a readable heading instead of squeezing it into a narrow grid column');
     await page.evaluate(() => {window.__sharedStandalone = true;return window.__sharedPoll();});
     assert.equal(await enable.isEnabled(),true,'The installed iPhone app can enable alerts after preparation');
     await page.evaluate(() => {window.__sharedIOS = false;return window.__sharedPoll();});
