@@ -119,6 +119,9 @@
       feedModeApplied = null,
       sharedAlertSerial = 0, sharedDeviceSerial = 0, sharedAlertsBusy = false,
       sharedDevice = {checked:false, subscription:false, status:null, error:""},
+      sharedPrepared = {registration:null, subscription:null, key:null}, sharedPublicKey = null,
+      personalDeviceSerial = 0, personalPushSerial = 0, personalPushBusy = false,
+      personalDevice = {checked:false, registration:null, subscription:null, key:null, registered:false, error:""},
       sharedAlertNotice = "",
       sampleObservedAt = null, sessionBusy = false, sessionSerial = 0, sessionRetryAt = null,
       timer = null, connectionTimer = null,
@@ -219,8 +222,16 @@
     alerts.querySelector("h2").nextElementSibling.textContent = "Receive new confirmed matches even when RETRADE is closed. Tap an item alert to open that listing on Vinted.";
     $(".monitor-eyebrow").textContent = "VINTED UK · STAGING";
     var device = document.createElement("p"); device.className = "monitor-device-status"; device.setAttribute("role","status"); alerts.querySelector(".monitor-actions").before(device);
+    var installText = "On iPhone or iPad: open RETRADE in Safari → Share → Add to Home Screen. Turn on Open as Web App if shown, tap Add, then launch RETRADE from its Home Screen icon and enable alerts here.";
+    var personalInstall = alerts.querySelector('.monitor-push-help');
+    personalInstall.classList.add('monitor-install-help'); personalInstall.textContent = installText; personalInstall.hidden = true;
+    $('[data-action="push"]').disabled = true;
     $('[data-action="test"]').disabled = true;
     $('[data-action="unpush"]').disabled = true;
+    $('[data-action="unpush"]').textContent = 'Disable personal alerts';
+    var personalRetry = document.createElement('button'); personalRetry.className = 'btn btn-secondary';
+    personalRetry.dataset.action = 'push-prepare'; personalRetry.textContent = 'Try notification setup again'; personalRetry.hidden = true;
+    alerts.querySelector('.monitor-actions').appendChild(personalRetry);
     var testAll=document.createElement("button");testAll.className="btn btn-secondary";testAll.dataset.action="test-all";testAll.textContent="Test all devices";alerts.querySelector('.monitor-actions').appendChild(testAll);
     var localTest=document.createElement("button");localTest.className="btn btn-secondary";localTest.dataset.action="test-local";localTest.textContent="Test this screen";alerts.querySelector('.monitor-actions').appendChild(localTest);
     var delivery=document.createElement("div");delivery.className="monitor-delivery";alerts.appendChild(delivery);
@@ -253,8 +264,14 @@
     var sharedAlerts = document.createElement("section");
     sharedAlerts.className = "monitor-card monitor-shared-alerts"; sharedAlerts.hidden = true;
     sharedAlerts.setAttribute("aria-label", "Shared listing alerts");
-    sharedAlerts.innerHTML = '<div><h2>Shared camera listing alerts</h2><p>Notify this device about new public listings from the shared camera feed. Existing listings stay silent.</p><p class="monitor-shared-personal-note" hidden>These alerts are separate from your personal monitor filters and alert choices.</p></div><div class="monitor-actions"><button class="btn btn-primary" data-action="shared-push" disabled>Enable listing alerts</button><button class="btn btn-secondary" data-action="shared-test" hidden disabled>Send test alert</button><button class="btn btn-secondary" data-action="shared-unpush" hidden disabled>Disable listing alerts</button></div><p class="monitor-shared-status" role="status" aria-live="polite"></p><p class="monitor-shared-notice" role="status" aria-live="polite" hidden></p><p class="monitor-shared-delivery" hidden></p><details class="monitor-shared-help"><summary>Phone setup &amp; notification help</summary><p>On iPhone or iPad: open RETRADE in Safari, choose Share → Add to Home Screen, then open that app and enable alerts here.</p><p>Allow the device’s notification prompt. Use Send test alert to check this device. If a banner is missing, check Notification Centre, Focus / Do Not Disturb and notification settings.</p><p>Disabling listing alerts here stops this shared feed on this device. Your browser permission and any separately enabled personal monitor alerts remain unchanged.</p></details>';
+    sharedAlerts.innerHTML = '<div><h2>Shared camera listing alerts</h2><p>Notify this device about new public listings from the shared camera feed. Existing listings stay silent.</p><p class="monitor-shared-personal-note" hidden>These alerts are separate from your personal monitor filters and alert choices.</p></div><p class="monitor-install-help" hidden></p><div class="monitor-actions"><button class="btn btn-primary" data-action="shared-push" disabled>Enable listing alerts</button><button class="btn btn-secondary monitor-shared-retry" data-action="shared-prepare" hidden>Try alert setup again</button><button class="btn btn-secondary" data-action="shared-test" hidden disabled>Send test alert</button><button class="btn btn-secondary" data-action="shared-unpush" hidden disabled>Disable listing alerts</button></div><p class="monitor-shared-status" role="status" aria-live="polite"></p><p class="monitor-shared-notice" role="status" aria-live="polite" hidden></p><p class="monitor-shared-delivery" hidden></p><details class="monitor-shared-help"><summary>Phone setup &amp; notification help</summary><p class="monitor-install-instructions"></p><p>Allow the device’s notification prompt. Use Send test alert to check this device. If a banner is missing, check Notification Centre, Focus / Do Not Disturb and notification settings.</p><p>Notification permission is separate from cookie preferences. Disabling listing alerts here stops this shared feed on this device. Your browser permission and any separately enabled personal monitor alerts remain unchanged.</p></details>';
+    sharedAlerts.querySelector('.monitor-install-help').textContent = installText;
+    sharedAlerts.querySelector('.monitor-install-instructions').textContent = installText;
     finds.prepend(sharedAlerts);
+    var alertShortcut = document.createElement('section'); alertShortcut.className = 'monitor-alert-shortcut'; alertShortcut.hidden = true;
+    alertShortcut.setAttribute('aria-label', 'Listing alerts on this device');
+    alertShortcut.innerHTML = '<div><strong>Camera listing alerts</strong><p class="monitor-alert-shortcut-status">Get new shared camera finds on this device.</p></div><button class="btn btn-secondary" data-action="alert-settings">Set up listing alerts</button>';
+    finds.prepend(alertShortcut);
     var searchToggle = document.createElement("button"); searchToggle.className = "btn btn-secondary monitor-search-toggle";
     searchToggle.dataset.action = "search-toggle"; searchToggle.textContent = "Search";
     searchToggle.hidden = true;
@@ -342,36 +359,52 @@
     function supportsPush() {
       return "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
     }
+    function needsHomeScreen() {
+      var appleMobile = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      var standalone = navigator.standalone === true || (typeof window.matchMedia === 'function' && window.matchMedia('(display-mode: standalone)').matches);
+      return appleMobile && !standalone;
+    }
     function pushKeyBytes(key) {
+      if (typeof key !== 'string' || !key) throw new Error('Notification setup is not available yet. Try setup again.');
       return Uint8Array.from(atob(key.replace(/-/g, "+").replace(/_/g, "/")), function (c) { return c.charCodeAt(0); });
     }
     function sharedAlertControls() {
       var available = sharedAlertsAvailable();
       sharedAlerts.hidden = !available;
+      alertShortcut.hidden = !available || isDemoFeed();
       if (!available) return;
       var demo = isDemoFeed();
       if (demo && sharedAlerts.parentNode !== finds) finds.prepend(sharedAlerts);
       if (!demo && sharedAlerts.parentNode !== settingsGrid) settingsGrid.appendChild(sharedAlerts);
       sharedAlerts.querySelector('.monitor-shared-personal-note').hidden = demo;
-      var supported = supportsPush(), permission = supported ? Notification.permission : null;
+      var supported = supportsPush(), install = needsHomeScreen(), permission = supported ? Notification.permission : null;
       var enabled = !!(sharedDevice.status && sharedDevice.status.enabled === true);
-      var enable = $('[data-action="shared-push"]'), test = $('[data-action="shared-test"]'), disable = $('[data-action="shared-unpush"]');
+      var prepared = !!(sharedPrepared.registration && sharedPrepared.registration.active && sharedPrepared.key && !sharedDevice.error);
+      var enable = $('[data-action="shared-push"]'), test = $('[data-action="shared-test"]'), disable = $('[data-action="shared-unpush"]'), retry = $('[data-action="shared-prepare"]');
       enable.hidden = enabled && permission === "granted";
-      enable.disabled = sharedAlertsBusy || !sharedDevice.checked || !supported || permission === "denied";
+      enable.disabled = sharedAlertsBusy || !sharedDevice.checked || !prepared || !supported || install || permission === "denied";
       enable.textContent = enabled ? "Allow notifications" : "Enable listing alerts";
-      test.hidden = !enabled; test.disabled = sharedAlertsBusy || !supported || permission !== "granted" || !sharedDevice.subscription;
+      test.hidden = !enabled; test.disabled = sharedAlertsBusy || !supported || install || permission !== "granted" || !sharedDevice.subscription;
       disable.hidden = !enabled; disable.disabled = sharedAlertsBusy || !sharedDevice.subscription;
-      sharedAlerts.setAttribute("aria-busy", String(sharedAlertsBusy));
-      var state = !supported
+      retry.hidden = !sharedDevice.error || !supported || install || permission === 'denied'; retry.disabled = sharedAlertsBusy;
+      sharedAlerts.querySelector('.monitor-install-help').hidden = !install;
+      sharedAlerts.setAttribute("aria-busy", String(sharedAlertsBusy || !sharedDevice.checked));
+      var state = install ? "Add RETRADE to your Home Screen, then open its icon to enable alerts on this iPhone or iPad."
+        : !supported
         ? "Web push is unavailable in this browser. On iPhone or iPad, add RETRADE to the Home Screen and open that app."
         : !sharedDevice.checked ? "Checking listing alerts on this device…"
-        : sharedDevice.error ? "Could not verify listing alerts. Refresh to check this device again."
         : permission === "denied" ? "Notifications are blocked in your browser or device settings. Allow them there, then reopen RETRADE."
+        : sharedDevice.error ? "Could not prepare listing alerts on this device. Try alert setup again."
         : enabled && permission === "granted" ? "Listing alerts are on for this device."
         : enabled ? "Listing alerts are enabled, but this browser still needs notification permission."
         : "Listing alerts are off on this device.";
       if (enabled && sharedDevice.status.subscribedAt) state += " New finds after " + time(sharedDevice.status.subscribedAt) + ".";
       sharedAlerts.querySelector('.monitor-shared-status').textContent = state;
+      alertShortcut.querySelector('.monitor-alert-shortcut-status').textContent = enabled && permission === 'granted'
+        ? 'Shared camera alerts are on for this device.'
+        : install ? 'Add RETRADE to your Home Screen to receive new camera finds.'
+        : 'Get new shared camera finds on this device.';
+      alertShortcut.querySelector('[data-action="alert-settings"]').textContent = enabled && permission === 'granted' ? 'Check listing alerts' : 'Set up listing alerts';
       var notice = sharedAlerts.querySelector('.monitor-shared-notice'); notice.textContent = sharedAlertNotice; notice.hidden = !sharedAlertNotice;
       var delivery = sharedDevice.status && sharedDevice.status.delivery, deliveryText = "";
       if (delivery) deliveryText = delivery.displayedAt ? "Device acknowledged a notification display request · " + time(delivery.displayedAt)
@@ -386,18 +419,29 @@
       if (!alive || !sharedAlertsAvailable() || sharedAlertsBusy) return;
       var serial = ++sharedDeviceSerial;
       var next = {checked:true, subscription:false, status:null, error:""};
+      var prepared = {registration:null, subscription:null, key:null};
+      var stillCurrent = function () { return alive && serial === sharedDeviceSerial && !sharedAlertsBusy && sharedAlertsAvailable(); };
       try {
-        if (supportsPush()) {
+        if (supportsPush() && !needsHomeScreen()) {
           var reg = await navigator.serviceWorker.getRegistration();
-          if (!alive || serial !== sharedDeviceSerial || sharedAlertsBusy || !sharedAlertsAvailable()) return;
-          var sub = reg && reg.pushManager ? await reg.pushManager.getSubscription() : null;
-          if (!alive || serial !== sharedDeviceSerial || sharedAlertsBusy || !sharedAlertsAvailable()) return;
+          if (!stillCurrent()) return;
+          if (!reg || !reg.active || !reg.pushManager) throw new Error('Notification setup is not ready. Try alert setup again.');
+          var sub = await reg.pushManager.getSubscription();
+          if (!stillCurrent()) return;
           next.subscription = !!sub;
+          if (!sharedPublicKey) {
+            var config = await api.request('sharedPushConfig');
+            if (!stillCurrent()) return;
+            if (!config || config.available !== true) throw new Error('Listing alerts are not available yet. Try alert setup again.');
+            sharedPublicKey = pushKeyBytes(config.publicKey);
+          }
           if (sub) next.status = await api.request("sharedPushStatus", {endpoint:sub.endpoint});
+          if (!stillCurrent()) return;
+          prepared = {registration:reg, subscription:sub, key:sharedPublicKey};
         }
       } catch (_) { next.error = "unavailable"; }
-      if (!alive || serial !== sharedDeviceSerial || sharedAlertsBusy || !sharedAlertsAvailable()) return;
-      sharedDevice = next; sharedAlertControls();
+      if (!stillCurrent()) return;
+      sharedPrepared = prepared; sharedDevice = next; sharedAlertControls();
     }
     function publicSharedAlertError(error) {
       var text = String(error && error.message || "Could not update listing alerts. Please try again.");
@@ -406,31 +450,38 @@
     }
     async function sharedPush(action) {
       if (!alive || !sharedAlertsAvailable() || sharedAlertsBusy) return;
+      if (needsHomeScreen()) throw new Error("Open RETRADE from its Home Screen icon to enable listing alerts.");
       if (!supportsPush()) throw new Error("Web push is unavailable here. On iPhone or iPad, open the Home Screen app.");
       var serial = ++sharedAlertSerial;
       ++sharedDeviceSerial;
       sharedAlertsBusy = true; sharedAlertNotice = ""; sharedAlertControls();
       var stillCurrent = function () { return alive && serial === sharedAlertSerial && sharedAlertsAvailable(); };
       try {
-        // This request must run directly in the click gesture, before any
-        // service-worker or API await. No page load or polling path prompts.
         var permission = Notification.permission;
-        if (action === "shared-push" && permission === "default") {
-          try { permission = await Notification.requestPermission(); }
-          catch (_) { throw new Error("The notification prompt could not open. Try enabling alerts again from the Home Screen app."); }
-          if (!stillCurrent()) return;
-        }
-        if (action !== "shared-unpush" && permission !== "granted")
+        if (action !== "shared-unpush" && (permission === 'denied' || (action !== 'shared-push' && permission !== 'granted')))
           throw new Error(permission === "denied" ? "Notifications are blocked. Allow them in your browser or device settings before enabling alerts." : "Notifications were not allowed. Tap Enable listing alerts when you are ready.");
-        var reg;
-        try { reg = await navigator.serviceWorker.getRegistration(); }
-        catch (_) { throw new Error("Notification setup is not ready. Refresh the page, then try again."); }
-        if (!stillCurrent()) return;
-        if (!reg || !reg.active || !reg.pushManager) throw new Error("Notification setup is not ready. Refresh the page, then try again.");
-        var sub;
-        try { sub = await reg.pushManager.getSubscription(); }
-        catch (_) { throw new Error("This browser could not check its notification subscription. Refresh and try again."); }
-        if (!stillCurrent()) return;
+        var reg = sharedPrepared.registration, sub = sharedPrepared.subscription;
+        if (action === 'shared-push') {
+          if (!sharedDevice.checked || sharedDevice.error || !reg || !reg.active || !reg.pushManager || !sharedPrepared.key)
+            throw new Error('Notification setup is not ready. Try alert setup again.');
+          if (!sub || permission !== 'granted') {
+            // All read-only preparation happened before the button was enabled.
+            // subscribe itself must run in this click, before the first await;
+            // it owns the operating-system permission prompt on Apple devices.
+            var subscriptionRequest = reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:sharedPrepared.key});
+            try { sub = await subscriptionRequest; }
+            catch (_) { throw new Error(Notification.permission === 'denied' ? 'Notifications are blocked. Allow them in your device settings before enabling alerts.' : 'This browser could not enable listing alerts. Tap Enable listing alerts to try again.'); }
+            if (!stillCurrent()) return;
+            sharedPrepared.subscription = sub;
+          }
+        } else {
+          reg = await navigator.serviceWorker.getRegistration();
+          if (!stillCurrent()) return;
+          if (!reg || !reg.active || !reg.pushManager) throw new Error('Notification setup is not ready. Try alert setup again.');
+          sub = await reg.pushManager.getSubscription();
+          if (!stillCurrent()) return;
+          sharedPrepared.registration = reg; sharedPrepared.subscription = sub;
+        }
         if (action === "shared-unpush") {
           if (sub) {
             var disabled = await api.request("sharedPushUnsubscribe", {endpoint:sub.endpoint});
@@ -449,14 +500,7 @@
           sharedDevice.status = Object.assign({}, sharedDevice.status, {delivery:result.delivery || null});
           sharedAlertNotice = publicSharedAlertError({message:result.message || "Test requested for this device. Check for the RETRADE notification."});
         } else {
-          if (!sub) {
-            var config = await api.request("sharedPushConfig");
-            if (!stillCurrent()) return;
-            if (!config || config.available !== true || typeof config.publicKey !== "string") throw new Error("Listing alerts are not available yet. Refresh and try again.");
-            try { sub = await reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:pushKeyBytes(config.publicKey)}); }
-            catch (_) { throw new Error("This browser could not create a notification subscription. Check notification settings and try again."); }
-            if (!stillCurrent()) return;
-          }
+          if (!sub || Notification.permission !== 'granted') throw new Error('Notifications were not allowed. Tap Enable listing alerts when you are ready.');
           var enabled = await api.request("sharedPushSubscribe", {subscription:sub.toJSON()});
           if (!stillCurrent()) return;
           if (!enabled || enabled.enabled !== true) throw new Error("Listing alerts could not be confirmed on. Please try again.");
@@ -776,14 +820,18 @@
         }
         controls();
         connectionControls();
+        // Prepare notification APIs while the independent listing read runs.
+        // Nothing in this path requests permission or creates a subscription.
+        var deviceChecks = isDemoFeed() ? sharedDeviceStatus() : Promise.all([
+          deviceStatus(), sharedAlertsAvailable() ? sharedDeviceStatus() : Promise.resolve()
+        ]);
         if (updateHistory) {
           if (historyExpanded) await checkHistoryHead();
           else await loadHistory(false);
         }
         if (!alive || token !== refreshToken) return;
-        if (isDemoFeed()) { await sharedDeviceStatus(); return; }
-        await deviceStatus();
-        if (alive && token === refreshToken && !connection.hidden) await sharedDeviceStatus();
+        await deviceChecks;
+        if (isDemoFeed()) return;
         if (alive && token === refreshToken && $(".monitor-tools").open) await loadFeed();
       } catch (error) {
         if (alive && token === refreshToken) {
@@ -800,29 +848,55 @@
       // Expire loaded valuations using the local clock before asking the service.
       // A refused, slow or offline refresh must not preserve an old buying signal.
       if (historyRows.length) renderHistory();
-      if (connectionBusy || sessionBusy || sharedAlertsBusy || refreshRequests || historyRequests) return;
+      if (connectionBusy || sessionBusy || sharedAlertsBusy || personalPushBusy || refreshRequests || historyRequests) return;
       // Status/history read RETRADE's saved results; they never scan Vinted.
       var token = refreshToken + 1;
       return refresh(true).catch(function (e) { if (token === refreshToken) message(e.message, true); });
     }
+    function personalPushControls() {
+      if (!alive || !data || isDemoFeed()) return;
+      var supported = supportsPush(), install = needsHomeScreen(), permission = supported ? Notification.permission : null;
+      var prepared = !!(personalDevice.checked && personalDevice.registration && personalDevice.registration.active && personalDevice.key && !personalDevice.error);
+      var ready = prepared && personalDevice.registered && !!personalDevice.subscription && permission === 'granted';
+      var note = data.anonymous ? 'Sign in with a registered staging account to enable push.'
+        : install ? 'Add RETRADE to your Home Screen, then open its icon to enable alerts on this iPhone or iPad.'
+        : !supported ? 'Web push is unavailable here. On iPhone or iPad, open the Home Screen app.'
+        : !personalDevice.checked ? 'Checking notification setup on this device…'
+        : permission === 'denied' ? 'Permission blocked. Allow notifications in device or browser settings.'
+        : personalDevice.error ? 'Could not prepare notifications on this device. Try notification setup again.'
+        : ready ? 'This device is connected. Send a test to confirm receipt.'
+        : personalDevice.subscription ? 'Reconnect this device to this account.'
+        : 'Notifications are not enabled on this device.';
+      $('.monitor-device-status').textContent = note;
+      personalInstall.hidden = !install;
+      $('[data-action="push"]').textContent = ready ? 'Reconnect device' : 'Enable notifications';
+      $('[data-action="push"]').disabled = !!data.anonymous || personalPushBusy || !supported || install || !prepared || permission === 'denied';
+      $('[data-action="test"]').disabled = personalPushBusy || !ready || install;
+      $('[data-action="unpush"]').disabled = personalPushBusy || !personalDevice.subscription || !personalDevice.registered;
+      $('[data-action="test-local"]').disabled = personalPushBusy || !prepared || permission !== 'granted' || install;
+      $('[data-action="test-all"]').disabled = personalPushBusy || !!data.anonymous;
+      personalRetry.hidden = !personalDevice.error || !supported || install || permission === 'denied' || !!data.anonymous;
+      personalRetry.disabled = personalPushBusy;
+    }
     async function deviceStatus() {
-      if (isDemoFeed()) return;
-      var sub = null, ready = false;
-      var note = data.anonymous ? "Sign in with a registered staging account to enable push." : "Notifications are not enabled on this device.";
+      if (!alive || !data || isDemoFeed() || personalPushBusy) return;
+      var serial = ++personalDeviceSerial;
+      var next = {checked:true, registration:null, subscription:null, key:null, registered:false, error:''};
+      var stillCurrent = function () { return alive && serial === personalDeviceSerial && !personalPushBusy && !isDemoFeed(); };
+      personalPushControls();
       try {
-        if ("serviceWorker" in navigator && "PushManager" in window && "Notification" in window) {
+        if (!data.anonymous && supportsPush() && !needsHomeScreen()) {
           var reg = await navigator.serviceWorker.getRegistration();
-          sub = reg && reg.pushManager ? await reg.pushManager.getSubscription() : null;
-          if (sub && !data.anonymous) ready = (await api.request("device", {endpoint:sub.endpoint})).registered && Notification.permission === "granted";
-          note = ready ? "This device is connected. Send a test to confirm receipt." : Notification.permission === "denied" ? "Permission blocked. Allow notifications in device or browser settings." : sub ? "Reconnect this device to this account." : note;
-        } else note = "Web push is unavailable here. On iPhone, open the Home Screen app.";
-      } catch(e) {note = "Could not verify this device. " + e.message;}
-      if (!alive) return;
-      $(".monitor-device-status").textContent = note;
-      $('[data-action="test"]').disabled = !ready;
-      $('[data-action="unpush"]').disabled = !sub;
-      $('[data-action="push"]').textContent = ready ? "Reconnect device" : "Enable notifications";
-      $('[data-action="push"]').disabled = !!data.anonymous;
+          if (!stillCurrent()) return;
+          if (!reg || !reg.active || !reg.pushManager) throw new Error('Notification setup is not ready.');
+          var sub = await reg.pushManager.getSubscription();
+          if (!stillCurrent()) return;
+          next.registration = reg; next.subscription = sub; next.key = pushKeyBytes(data.pushKey);
+          if (sub) next.registered = (await api.request('device', {endpoint:sub.endpoint})).registered === true;
+        }
+      } catch (_) { next.error = 'unavailable'; }
+      if (!stillCurrent()) return;
+      personalDevice = next; personalPushControls();
     }
     async function loadHistory(more) {
       if (!selected || preview) return null;
@@ -1460,6 +1534,8 @@
       };
     }
     async function push(action) {
+      if (!alive || personalPushBusy) return;
+      if (needsHomeScreen()) throw new Error('Open RETRADE from its Home Screen icon to enable notifications.');
       if (!supportsPush())
         throw new Error(
           "Push is unavailable here. On iPhone, add staging to your Home Screen and open it there.",
@@ -1468,52 +1544,65 @@
         throw new Error(
           "Sign in with a registered staging account to enable phone alerts.",
         );
-      var permission =
-        action === "push"
-          ? await Notification.requestPermission()
-          : Notification.permission;
-      if (action === "push" && permission !== "granted")
-        throw new Error(
-          "Notifications were not allowed. Change this site’s notification permission in your browser settings.",
-        );
-      var reg = await navigator.serviceWorker.getRegistration();
-      if (!reg || !reg.active || !reg.pushManager)
-        throw new Error(
-          "Notification setup is not ready. Refresh the page, then try again.",
-        );
-      var sub = await reg.pushManager.getSubscription();
-      if (action === "unpush") {
-        if (sub) {
-          await api.request("unsubscribe", { endpoint: sub.endpoint });
-          await sub.unsubscribe();
+      var serial = ++personalPushSerial;
+      ++personalDeviceSerial;
+      personalPushBusy = true; personalPushControls();
+      var stillCurrent = function () { return alive && serial === personalPushSerial && data && !data.anonymous; };
+      try {
+        var permission = Notification.permission, reg = personalDevice.registration, sub = personalDevice.subscription;
+        if (action === 'push') {
+          if (permission === 'denied') throw new Error('Notifications are blocked. Allow them in device or browser settings before enabling alerts.');
+          if (!personalDevice.checked || personalDevice.error || !reg || !reg.active || !reg.pushManager || !personalDevice.key)
+            throw new Error('Notification setup is not ready. Try notification setup again.');
+          if (!sub || permission !== 'granted') {
+            // Keep subscription creation in the button gesture. The registration,
+            // existing endpoint and bootstrap public key were prepared earlier.
+            var subscriptionRequest = reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:personalDevice.key});
+            try { sub = await subscriptionRequest; }
+            catch (_) { throw new Error(Notification.permission === 'denied' ? 'Notifications are blocked. Allow them in device settings before enabling alerts.' : 'This browser could not enable notifications. Tap Enable notifications to try again.'); }
+            if (!stillCurrent()) return;
+            personalDevice.subscription = sub;
+          }
+          if (!sub || Notification.permission !== 'granted') throw new Error('Notifications were not allowed. Tap Enable notifications when you are ready.');
+        } else {
+          reg = await navigator.serviceWorker.getRegistration();
+          if (!stillCurrent()) return;
+          if (!reg || !reg.active || !reg.pushManager) throw new Error('Notification setup is not ready. Try notification setup again.');
+          sub = await reg.pushManager.getSubscription();
+          if (!stillCurrent()) return;
         }
-        message("Notifications disabled on this device.");
-        return refresh();
-      }
-      if (action === "test-local") {
-        if(permission!=='granted')throw new Error('Enable notifications on this device first.');
-        await reg.showNotification('RETRADE · Screen test',{body:'Your device accepted a local notification.',tag:'monitor-local-'+Date.now(),icon:'/assets/icons/app-180.png'});
-        message('Your device accepted the display request. Check Notification Centre if no banner appeared.');return;
-      }
-      if (action === "test" || action === "test-all") {
-        if (!sub && action !== "test-all") throw new Error("Enable notifications first.");
-        var result = await api.request("testPush", { endpoint: sub && sub.endpoint, all: action === "test-all" });
-        message(result.message);
+        if (action === "unpush") {
+          if (sub) {
+            await api.request("unsubscribe", { endpoint: sub.endpoint });
+            if (!stillCurrent()) return;
+          }
+          // This origin endpoint can also carry explicitly enabled shared
+          // camera alerts. Remove only the personal server audience here.
+          personalDevice.subscription = sub; personalDevice.registered = false;
+          message("Personal monitor alerts are off on this device. Shared listing alerts are unchanged.");
+          await refresh(); return;
+        }
+        if (action === "test-local") {
+          if(permission!=='granted')throw new Error('Enable notifications on this device first.');
+          await reg.showNotification('RETRADE · Screen test',{body:'Your device accepted a local notification.',tag:'monitor-local-'+Date.now(),icon:'/assets/icons/app-180.png'});
+          if (!stillCurrent()) return;
+          message('Your device accepted the display request. Check Notification Centre if no banner appeared.');return;
+        }
+        if (action === "test" || action === "test-all") {
+          if (!sub && action !== "test-all") throw new Error("Enable notifications first.");
+          var result = await api.request("testPush", { endpoint: sub && sub.endpoint, all: action === "test-all" });
+          if (!stillCurrent()) return;
+          message(result.message);
+          await refresh(); return;
+        }
+        await api.request("subscribe", { subscription: sub.toJSON() });
+        if (!stillCurrent()) return;
+        personalDevice.registered = true;
+        message("This device is subscribed. Enable alerts on the monitors you want, then send a test.");
         await refresh();
-        return;
+      } finally {
+        if (alive && serial === personalPushSerial) {personalPushBusy = false;personalPushControls();}
       }
-
-      if (!sub) {
-        sub = await reg.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: pushKeyBytes(data.pushKey),
-        });
-      }
-      await api.request("subscribe", { subscription: sub.toJSON() });
-      message(
-        "This device is subscribed. Enable alerts on the monitors you want, then send a test.",
-      );
-      await refresh();
     }
     root.onclick = async function (event) {
       var b = event.target.closest("[data-action]");
@@ -1522,7 +1611,7 @@
       // Hidden owner controls remain inert even if dispatched programmatically.
       // Public listing links have no data-action and never write read state.
       if (isDemoFeed() && (
-        !["section", "refresh", "search-toggle", "filter", "price-filter", "clear-filters", "more", "new-finds", "shared-push", "shared-test", "shared-unpush"].includes(b.dataset.action) ||
+        !["section", "refresh", "search-toggle", "filter", "price-filter", "clear-filters", "more", "new-finds", "shared-push", "shared-test", "shared-unpush", "shared-prepare"].includes(b.dataset.action) ||
         (b.dataset.action === "section" && b.dataset.section !== "finds") ||
         (b.dataset.action === "filter" && b.dataset.filter !== "all")
       )) { event.preventDefault(); return; }
@@ -1538,6 +1627,10 @@
         if (action === "duplicate") editor(m, true);
         if (action === "select") { select(m.id); controls(); showSection("finds"); await loadHistory(false); }
         if (action === "section") showSection(b.dataset.section);
+        if (action === 'alert-settings' && sharedAlertsAvailable() && !isDemoFeed()) {
+          showSection('settings');
+          sharedAlerts.scrollIntoView({block:'nearest'});
+        }
         if (action === "session-finds") {
           historyFilter = "all"; historyQuery = ""; preview = false;
           $('[data-action="preview"]').textContent = "Preview example cards";
@@ -1596,6 +1689,14 @@
         if (action === "import-settings") settingsFiles.querySelector('input[type="file"]').click();
         if (action === "camera-presets") await cameraStarterPreview();
         if (action === "refresh") { message(""); historyCursor = null; historyExpanded = false; await refresh(); if(actionNumber === actionSerial) message(isDemoFeed() ? "Live camera finds refreshed." : "Monitors refreshed."); }
+        if (action === 'shared-prepare' && sharedAlertsAvailable() && !sharedAlertsBusy) {
+          sharedPublicKey = null; sharedDevice.checked = false; sharedDevice.error = ''; sharedAlertNotice = ''; sharedAlertControls();
+          await sharedDeviceStatus();
+        }
+        if (action === 'push-prepare' && !data.anonymous && !personalPushBusy) {
+          personalDevice.checked = false; personalDevice.error = ''; personalPushControls();
+          await deviceStatus();
+        }
         if (["shared-push", "shared-test", "shared-unpush"].includes(action)) await sharedPush(action);
         if (["push", "test", "test-all", "test-local", "unpush"].includes(action)) await push(action);
         if (action === "toggle" || action === "archive" || action === "alerts-toggle") {
@@ -1614,8 +1715,9 @@
         message(e.message, true);
       } finally {
         b.disabled = action === "new-finds" ? !newFindsAvailable : false;
-        if (["shared-push", "shared-test", "shared-unpush"].includes(action) && alive) sharedAlertControls();
-        if (["push","test","unpush"].includes(action)) await deviceStatus();
+        if (["shared-push", "shared-test", "shared-unpush", "shared-prepare"].includes(action) && alive) sharedAlertControls();
+        if (["push","test","test-all","test-local","unpush"].includes(action)) await deviceStatus();
+        if (action === 'push-prepare' && alive) personalPushControls();
       }
     };
     $(".monitor-session-form").elements.monitor.onchange = async function(event) {
@@ -1698,6 +1800,7 @@
       ++feedToken;
       ++refreshToken; ++historyToken;
       ++sharedAlertSerial; ++sharedDeviceSerial;
+      ++personalPushSerial; ++personalDeviceSerial;
       api.close();
       clearInterval(timer);
       clearInterval(connectionTimer);

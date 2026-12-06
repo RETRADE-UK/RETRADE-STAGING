@@ -1,3 +1,16 @@
+# Phone alert setup — 6 December 2026
+
+`src/features/monitors/page.js` prepares worker/subscription/public-key state
+before an explicit Enable click. The click starts browser subscription directly;
+server confirmation remains necessary for an enabled audience. The same owner
+provides configuration retry, iPhone installation help and a registered Finds
+shortcut to alert settings. Shared and personal controls remain separate.
+
+No script order, database or service ownership changes. The cache generation is
+`20261206-alert-setup-staging`. See
+`docs/features/monitors/PHONE_ALERT_SETUP_2026-12-06.md` for consent, lifecycle
+and physical-device acceptance boundaries.
+
 # Monitor resale estimates — 5 December 2026
 
 `worker/monitors/src/engine/resale-guide.mjs` owns read-time, provisional resale

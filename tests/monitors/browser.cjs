@@ -148,9 +148,17 @@ const checkDemo = require("./demo-browser.cjs");
         _currentUserId = "ui-test";
         window.__fixtureSession.access_token = "synthetic-test";
         const sub={endpoint:'https://fcm.googleapis.com/fcm/send/fixture',toJSON(){return {endpoint:this.endpoint,keys:{p256dh:'fixture',auth:'fixture'}};},async unsubscribe(){return true;}};
-        Object.defineProperty(navigator,'serviceWorker',{configurable:true,value:{getRegistration:async()=>({active:true,showNotification:async()=>{window.__localNotification=true;},pushManager:{getSubscription:async()=>sub}})}});
+        window.__personalHasSub=false;window.__personalPermission='default';window.__personalInClick=false;
+        Object.defineProperty(navigator,'serviceWorker',{configurable:true,value:{getRegistration:async()=>({active:true,showNotification:async()=>{window.__localNotification=true;},pushManager:{
+          getSubscription:async()=>window.__personalHasSub?sub:null,
+          subscribe:options=>{
+            if(!window.__personalInClick)throw new Error('Personal subscription lost the direct click gesture');
+            if(!options.userVisibleOnly||!(options.applicationServerKey instanceof Uint8Array))throw new Error('Invalid push subscription options');
+            window.__pushPermissionAsked=true;window.__personalPermission='granted';window.__personalHasSub=true;return Promise.resolve(sub);
+          }
+        }})}});
         Object.defineProperty(window,'PushManager',{configurable:true,value:function(){}});
-        Object.defineProperty(window,'Notification',{configurable:true,value:{permission:'granted',requestPermission:async()=>{window.__pushPermissionAsked=true;return 'granted';}}});
+        Object.defineProperty(window,'Notification',{configurable:true,value:{get permission(){return window.__personalPermission;},requestPermission:()=>{throw new Error('Subscription must request consent from the direct gesture');}}});
         const interval = window.setInterval;
         window.setInterval = function(fn, ms, ...args) {
           if(ms === 30000) window.__monitorPoll = fn;
@@ -239,6 +247,11 @@ const checkDemo = require("./demo-browser.cjs");
       await page.getByLabel('Monitor workspace').getByRole('button',{name:'Settings',exact:true}).click();
       await page.locator('.monitor-notification-checks > summary').click();
       assert.equal(await page.locator('[data-action="test"]').isEnabled(),false,'Another endpoint/account does not imply this device is ready');
+      assert.equal(await page.evaluate(()=>!!window.__pushPermissionAsked),false,'Personal setup never prompts before the user enables alerts');
+      await page.evaluate(()=>{
+        const root=document.querySelector('#p-monitors'),click=root.onclick;
+        root.onclick=function(event){window.__personalInClick=true;queueMicrotask(()=>{window.__personalInClick=false;});return click.call(this,event);};
+      });
       await page.locator('[data-action="push"]').click();
       await page.getByText('This device is connected. Send a test to confirm receipt.',{exact:true}).waitFor();
       assert(await page.evaluate(()=>window.__pushPermissionAsked));

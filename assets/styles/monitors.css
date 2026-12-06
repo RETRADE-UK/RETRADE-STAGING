@@ -669,3 +669,21 @@
  .monitor-resale-figures { gap:10px 20px; }
  .monitor-resale-figures dd { font-size:17px; }
 }
+
+/* Device setup stays visible beside Finds and uses the existing brand palette. */
+.monitor-alert-shortcut { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px 20px; padding:14px 0; margin:0 0 16px; border-bottom:1px solid var(--border); }
+.monitor-alert-shortcut > div { flex:1 1 220px; min-width:0; }
+.monitor-page .monitor-alert-shortcut p { margin:4px 0 0; font-size:14px; }
+.monitor-alert-shortcut .btn { min-height:44px; font-size:14px; white-space:normal; }
+.monitor-install-help { margin:14px 0; padding:14px 16px; border-left:3px solid var(--accent); background:var(--surface2); border-radius:0 8px 8px 0; }
+.monitor-page .monitor-install-help p { margin:0 0 8px; font-size:14px; }
+.monitor-install-help ol { margin:8px 0 0; padding-left:21px; color:var(--text); font-size:14px; line-height:1.65; }
+.monitor-install-help li + li { margin-top:6px; }
+.monitor-install-help strong { font-weight:650; }
+.monitor-shared-retry { margin-top:8px; }
+.monitor-shared-alerts .btn, .monitor-phone [data-action="push-prepare"] { min-height:44px; }
+@media(max-width:600px) {
+ .monitor-alert-shortcut { gap:10px; }
+ .monitor-alert-shortcut .btn { flex:1 1 160px; }
+ .monitor-install-help { padding:12px 14px; }
+}
