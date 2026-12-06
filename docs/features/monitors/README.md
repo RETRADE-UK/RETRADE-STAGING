@@ -1,5 +1,7 @@
 # Vinted monitors — takeover, 23 September 2026
 
+**6 December, phone setup:** [Direct-tap subscription and visible setup](PHONE_ALERT_SETUP_2026-12-06.md). Prepare the worker and public key before Enable, provide iPhone Home Screen guidance and configuration retry, and expose an alert-settings shortcut in registered Finds. Physical phone delivery still requires the user's own opt-in and test.
+
 **5 December, valuations:** [Resale ranges, profit and margin](RESALE_GUIDES_2026-12-05.md). Listing cards gain dated, conditional resale guides and conservative opportunity labels, with explicit selling-cost scenarios and evidence breakdowns. Unknown values remain visible without a profit claim; ordinary matching and alert eligibility remain separate.
 
 **5 December, browsing:** [Quick and detailed listing filters](FIND_FILTERS_2026-12-05.md). Both shared test-account finds and personal monitor history gain a brand dropdown, one-tap price bands, exact price/condition/discovery-age filters, sorting and device-remembered choices. Counts explicitly describe loaded finds; existing retained-history text search and older-page loading remain available.

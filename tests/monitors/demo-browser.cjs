@@ -295,8 +295,9 @@ async function checkSharedAlerts(browser, mobile) {
   const gate = () => {const value = {reached:deferred(),release:deferred()};gates.push(value);return value;};
   const endpoint = 'https://fcm.googleapis.com/fcm/send/synthetic-shared-device';
   const off = () => ({enabled:false,subscribedAt:null,delivery:null});
-  let shared = off(), registered = false, capability = true, failSubscribe = false;
-  let holdSubscribe = null, holdDeviceStatus = null;
+  let shared = off(), registered = false, capability = true, failSubscribe = false, personalRegistered = true;
+  let holdSubscribe = null, holdDeviceStatus = null, holdConfig = gate(), failConfig = true;
+  const initialConfig = holdConfig;
   const count = op => calls.filter(call => call.op === op).length;
   try {
     await settled(page);
@@ -311,10 +312,16 @@ async function checkSharedAlerts(browser, mobile) {
       } else if (input.op === 'demoHistory') response = {rows:[],nextCursor:null};
       else if (input.op === 'device') {
         assert(registered, 'Anonymous viewers must not probe personal registration');
-        response = {registered:true};
+        response = {registered:personalRegistered};
+      } else if (input.op === 'unsubscribe') {
+        assert(registered, 'Only registered viewers can disable personal alerts');
+        assert.deepEqual(input, {op:'unsubscribe',endpoint});
+        personalRegistered = false;response = {ok:true};
       } else if (input.op === 'sharedPushConfig') {
         assert.deepEqual(input, {op:'sharedPushConfig'});
         response = {available:true,publicKey:'A'.repeat(87)};
+        if (failConfig) {failConfig = false;status = 503;response = {error:'Temporary alert configuration failure'};}
+        if (holdConfig) {held = holdConfig;holdConfig = null;}
       } else if (input.op === 'sharedPushStatus') {
         assert.deepEqual(input, {op:'sharedPushStatus',endpoint});
         response = structuredClone(shared);
@@ -342,6 +349,10 @@ async function checkSharedAlerts(browser, mobile) {
       window.__fixtureSession.access_token = 'synthetic-shared-alerts';
       window.__sharedPermission = 'default';window.__sharedHasSub = false;
       window.__sharedEvents = [];window.__sharedBrowserUnsubscribe = 0;window.__sharedHoldPermission = false;
+      window.__sharedInClick = false;window.__sharedIOS = false;window.__sharedStandalone = false;
+      const originalUA = navigator.userAgent;
+      Object.defineProperty(navigator,'userAgent',{configurable:true,get:() => window.__sharedIOS ? 'Mozilla/5.0 (iPhone; CPU iPhone OS 27_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1' : originalUA});
+      Object.defineProperty(navigator,'standalone',{configurable:true,get:() => window.__sharedStandalone});
       const sub = {endpoint,toJSON:() => ({endpoint,keys:{p256dh:'synthetic-public-key',auth:'synthetic-auth'}}),unsubscribe:async () => {window.__sharedBrowserUnsubscribe++;return true;}};
       Object.defineProperty(window,'PushManager',{configurable:true,value:function(){}});
       Object.defineProperty(window,'Notification',{configurable:true,value:{
@@ -356,10 +367,14 @@ async function checkSharedAlerts(browser, mobile) {
         window.__sharedEvents.push('registration');
         return {active:true,pushManager:{
           getSubscription:async () => {window.__sharedEvents.push('subscription');return window.__sharedHasSub ? sub : null;},
-          subscribe:async options => {
+          subscribe:options => {
+            if (!window.__sharedInClick) throw new Error('Subscription lost the direct click gesture');
             window.__sharedEvents.push('subscribe');
             window.__sharedSubscribeOptions = {userVisibleOnly:options.userVisibleOnly,keyIsBytes:options.applicationServerKey instanceof Uint8Array};
-            window.__sharedHasSub = true;return sub;
+            if (window.__sharedPermission === 'default') window.__sharedEvents.push('permission');
+            const complete = () => {window.__sharedPermission = 'granted';window.__sharedHasSub = true;return sub;};
+            if (window.__sharedHoldPermission) return new Promise(resolve => {window.__sharedResolvePermission = () => resolve(complete());});
+            return Promise.resolve(complete());
           },
         }};
       }}});
@@ -374,11 +389,21 @@ async function checkSharedAlerts(browser, mobile) {
     }, endpoint);
     const root = page.locator('#p-monitors'), card = root.locator('.monitor-shared-alerts');
     const enable = card.locator('[data-action="shared-push"]'), test = card.locator('[data-action="shared-test"]'), disable = card.locator('[data-action="shared-unpush"]');
+    await reached(initialConfig);
+    assert.equal(await enable.isDisabled(),true,'Enable waits for prepared configuration without consuming a permission gesture');
+    assert.equal(await page.evaluate(() => window.__sharedEvents.includes('subscribe') || window.__sharedEvents.includes('permission')),false);
+    initialConfig.release.resolve();
+    const retry = card.locator('[data-action="shared-prepare"]');
+    await retry.waitFor();
+    assert.equal(await enable.isDisabled(),true,'A failed configuration read cannot expose a broken enable action');
+    await retry.click();
     await card.getByText('Listing alerts are off on this device.', {exact:true}).waitFor();
     await page.evaluate(() => {
       const root = document.querySelector('#p-monitors'), click = root.onclick;
       window.__sharedActions = {};
       root.onclick = function(event) {
+        window.__sharedInClick = true;
+        queueMicrotask(() => {window.__sharedInClick = false;});
         const promise = click.call(this,event), action = event.target.closest('[data-action]')?.dataset.action;
         if (action) window.__sharedActions[action] = promise;
         return promise;
@@ -400,10 +425,21 @@ async function checkSharedAlerts(browser, mobile) {
     assert.equal(await page.evaluate(() => window.__sharedEvents.includes('permission')),false,'Blocked permission is not repeatedly prompted');
     await page.evaluate(() => {window.__sharedPermission = 'default';return window.__sharedPoll();});
 
+    // iPhone browser tabs explain installation even when APIs are feature-present.
+    await page.evaluate(() => {window.__sharedIOS = true;return window.__sharedPoll();});
+    assert.equal(await enable.isDisabled(),true,'An iPhone tab does not offer an unusable permission prompt');
+    const installHelp = card.locator('.monitor-install-help');
+    assert.equal(await installHelp.isVisible(),true);
+    assert.match(await installHelp.textContent(), /Add to Home Screen[\s\S]*Open as Web App/);
+    if (process.env.RETRADE_CAPTURE) await page.screenshot({path:process.env.RETRADE_CAPTURE+'/alerts-install-'+(mobile?'mobile':'desktop')+'.png',fullPage:true,animations:'disabled'});
+    await page.evaluate(() => {window.__sharedStandalone = true;return window.__sharedPoll();});
+    assert.equal(await enable.isEnabled(),true,'The installed iPhone app can enable alerts after preparation');
+    await page.evaluate(() => {window.__sharedIOS = false;return window.__sharedPoll();});
+
     const enabling = gate();holdSubscribe = enabling;
     await page.evaluate(() => {window.__sharedEvents = [];});
     await enable.click();await reached(enabling);
-    assert.deepEqual(await page.evaluate(() => window.__sharedEvents),['permission','registration','subscription','subscribe'],'Permission is requested inside the click before service-worker work');
+    assert.deepEqual(await page.evaluate(() => window.__sharedEvents),['subscribe','permission'],'Subscription starts directly inside the click using prepared registration and key');
     assert.deepEqual(await page.evaluate(() => window.__sharedSubscribeOptions),{userVisibleOnly:true,keyIsBytes:true});
     assert.equal(await enable.isDisabled(),true);
     assert.equal(await test.isVisible(),false,'Server acceptance is required before the device is shown as enabled');
@@ -443,13 +479,22 @@ async function checkSharedAlerts(browser, mobile) {
     registered = true;
     await page.evaluate(() => {window.__fixtureSession.user.is_anonymous = false;return window.__sharedPoll();});
     assert.equal(await root.locator('[data-panel="finds"] .monitor-shared-alerts').count(),0);
-    await root.locator('[data-action="section"][data-section="settings"]').first().click();
+    const alertShortcut = root.locator('[data-panel="finds"] [data-action="alert-settings"]');
+    assert.equal(await alertShortcut.isVisible(),true,'Registered users can reach alert setup from their Finds feed');
+    await alertShortcut.click();
     await root.locator('[data-panel="settings"] .monitor-shared-alerts').waitFor();
     await card.getByText('Shared camera listing alerts',{exact:true}).waitFor();
     assert.equal(await card.locator('.monitor-shared-personal-note').isVisible(),true);
+    assert.equal(calls.some(call => ['subscribe','unsubscribe','testPush'].includes(call.op)),false,'Shared controls never mutate the personal channel');
+    await root.locator('.monitor-notification-checks > summary').click();
+    await root.locator('[data-action="unpush"]').click();
+    await page.evaluate(() => window.__sharedActions.unpush);
+    assert.equal(shared.enabled,true,'Disabling personal alerts leaves the shared audience enabled');
+    assert.equal(await page.evaluate(() => window.__sharedBrowserUnsubscribe),0,'Personal disable preserves the endpoint used by shared alerts');
+    assert.equal(await test.isEnabled(),true,'The same device can still test shared alerts');
     await disable.click();await page.evaluate(() => window.__sharedActions['shared-unpush']);
     assert.equal(await root.locator('[data-action="push"]').isEnabled(),true,'Personal notification controls remain available independently');
-    assert.equal(calls.some(call => ['subscribe','unsubscribe','testPush'].includes(call.op)),false,'Shared controls never mutate the personal channel');
+    assert.deepEqual(calls.filter(call => ['subscribe','unsubscribe','testPush'].includes(call.op)).map(call=>call.op),['unsubscribe'],'Only the explicit personal disable changes that channel');
     capability = false;
     await page.evaluate(() => window.__sharedPoll());
     assert.equal(await card.isVisible(),false,'Older registered backends do not expose unsupported shared controls');
@@ -473,10 +518,10 @@ async function checkSharedAlerts(browser, mobile) {
     await page.evaluate(() => window.__sharedActions['shared-push']);
     assert.equal(await root.textContent(),'');
     assert.equal(calls.length,beforeSignout,'Disposal fences every server write after permission resolves');
-    assert.equal(await page.evaluate(() => window.__sharedEvents.length),beforeBrowserWork,'Disposal also prevents browser enrollment after permission resolves');
+    assert.equal(await page.evaluate(() => window.__sharedEvents.length),beforeBrowserWork,'Disposal starts no further browser setup after the pending permission resolves');
     assert.equal(await page.evaluate(() => window.__sharedBrowserUnsubscribe),0);
     assert.deepEqual(unexpected,[]);assert.deepEqual(errors,[]);
-    console.log('Monitor shared alerts ' + (mobile ? 'mobile' : 'desktop') + ': explicit consent, permission order, provider/device distinction, disable isolation, stale-read/auth fences and registered upgrade controls passed.');
+    console.log('Monitor shared alerts ' + (mobile ? 'mobile' : 'desktop') + ': prepared direct-gesture subscription, configuration retry, iPhone installation, provider/device distinction, disable isolation and auth fences passed.');
   } finally {
     gates.forEach(value => value.release.resolve());
     await context.close();
