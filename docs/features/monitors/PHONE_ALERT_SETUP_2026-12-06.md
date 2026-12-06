@@ -65,9 +65,15 @@ server registration failure, shared disable isolation, stale status responses,
 and sign-out during the browser permission flow. All transport is synthetic.
 
 Run the repository safety/build and browser/compatibility gates on the exact PR
-head and actual merge. The cache generation is `20261206-alert-setup-staging`.
+head and actual merge. The cache generation is `20261206-alert-layout-staging`.
 This is a frontend release: no migration, service deployment, collection reset,
 notification preference mutation or production change is required.
+
+Visual review of the first CI screenshots caught a wide-screen installation
+layout defect after PR 119 merged. The helper must span the shared card's full
+grid width, while desktop actions keep their own column and mobile actions
+return to normal stacked placement. The iOS installation fixture now checks
+heading readability, helper width and placement as well as permission state.
 
 Physical acceptance remains a separate final step: on the intended iPhone open
 the Home Screen app, enable the desired audience, allow the OS prompt and tap
