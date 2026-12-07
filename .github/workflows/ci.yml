@@ -17,6 +17,12 @@ jobs:
       - run: npm run build
   browser:
     runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v1.62.1-resolute
+      options: --init --ipc=host
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -24,8 +30,6 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium webkit
-        timeout-minutes: 15
       - run: npm test
         env:
           RETRADE_CAPTURE: test-artifacts/purchases
@@ -47,6 +51,12 @@ jobs:
 
   compatibility:
     runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v1.62.1-resolute
+      options: --init --ipc=host
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -54,8 +64,6 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium webkit
-        timeout-minutes: 15
       - name: Persistent workspace cache (WebKit)
         run: node tests/workspace-cache-browser.cjs --webkit
       - name: Live demo monitor feed (WebKit)

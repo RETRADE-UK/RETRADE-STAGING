@@ -56,8 +56,10 @@ workspace before installing asynchronous results.
 Updates retain the existing explicit activation flow; open forms are not
 force-reloaded. Current and one previous asset generation are retained. APIs
 and third-party photo galleries remain outside the service-worker asset cache.
-The asset generation is `20261207-mobile-resume-staging-3`, pending its own
-PR checks and deployment. The preceding zero-revision follow-up
+The asset generation is `20261207-mobile-resume-staging-3`; its final check and
+deployment status is recorded in
+[PR #123](https://github.com/RETRADE-UK/RETRADE-STAGING/pull/123).
+The preceding zero-revision follow-up
 [PR #122](https://github.com/RETRADE-UK/RETRADE-STAGING/pull/122) completed
 checks and Pages deployment. See
 `docs/releases/MOBILE_RESUME_CAPACITY_2026-12-07.md` for the staging database

@@ -10,8 +10,9 @@ when the current owner's durable or volatile outbox is nonempty or unreadable,
 and distinguishes a fetched revision zero from missing metadata for the
 existing SQL CAS guard.
 
-The new `20261207-mobile-resume-staging-3` follow-up is pending its own checks
-and deployment. The revision owner now captures immutable confirmed zero-row
+The `20261207-mobile-resume-staging-3` follow-up and final checks/deployment are
+tracked in [PR #123](https://github.com/RETRADE-UK/RETRADE-STAGING/pull/123).
+The revision owner now captures immutable confirmed zero-row
 JSON and server month during hydration. Outbox `baseRevisionJson` carries this
 proof separately from the existing business merge baseline. Both production
 recovery owners use a one-use successful-load context captured before startup
@@ -33,6 +34,14 @@ The approved transfer ceiling increases narrowly from 1,425,000 to 1,430,000
 raw bytes for the confirmed-baseline safety helpers; view ownership and all
 behavior assertions remain intact. The release handover retains the measured
 capacity findings, prior deployed release evidence and validation limits.
+
+Staging browser CI now uses the Playwright container matching locked version
+1.62.1. This removes per-job APT installation after two completed regional
+mirror download timeouts in PR #123's initial run and its one bounded retry.
+All test commands, assertions, deadlines and artifacts are retained. The
+workflow correction requires a fresh complete run on its own head. See
+[the development workflow](DEVELOPMENT_WORKFLOW.md#staging-browser-ci-environment)
+and the release handover for the exact failure evidence and final status links.
 
 The earlier optimisation baseline follows.
 

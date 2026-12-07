@@ -2,7 +2,7 @@
 
 ## Scope and release state
 
-This handover covers the mobile resume/cache release for staging and production, plus the completed **staging-only** database compaction. [Staging PR #121](https://github.com/RETRADE-UK/RETRADE-STAGING/pull/121) and the zero-revision follow-up [PR #122](https://github.com/RETRADE-UK/RETRADE-STAGING/pull/122) completed their required checks and Pages deployments. Production work is recorded in [PR #127](https://github.com/RETRADE-UK/RETRADE/pull/127). The new staging generation `20261207-mobile-resume-staging-3` adds the confirmed-baseline recovery and lossless-cache corrections below; it remains pending its own full checks and deployment. Earlier green results do not validate later source changes.
+This handover covers the mobile resume/cache release for staging and production, plus the completed **staging-only** database compaction. Final release status, exact-head checks and deployment evidence are recorded in [staging PR #123](https://github.com/RETRADE-UK/RETRADE-STAGING/pull/123) and [production PR #127](https://github.com/RETRADE-UK/RETRADE/pull/127). [Staging PR #121](https://github.com/RETRADE-UK/RETRADE-STAGING/pull/121) and the zero-revision follow-up [PR #122](https://github.com/RETRADE-UK/RETRADE-STAGING/pull/122) completed their required checks and Pages deployments. Staging generation `20261207-mobile-resume-staging-3` adds the confirmed-baseline recovery and lossless-cache corrections below. Earlier green results do not validate later source or workflow changes.
 
 The database maintenance preserved customer records and retained scheduler history. This release introduces no customer-data deletion, schema migration, RLS change, paid subscription, or additional Supabase project. The production database was inspected read-only.
 
@@ -107,6 +107,30 @@ for the confirmed-baseline safety helpers. All view ownership and behavior
 assertions remain. This follow-up must pass its own full hosted browser checks
 and Pages deployment before it is treated as released.
 
+### Staging CI setup correction
+
+The staging PR #123 head `877dbca6a835fa74c4b250c60b2662f8ab2edf00`
+passed its full Chromium suite and safety checks. Compatibility failed during
+environment preparation in run `47879368541`, before any compatibility test
+ran. A single failed-job retry reproduced the infrastructure problem:
+
+| Completed job | Failure time (7 December, UTC) | Setup evidence |
+| --- | --- | --- |
+| `146839634285` | 17:44:49 | Ubuntu 26.04, westus2; `azure.archive.ubuntu.com` downloads reached the existing 15-minute installation limit while fetching browser OS dependencies. |
+| `146861299275` | 18:16:00 | Ubuntu 26.04, us-west-2; `us-west-2.ec2.archive.ubuntu.com` reached the same limit during the 176 MB dependency download. |
+
+Both browser jobs now use
+`mcr.microsoft.com/playwright:v1.62.1-resolute`, matching the exact locked
+Playwright version, with `--init --ipc=host` and Bash. The image supplies the
+browsers and OS dependencies, so only the per-job installation command and its
+installation-only timeout are removed. The host runner, Node 22, `npm ci`,
+every test command and assertion, test deadlines, permissions and artifact
+uploads remain unchanged. Future Playwright dependency upgrades must update
+the image version together. This staging-only workflow correction requires
+a fresh complete CI run on its own head and the normal post-merge verification
+and Pages deployment; use PR #123 for those final results. Production source
+and its successful CI are unchanged by this setup repair.
+
 ## Supabase findings and completed intervention
 
 Organization metadata confirmed the existing **Free** plan. All sizes below are measured database allocations; MB uses 1,000,000 bytes. They are not monthly billing averages or total machine disk/WAL usage.
@@ -149,7 +173,26 @@ At **14:38:54 UTC on 7 December**:
 
 The small increase after compaction reflects continuing normal operation. The earlier production read measured **17,665,171 bytes (17.67 MB)**. No production compaction was needed.
 
-A final read-only checkpoint at **15:02 UTC** measured the staging app database at **51,743,891 bytes** and the sum of all databases in its Postgres cluster at **67,017,525 bytes**. Production remained at **17,665,171 bytes** for the app database and **32,938,805 bytes** across all databases. The broader totals include the other system/template databases and are the more conservative comparison with the advertised per-project database allowance; they are still separate from WAL and full disk usage. The staging minute job last succeeded at **15:02:00 UTC**, with **zero failures** in the preceding twenty minutes.
+An earlier read-only checkpoint at **15:02 UTC** measured the staging app database at **51,743,891 bytes** and the sum of all databases in its Postgres cluster at **67,017,525 bytes**. Production remained at **17,665,171 bytes** for the app database and **32,938,805 bytes** across all databases. The broader totals include the other system/template databases and are the more conservative comparison with the advertised per-project database allowance; they are still separate from WAL and full disk usage. The staging minute job last succeeded at **15:02:00 UTC**, with **zero failures** in the preceding twenty minutes.
+
+The subsequent aggregate-only checkpoint recorded:
+
+| Measurement | Staging at 17:31:43.580719 UTC | Production at 17:31:42.702737 UTC |
+| --- | ---: | ---: |
+| App database bytes | 52,423,827 | 17,665,171 |
+| All three database allocations, bytes | 67,697,461 | 32,938,805 |
+| Growth in each allocation measure since 15:02, bytes | 679,936 | 0 |
+| Items | 3,153 | 373 |
+| Auth users | 28 | 5 |
+| Storage objects | 0 | 0 |
+
+Staging `cron.job_run_details` occupied **11,763,712 bytes** and retained
+**11,075 rows**. Its minute job remained active and last succeeded at
+**17:31:00.084097 UTC**. Both minute-job and all-cron failures in the preceding
+twenty minutes were **zero**. Both project health checks completed with no
+reported issues. Item/auth/Storage counts remained unchanged; production's
+two database allocation measures were exactly unchanged. These are database
+allocations, not monthly egress or full disk/WAL measurements.
 
 ### Existing retention remains in place
 
