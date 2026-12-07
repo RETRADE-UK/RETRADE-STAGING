@@ -16,7 +16,7 @@ const tables=['items','item_parts','item_returns','trips','expenses','sourcing_r
 function harness(disk={saved:null}){
   const reads=[],cacheReads=[],cacheWrites=[],history={};
   let revision=10,clockFailure=false,clockReads=0,cap=500,failure=null;
-  let clockHook=null,cacheHook=null,sessionOwner=null;
+  let clockHook=null,cacheHook=null,responseHook=null,sessionOwner=null;
   const c={
     console:{info(){},warn(){}},setTimeout,clearTimeout,
     _currentUserId:'one',_cloudLoadGeneration:0,_localWriteGeneration:0,
@@ -66,7 +66,8 @@ function harness(disk={saved:null}){
         if(failure===table)return {data:null,error:{message:'Synthetic interrupted read'}};
         const all=(history[table]||[]).filter(row=>row.user_id===uid).sort((a,b)=>String(a.id).localeCompare(String(b.id)));
         const rows=all.filter(row=>cursor===null||row.id>cursor).slice(0,Math.min(limit,cap));
-        return {data:clone(rows),error:null,count:count?all.length:null};
+        const result={data:clone(rows),error:null,count:count?all.length:null};
+        return responseHook?responseHook(table,result,{cursor}):result;
       })().then(resolve,reject);}
     };
     return query;
@@ -75,7 +76,7 @@ function harness(disk={saved:null}){
   return {c,disk,reads,history,cacheReads,cacheWrites,
     get clocks(){return clockReads;},set revision(value){revision=value;},set clockFailure(value){clockFailure=value;},
     set cap(value){cap=value;},set failure(value){failure=value;},set clockHook(value){clockHook=value;},
-    set cacheHook(value){cacheHook=value;},set sessionOwner(value){sessionOwner=value;}
+    set cacheHook(value){cacheHook=value;},set responseHook(value){responseHook=value;},set sessionOwner(value){sessionOwner=value;}
   };
 }
 function fill(h,owner='one'){
@@ -128,6 +129,29 @@ function fill(h,owner='one'){
   assert.equal(h.c.DB,complete,'An incomplete response cannot replace the previous complete view');
   assert.equal(h.cacheWrites.length,0,'An interrupted collection never becomes a reusable snapshot');
 
+  // Inject malformed responses after the fake API applies its owner predicate.
+  // A query fixture filtering foreign rows must not mask core's fail-closed
+  // validation of a server/proxy response that violates that predicate.
+  for(const invalid of [
+    {label:'foreign-owner child row',table:'item_parts',data:[{id:'foreign-child',user_id:'two'}]},
+    {label:'missing primary key',table:'items',data:[{user_id:'one',month:'OCT-26'}]},
+    {label:'non-array page',table:'expenses',data:{id:'not-a-page',user_id:'one'}}
+  ]){
+    const rejected=harness();fill(rejected);const previous=rejected.c.DB;
+    rejected.responseHook=(table,result)=>table===invalid.table?{...result,data:invalid.data}:result;
+    await assert.rejects(rejected.c.loadFromSupabase({allowCache:true}),/Invalid or unowned response/);await flush();
+    assert.equal(rejected.c.DB,previous,invalid.label+' cannot publish a partial workspace');
+    assert.equal(rejected.cacheWrites.length,0,invalid.label+' cannot create a reusable snapshot');
+  }
+  const repeated=harness();fill(repeated);repeated.cap=1;
+  repeated.history.items=[{id:'a',user_id:'one',month:'OCT-26'},{id:'b',user_id:'one',month:'OCT-26'}];
+  const beforeRepeated=repeated.c.DB;
+  repeated.responseHook=(table,result,{cursor})=>table==='items'&&cursor!==null?
+    {...result,data:[clone(repeated.history.items[0])]}:result;
+  await assert.rejects(repeated.c.loadFromSupabase({allowCache:true}),/Repeated page/);await flush();
+  assert.equal(repeated.c.DB,beforeRepeated,'A repeating cursor page cannot replace the last complete workspace');
+  assert.equal(repeated.cacheWrites.length,0,'Nonadvancing pagination cannot be cached or loop indefinitely');
+
   h=harness();fill(h);h.cap=173;
   h.history.items=Array.from({length:1201},(_,i)=>({id:String(i).padStart(4,'0'),user_id:'one',month:'OCT-26',price:i+1}));
   h.history.items.push({id:'foreign',user_id:'two',month:'OCT-26',price:999999});
@@ -173,5 +197,5 @@ function fill(h,owner='one'){
   await assert.rejects(h.c.loadFromSupabase({allowCache:true,canCommit:()=>false}),/Local changes/);
   assert.equal(h.c.DB,retained,'A cache hit must honor the same local-write commit fence as network data');
 
-  console.log('PASS workspace cache cloud contract: verified resume saves 12 reads; owner/session/revision fences; complete capped history; failed and changing reads; detached snapshot and local-write races');
+  console.log('PASS workspace cache cloud contract: verified resume saves 12 reads; owner/session/revision fences; rejected malformed/unowned/repeated pages; complete capped history; failed and changing reads; detached snapshot and local-write races');
 })().catch(error=>{console.error(error);process.exitCode=1;});

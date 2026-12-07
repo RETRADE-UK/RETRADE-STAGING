@@ -2,7 +2,7 @@
 
 ## Scope and release state
 
-This handover covers the mobile resume/cache changes prepared for staging and production, plus the completed **staging-only** database compaction. At the time of this record, focused Node verification passes; hosted browser CI and publication results are pending. Update the validation section with the final PR/CI/deployment results before closing the release.
+This handover covers the mobile resume/cache release for staging and production, plus the completed **staging-only** database compaction. Release evidence and final CI/publication status are recorded in [staging PR #121](https://github.com/RETRADE-UK/RETRADE-STAGING/pull/121) and [production PR #127](https://github.com/RETRADE-UK/RETRADE/pull/127). Full repository checks and hosted Chromium/WebKit gates are required before merge.
 
 The database maintenance preserved customer records and retained scheduler history. This release introduces no customer-data deletion, schema migration, RLS change, paid subscription, or additional Supabase project. The production database was inspected read-only.
 
@@ -20,7 +20,7 @@ The database maintenance preserved customer records and retained scheduler histo
 | Installed storage | After a successful installed-app launch, the lifecycle owner checks storage persistence and estimates. A best-effort persistence request is retried no more than weekly. Denial or unavailable storage does not block normal loading. This does not keep the JavaScript process running in the background. |
 | Foreground synchronization | The foreground coordinator coalesces wake/focus events and checks the small server revision row. Realtime changes trigger authoritative refreshes. A disconnected websocket alone no longer triggers a full twelve-table download; full fallback reads are bounded when the revision clock itself is unavailable. Pending local writes retain priority. |
 
-A verified cache hit avoids the twelve collection reads; authentication, schema checks and a small revision check still take place. This is not a promise of a fully offline cold-start workspace. Operating systems may suspend or discard an app process, and browser storage can be cleared or evicted. The implementation restores state when available instead of attempting a permanent background process. See the official [Chrome lifecycle guidance](https://developer.chrome.com/docs/web-platform/page-lifecycle-api) and [WebKit storage policy](https://webkit.org/blog/14403/updates-to-storage-policy/).
+A verified cache hit avoids the twelve collection reads; authentication, schema checks and a small revision check still take place. This is not a promise of a fully offline cold-start workspace. Operating systems may suspend or discard an app process, and browser storage can be cleared or evicted. The implementation restores state when available instead of attempting a permanent background process. The restore-on-restart policy follows [Apple’s launching guidance](https://developer.apple.com/design/human-interface-guidelines/launching). See the official [Chrome lifecycle guidance](https://developer.chrome.com/docs/web-platform/page-lifecycle-api) and [WebKit storage policy](https://webkit.org/blog/14403/updates-to-storage-policy/).
 
 ## Supabase findings and completed intervention
 
@@ -64,6 +64,8 @@ At **14:38:54 UTC on 7 December**:
 
 The small increase after compaction reflects continuing normal operation. The earlier production read measured **17,665,171 bytes (17.67 MB)**. No production compaction was needed.
 
+A final read-only checkpoint at **15:02 UTC** measured the staging app database at **51,743,891 bytes** and the sum of all databases in its Postgres cluster at **67,017,525 bytes**. Production remained at **17,665,171 bytes** for the app database and **32,938,805 bytes** across all databases. The broader totals include the other system/template databases and are the more conservative comparison with the advertised per-project database allowance; they are still separate from WAL and full disk usage. The staging minute job last succeeded at **15:02:00 UTC**, with **zero failures** in the preceding twenty minutes.
+
 ### Existing retention remains in place
 
 The staging retention migration from 4 December already keeps listing payloads and telemetry for seven days, and retains small dedup identities for up to thirty days / 5,000 identities per monitor. The five-minute cleanup also removes completed known monitor scheduler records older than seven days. Hourly telemetry pruning is active. No expired listing or telemetry backlog was found during this audit.
@@ -97,7 +99,8 @@ Run these against the intended project. They return aggregate metadata and conta
 
 ```sql
 select now() as observed_at,
-       pg_database_size(current_database()) as database_bytes;
+       pg_database_size(current_database()) as app_database_bytes,
+       (select sum(pg_database_size(datname)) from pg_database) as all_database_bytes;
 
 select schemaname, relname,
        pg_total_relation_size(relid) as total_bytes,
@@ -150,7 +153,8 @@ group by j.jobname;
 
 - Focused Node cloud-cache contract tests pass. They exercise the real load owner with synthetic data: twelve-read avoidance, changed revisions, complete pagination beyond 1,000 rows, account/session fences, interrupted loads, detached raw snapshots and local-edit races.
 - The IndexedDB browser suite passes syntax validation and supports Chromium and `--webkit`. It covers actual cross-document persistence, sessionStorage loss, byte/age limits, invalidation, denied storage, nested photo exclusion and late writes after clear.
-- **Hosted Chromium/WebKit CI, full repository gates and deployment: pending final release-owner update.** Local browser binaries were unavailable, so no physical-device or local browser pass is claimed here.
+- Hosted verification includes actual Chromium and WebKit IndexedDB tests and desktop/mobile reopening tests. The linked release PRs record the final complete-suite and deployment outcomes. Local browser binaries were unavailable; no physical-device performance pass is claimed.
+- Browser integration exposed a production-only missing launch-destination signal; the central launch owner now publishes it before settlement listeners run. Unit tests execute that actual owner instead of seeding a synthetic destination. The staging accounting fixture now models the backend owner-filter/pagination contract, preserving its original foreign-account exclusion assertions.
 - Physical iPhone/Android acceptance should cover ordinary background/foreground, a new app document after process loss, a long absence, switching accounts, a server edit from another device, disabled storage, and an unsent local edit. Verify that no repeated intro occurs after successful completion and that cache failure still permits cloud loading.
 
 At launch, review the organization Usage page and database relation sizes regularly, preserving headroom rather than waiting for an enforcement limit. Use warnings around 60–70% of the relevant allowance as an operational policy, not as a Supabase requirement. Check retention jobs and a daily/weekly growth trend; add only small aggregate samples if automation is later requested. Revisit image compression/upload caps when Storage is actually used, and measure high-volume monitor RPCs before expanding monitoring concurrency. Do not trade away accounting history or the durable write outbox to reduce cache size.

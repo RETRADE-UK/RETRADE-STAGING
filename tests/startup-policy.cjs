@@ -2,6 +2,11 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const html=fs.readFileSync(require('node:path').join(__dirname,'../index.html'),'utf8');
 const script=html.match(/<script id="rt-theme-first-paint">([\s\S]*?)<\/script>/)[1];
+const launch=fs.readFileSync(require('node:path').join(__dirname,'../src/platform/launch.js'),'utf8');
+const settlementStart=launch.indexOf('  function notifySettled(destination){');
+const settlementEnd=launch.indexOf('  window.__rtLaunchFailed=function(){',settlementStart);
+assert(settlementStart>=0&&settlementEnd>settlementStart,'The actual launch-settlement owner exists');
+const settlement=launch.slice(settlementStart,settlementEnd);
 const now=1800000000000;
 const INTRO_KEY='rt-intro-completed-v1',PERSIST_KEY='rt-storage-persist-at-v1';
 function storage(values,blocked){return {
@@ -15,12 +20,19 @@ function boot(previous,options={}){
   const c={Date:{now:()=>now},performance:{now:()=>1},setTimeout(){},localStorage:storage(local,options.localBlocked),
     sessionStorage:storage(values,options.sessionBlocked),
     document:{documentElement:root,querySelectorAll:()=>[],addEventListener:(n,f)=>events[n]=f},
-    location:{pathname:options.pathname||'/'},matchMedia:()=>({matches:false}),addEventListener:(n,f)=>events[n]=f};
+    location:{pathname:options.pathname||'/'},matchMedia:()=>({matches:false}),addEventListener:(n,f)=>events[n]=f,
+    dispatchEvent:event=>{if(events[event.type])events[event.type](event);}};
   c.window=c;vm.runInNewContext(script,c);return {c,classes,events,values,local};
 }
 function settle(b,destination='dashboard'){
-  b.c.__rtLaunchSettled=true;b.c.__rtLaunchDestination=destination;
-  b.events['retrade:launch-settled']({detail:{destination}});
+  // Execute the production owner. The harness must not supply either its
+  // completion flag or destination, or it can conceal a broken integration.
+  if(!b.c.notifySettled){
+    b.c.perf={};b.c.stamp=()=>1;
+    b.c.CustomEvent=function(type,options){this.type=type;this.detail=options.detail;};
+    vm.runInNewContext(settlement,b.c);
+  }
+  b.c.notifySettled(destination);
 }
 for(const [last,replay] of [[null,true],[now-5000,false],[now-1799999,false],[now-1800000,true],[now-3600000,true],[now+1000,true],['corrupt',true]]){
   const b=boot(last);assert.equal(b.c.__rtReplayIntro,replay,String(last));assert.equal(b.classes.has('rt-quick-start'),!replay);
@@ -35,10 +47,13 @@ assert.equal(upgraded.c.__rtReplayIntro,false,'Existing installed users do not r
 assert.equal(upgraded.local.get(INTRO_KEY),'1');
 for(const value of ['corrupt','0',String(now+1)])assert.equal(boot(null,{local:new Map([['_rt_last_active',value]])}).c.__rtReplayIntro,true);
 const first=boot(null);
+assert.equal(first.c.__rtLaunchDestination,undefined,'New documents have no synthetic launch destination');
 first.events.pageshow();first.events.visibilitychange();
 assert.equal(first.local.has(INTRO_KEY),false,'A failed or interrupted first launch does not complete onboarding');
 assert.equal(boot(null,{local:first.local}).c.__rtReplayIntro,true,'Failed launch can retry the first welcome');
 settle(first);
+assert.equal(first.c.__rtLaunchDestination,'dashboard','The launch owner publishes its destination before listeners save completion');
+settle(first,'auth');assert.equal(first.c.__rtLaunchDestination,'dashboard','Repeated settlement cannot change the accepted destination');
 for(const last of [null,now-31*60*1000,now-30*24*60*60*1000,now+1000,'corrupt']){
   const next=boot(last,{local:first.local});
   assert.equal(next.c.__rtReplayIntro,false,'A completed intro survives process loss, long absence and clock changes');
@@ -68,7 +83,8 @@ function lifecycleBoot(options={}){
   const c={Date:{now:()=>clock},console:{info(){}},Promise,
     setTimeout(fn,delay){const id=++nextTimer;timers.set(id,{fn,delay});return id;},clearTimeout:id=>timers.delete(id),
     requestAnimationFrame:fn=>fn(),localStorage:storage(local,options.blocked),
-    __rtLaunchSettled:options.settled!==false,__rtLaunchDestination:options.destination||'dashboard',
+    __rtLaunchSettled:options.settled!==false,
+    ...(options.settled===false?{}:{__rtLaunchDestination:options.destination||'dashboard'}),
     navigator:{standalone:options.iosStandalone===true,storage:options.noStorage?undefined:{
       persisted:()=>options.failStorage?Promise.reject(Error('unavailable')):Promise.resolve(options.persisted===true),
       persist:()=>{persistCalls++;return options.failPersist?Promise.reject(Error('denied')):Promise.resolve(options.grant!==false);},
@@ -79,6 +95,7 @@ function lifecycleBoot(options={}){
       body:{classList:classList(bodyClasses),setAttribute(){},removeAttribute(){}},
       getElementById:()=>null,createElement:()=>({}),head:{appendChild(){}},addEventListener:event},
     matchMedia:()=>({matches:options.installed===true}),addEventListener:event,
+    dispatchEvent:ev=>{for(const fn of events[ev.type]||[])fn(ev);},
     _saveTabScroll:()=>writes.push('scroll'),_saveUIState:()=>writes.push('view')};
   c.window=c;vm.runInNewContext(lifecycle,c);
   return {c,local,writes,bodyClasses,emit(name){for(const fn of events[name]||[])fn({});},
@@ -86,6 +103,13 @@ function lifecycleBoot(options={}){
     advance(ms){clock+=ms;},get persistCalls(){return persistCalls;},get estimateCalls(){return estimateCalls;}};
 }
 (async()=>{
+  const launching=lifecycleBoot({installed:true,settled:false});
+  assert.equal(launching.c.__rtLaunchDestination,undefined);
+  await launching.runStorage();assert.equal(launching.persistCalls,0,'Unsettled launch cannot request persistence');
+  settle(launching);
+  await launching.runStorage();assert.equal(launching.persistCalls,1,'Actual launch publication enables installed-app persistence');
+  launching.c.document.visibilityState='hidden';launching.emit('visibilitychange');
+  assert.deepEqual(launching.writes,['scroll','view'],'Actual launch publication enables background view saving');
   const installed=lifecycleBoot({installed:true});await installed.runStorage();
   assert.equal(installed.persistCalls,1);assert.equal(installed.estimateCalls,1);
   assert.equal(installed.c.__rtStorageDiagnostics.persisted,true);assert.equal(installed.c.__rtStorageDiagnostics.usageBytes,12000);
