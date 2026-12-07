@@ -42,6 +42,8 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
   const registered=harness();vm.runInNewContext(fs.readFileSync(path.join(root,definition.file),'utf8'),registered.scope);assert(registered.scope.__rtViewReady(key));
  }
  assert(assets.lazy.includes(assets.views.tax.file)&&assets.lazy.includes(assets.views.data.file));
- assert(fs.statSync(path.join(root,assets.core)).size<1420000,'Core transfer budget prevents old view bodies being copied back');
+ // The December zero-revision/recovery safety helpers add under 5 KB. Keep a
+ // narrow allowance while retaining the guard against copied-back view bodies.
+ assert(fs.statSync(path.join(root,assets.core)).size<1425000,'Core transfer budget prevents old view bodies being copied back');
  console.log('PASS view modules: single request, retry, timeout, registration, stale navigation/user, latest item, synchronous API and ownership');
 })().catch(error=>{console.error(error);process.exitCode=1;});

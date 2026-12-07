@@ -13,14 +13,58 @@ The database maintenance preserved customer records and retained scheduler histo
 | Intro animation | `index.html` stores successful intro completion durably in localStorage. A new document or loss of sessionStorage does not by itself replay the full introduction. Existing completed launches migrate from the earlier activity marker. Storage denial retains a safe session fallback. |
 | Resume position | Core retains account-scoped safe top-level screen, filters and scroll preferences for seven days. `src/platform/lifecycle.js` calls the existing preference owners on visibility loss and `pagehide`, only after an authenticated workspace has settled. Record-detail screens and unfinished forms are not restored as editable drafts. |
 | Workspace snapshot | `src/platform/workspace-cache.js` owns one current-account IndexedDB snapshot, with a **4 MiB UTF-8 payload ceiling** and **24-hour maximum age**. This is a disposable copy of twelve complete cloud collections. The limit is for this snapshot, not the browser's entire origin storage. |
-| Freshness and isolation | Core verifies the authenticated session and schema, then reads the server revision before cache reuse. Account, project/environment, schema, format, revision, age and actual byte size must match. Corrupt, incomplete, foreign-owner or oversized snapshots are rejected. A hit does not extend its lifetime. |
+| Freshness and isolation | Core verifies the authenticated session and schema, then reads the server revision before cache reuse. Account, project/environment, schema, format, revision, age and actual byte size must match. The current owner's durable and volatile outboxes must be empty and readable before and after the asynchronous cache read. Corrupt, incomplete, foreign-owner or oversized snapshots are rejected. A hit does not extend its lifetime. |
 | Snapshot writes | New snapshots are detached from editable mapper output and saved only when the server revision is unchanged across the full read. Owner/load/local-write generations fence late completion. All API pages must finish before a collection is cached. |
-| Photos and pending edits | Binary images, blob URLs and presentation/signed photo URLs, including nested historical snapshots, are excluded from this read cache. A disposable historical photo value is removed only when its durable Storage path is present; otherwise that snapshot is skipped rather than losing legacy image data. The existing durable write outbox remains separate and is never trimmed by cache eviction. Logout/account clearing invalidates in-flight cache writes. |
+| Photos and pending edits | Binary images, blob URLs and presentation/signed photo URLs, including nested historical snapshots, are excluded from this read cache. A disposable historical photo value is removed only when its durable Storage path is present; otherwise that snapshot is skipped rather than losing legacy image data. Pending edits always load the complete server baseline so photo normalization cannot cause an exact history comparison to quarantine a valid edit. Unreadable queue storage also bypasses the snapshot. The existing durable write outbox remains separate and is never trimmed by cache eviction. Logout/account clearing invalidates in-flight cache writes. |
 | App shell | `sw.js` returns an already-installed workspace shell from its static cache immediately. The service worker keeps the current and one previous asset generation; obsolete generations are removed on activation. API/business responses are outside the static cache. Optional exporters and launch images remain on-demand. |
 | Installed storage | After a successful installed-app launch, the lifecycle owner checks storage persistence and estimates. A best-effort persistence request is retried no more than weekly. Denial or unavailable storage does not block normal loading. This does not keep the JavaScript process running in the background. |
 | Foreground synchronization | The foreground coordinator coalesces wake/focus events and checks the small server revision row. Realtime changes trigger authoritative refreshes. A disconnected websocket alone no longer triggers a full twelve-table download; full fallback reads are bounded when the revision clock itself is unavailable. Pending local writes retain priority. |
 
 A verified cache hit avoids the twelve collection reads; authentication, schema checks and a small revision check still take place. This is not a promise of a fully offline cold-start workspace. Operating systems may suspend or discard an app process, and browser storage can be cleared or evicted. The implementation restores state when available instead of attempting a permanent background process. The restore-on-restart policy follows [Apple’s launching guidance](https://developer.apple.com/design/human-interface-guidelines/launching). See the official [Chrome lifecycle guidance](https://developer.chrome.com/docs/web-platform/page-lifecycle-api) and [WebKit storage policy](https://webkit.org/blog/14403/updates-to-storage-policy/).
+
+### Staging follow-up: pending recovery and zero revisions
+
+After PR #121 deployed, an already-signed-in staging browser showed pending
+sync. Read-only API metadata for 15:57–16:06 UTC contained **838 successful GETs**:
+334 item revision probes, 168 item reads, 168 parts reads and 168 return-history
+reads. No application mutation request reached the server in that trace.
+Aggregate-only database checks then found **3,120 of 3,153 staging items at
+revision zero**, across 26 owners; the inspected browser account had 120 of
+120 at zero. Production had **373 of 373 items at positive revisions** and no
+zero rows. Both databases already had enabled revision guards and a default of
+one; those guards accept an exact zero base and increment a successful update
+to one.
+
+The frontend previously collapsed an existing zero revision and missing
+metadata into the same sentinel. Its save path consequently probed the
+existing row, fetched it for conflict recovery, and repeated without reaching
+the conditional update. The staging follow-up, asset generation
+`20261207-mobile-resume-staging-2`, records a fetched zero as a known base and
+uses the existing `revision = 0` condition with `client_base_revision: 0`.
+Unknown or malformed revisions remain distinct and cannot become trusted zero
+through conflict recovery. No SQL migration or bulk revision update is used.
+
+New zero-base queued writes carry explicit owner, month and complete business
+baseline proof. Cold recovery requires that proof to match the freshly loaded
+revision-zero row. Legacy unmarked zero entries, a changed owner or baseline,
+newer server revisions and remote deletion retain the existing conservative
+quarantine behavior. Existing recovery archives are preserved.
+
+The same follow-up bypasses the disposable workspace cache whenever the
+current owner's queue is nonempty or unreadable, including work staged during
+the cache await. This prevents photo URL normalization in a cached historical
+snapshot from invalidating an otherwise exact pending-edit baseline. Synthetic
+tests run the actual sanitizer and layered recovery guards. Hosted checks and
+publication of this follow-up must complete before treating it as deployed;
+the initial PR's deployment result does not validate later source changes.
+
+The staging core after these safety helpers measures **1,422,902 raw bytes**
+and **384,573 gzip bytes** in the local inventory. The view-loader transfer
+budget moves narrowly from 1,420,000 to 1,425,000 raw bytes (a 5,000-byte,
+approximately 0.35% ceiling increase); all view ownership and behavior checks
+remain in place. This permits the required recovery guards without a larger
+script-order refactor. It is an asset inventory, not a measured mobile download
+or frame-rate result.
 
 ## Supabase findings and completed intervention
 
@@ -151,10 +195,11 @@ group by j.jobname;
 
 ## Validation and next checks
 
-- Focused Node cloud-cache contract tests pass. They exercise the real load owner with synthetic data: twelve-read avoidance, changed revisions, complete pagination beyond 1,000 rows, account/session fences, interrupted loads, detached raw snapshots and local-edit races.
+- Focused Node cloud-cache contract tests pass. They exercise the real load owner with synthetic data: twelve-read avoidance, changed revisions, complete pagination beyond 1,000 rows, account/session fences, interrupted loads, detached raw snapshots and local-edit races. The staging follow-up additionally runs the real historical-photo sanitizer and stale-device recovery guard: a pending history edit receives the complete server baseline before recovery, and late pending work, malformed/unavailable queue storage and the volatile safety copy all bypass cache reuse without removing an entry.
 - The IndexedDB browser suite passes syntax validation and supports Chromium and `--webkit`. It covers actual cross-document persistence, sessionStorage loss, byte/age limits, invalidation, denied storage, nested photo exclusion and late writes after clear.
 - Hosted verification includes actual Chromium and WebKit IndexedDB tests and desktop/mobile reopening tests. The linked release PRs record the final complete-suite and deployment outcomes. Local browser binaries were unavailable; no physical-device performance pass is claimed.
 - Browser integration exposed a production-only missing launch-destination signal; the central launch owner now publishes it before settlement listeners run. Unit tests execute that actual owner instead of seeding a synthetic destination. The staging accounting fixture now models the backend owner-filter/pagination contract, preserving its original foreign-account exclusion assertions.
+- Focused sync tests exercise the actual revision and layered recovery code: verified zero updates once with the exact CAS payload; unknown, malformed, noninteger and unsafe revisions cannot become zero; stale zero cannot overwrite revision one or child history; valid newly marked zero-base work recovers after a fresh load; legacy or mismatched pending work remains preserved in quarantine. Verified zero deletes retain the revision predicate.
 - Physical iPhone/Android acceptance should cover ordinary background/foreground, a new app document after process loss, a long absence, switching accounts, a server edit from another device, disabled storage, and an unsent local edit. Verify that no repeated intro occurs after successful completion and that cache failure still permits cloud loading.
 
 At launch, review the organization Usage page and database relation sizes regularly, preserving headroom rather than waiting for an enforcement limit. Use warnings around 60–70% of the relevant allowance as an operational policy, not as a Supabase requirement. Check retention jobs and a daily/weekly growth trend; add only small aggregate samples if automation is later requested. Revisit image compression/upload caps when Storage is actually used, and measure high-volume monitor RPCs before expanding monitoring concurrency. Do not trade away accounting history or the durable write outbox to reduce cache size.

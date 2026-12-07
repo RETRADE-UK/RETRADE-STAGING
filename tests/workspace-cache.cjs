@@ -8,18 +8,25 @@ const start=source.indexOf('function _resetBusinessStateForCloudLoad(){');
 const end=source.indexOf('async function _backfillDateSoldAtReturn(){',start);
 assert.ok(start>=0&&end>start,'Cloud-load owner exists');
 const logic=source.slice(start,end);
+const outboxLogic=source.slice(source.indexOf('const OUTBOX_KEY_BASE ='),source.indexOf('// v1.4.3 — synchronous write-ahead durability.'));
+const guardMarker=source.indexOf("  var VERSION='1.4.13-2026-09-02';");
+const recoveryGuard=source.slice(source.lastIndexOf('(function(){',guardMarker),source.indexOf('\n})();',guardMarker)+6);
+const cacheSource=fs.readFileSync('src/platform/workspace-cache.js','utf8');
+const sanitizerContext=vm.createContext({});
+vm.runInContext(cacheSource.slice(cacheSource.indexOf('  function safeJSON('),cacheSource.indexOf('  async function clear()')),sanitizerContext);
 const clone=value=>JSON.parse(JSON.stringify(value));
 const flush=async()=>{for(let i=0;i<8;i++)await new Promise(resolve=>setImmediate(resolve));};
 function deferred(){let resolve;const promise=new Promise(r=>{resolve=r;});return {promise,resolve};}
 const tables=['items','item_parts','item_returns','trips','expenses','sourcing_runs','accounts','cash_ledger','activity_log','job_lots','job_lot_items','sale_reconciliations'];
 
 function harness(disk={saved:null}){
-  const reads=[],cacheReads=[],cacheWrites=[],history={};
+  const reads=[],cacheReads=[],cacheWrites=[],history={},storage=new Map();
   let revision=10,clockFailure=false,clockReads=0,cap=500,failure=null;
-  let clockHook=null,cacheHook=null,responseHook=null,sessionOwner=null;
+  let clockHook=null,cacheHook=null,responseHook=null,sessionOwner=null,storageFailure=false;
   const c={
-    console:{info(){},warn(){}},setTimeout,clearTimeout,
+    console:{info(){},warn(){},error(){}},setTimeout,clearTimeout,
     _currentUserId:'one',_cloudLoadGeneration:0,_localWriteGeneration:0,
+    _lastSyncError:null,
     _syncClockAppliedRevision:0,_syncClockTargetRevision:0,_dbLoading:false,_schemaVerified:false,
     RETRADE_SCHEMA_VERSION:'schema-test',SUPABASE_URL:'https://synthetic.invalid',
     RT_ASSETS:{environment:'staging'},ALLOW_SCHEMA_FALLBACK:false,
@@ -30,6 +37,11 @@ function harness(disk={saved:null}){
     _ensureDBShape(){},_repairRunLinkedDates(){},_refreshNav(){},_initJobLotPrice(){},
     _hydrateItemPhotoUrls:async()=>false,refreshActivePage(){},
     _rowToItem:(row,parts=[],returns=[])=>({...row,parts,returns}),_rowToRun:r=>r,_rowToAccount:r=>r,
+    localStorage:{
+      getItem(key){if(storageFailure)throw Error('Storage unavailable');return storage.has(key)?storage.get(key):null;},
+      setItem(key,value){if(storageFailure)throw Error('Storage unavailable');storage.set(key,value);},
+      removeItem(key){if(storageFailure)throw Error('Storage unavailable');storage.delete(key);}
+    },
     _sb:{supabaseUrl:'https://synthetic.invalid',auth:{getSession:async()=>({data:{session:{user:{id:sessionOwner||c._currentUserId}}}})}}
   };
   c.window=c;
@@ -72,11 +84,12 @@ function harness(disk={saved:null}){
     };
     return query;
   };
-  vm.createContext(c);vm.runInContext(logic,c);
-  return {c,disk,reads,history,cacheReads,cacheWrites,
+  vm.createContext(c);vm.runInContext(outboxLogic,c);vm.runInContext(logic,c);
+  return {c,disk,reads,history,cacheReads,cacheWrites,storage,
     get clocks(){return clockReads;},set revision(value){revision=value;},set clockFailure(value){clockFailure=value;},
     set cap(value){cap=value;},set failure(value){failure=value;},set clockHook(value){clockHook=value;},
-    set cacheHook(value){cacheHook=value;},set responseHook(value){responseHook=value;},set sessionOwner(value){sessionOwner=value;}
+    set cacheHook(value){cacheHook=value;},set responseHook(value){responseHook=value;},set sessionOwner(value){sessionOwner=value;},
+    set storageFailure(value){storageFailure=value;}
   };
 }
 function fill(h,owner='one'){
@@ -108,6 +121,71 @@ function fill(h,owner='one'){
   assert.equal(h.c.DB.cashLedger[0].amount,7);
   assert.equal(h.c._accounts.length,1);assert.equal(h.c._jobLots.length,1);
   assert.equal(h.cacheWrites.length,0,'Reopening does not extend the snapshot lifetime');
+
+  // The real cache sanitizer removes historical presentation URLs. The real
+  // recovery guard compares the original complete baseline, so a pending edit
+  // must get fresh server rows even when the server revision still matches.
+  const photo=harness();fill(photo);
+  const signedPhoto='https://synthetic.invalid/storage/v1/object/sign/photos/item?token=synthetic';
+  Object.assign(photo.history.activity_log[0],{
+    action:'Edit',ts:1000,undoable:true,undone:false,
+    before_snapshot:{item:{photoPath:'one/item.webp',photo:signedPhoto,salePrice:120}}
+  });
+  await photo.c.loadFromSupabase({allowCache:true});await flush();
+  const activityBase=clone(photo.c.DB.activityLog[0]);
+  photo.disk.saved.collections=JSON.parse(sanitizerContext.safeJSON(photo.disk.saved.collections,true));
+  assert.equal(photo.disk.saved.collections[8].data[0].before_snapshot.item.photo,null,'Actual cache normalization changes only the disposable historical URL');
+  const pending={'log:activity_log-row':{
+    op:'save',type:'log',v:149,baseJson:JSON.stringify(activityBase),
+    json:JSON.stringify({...activityBase,undone:true})
+  }};
+  const recover=harness(photo.disk);Object.assign(recover.history,clone(photo.history));
+  recover.c._outboxSave(pending);
+  await recover.c.loadFromSupabase({allowCache:true});await flush();
+  assert.equal(recover.cacheReads.length,0,'A queued edit bypasses the snapshot entirely');
+  assert.equal(recover.reads.length,12,'Pending recovery first gets all twelve authoritative collections');
+  assert.equal(recover.c.DB.activityLog[0].before.item.photo,signedPhoto,'Recovery sees the original complete server baseline');
+  let replayed=0;
+  recover.c._recoverOutbox=function(){
+    assert.equal(recover.reads.length,12,'All collection reads complete before replay');
+    const entry=recover.c._outboxRead()['log:activity_log-row'];
+    if(!entry)return 0;
+    recover.c.DB.activityLog[0]=JSON.parse(entry.json);return ++replayed;
+  };
+  vm.runInContext(recoveryGuard,recover.c);
+  assert.equal(recover.c._recoverOutbox(),1,'Actual stale-device guard permits the pending edit against its full server baseline');
+  assert.equal(recover.c.DB.activityLog[0].undone,true);
+  assert.equal(recover.c._outboxPendingCount(),1,'The pending edit remains durable until its write confirms');
+  assert.equal([...recover.storage.keys()].some(key=>key.includes('stale_recovery')),false,'Cache presentation differences never quarantine a valid pending edit');
+
+  const latePending=harness(photo.disk);Object.assign(latePending.history,clone(photo.history));
+  latePending.cacheHook=async()=>{latePending.c._outboxSave(pending);};
+  await latePending.c.loadFromSupabase({allowCache:true});await flush();
+  assert.equal(latePending.cacheReads.length,1);
+  assert.equal(latePending.reads.length,12,'Work staged during the cache await also forces the full server baseline');
+  assert.equal(latePending.c.DB.activityLog[0].before.item.photo,signedPhoto);
+
+  for(const malformed of ['{','null','[]','true']){
+    const unreadable=harness(photo.disk);Object.assign(unreadable.history,clone(photo.history));
+    unreadable.storage.set(unreadable.c._outboxKey(),malformed);
+    await unreadable.c.loadFromSupabase({allowCache:true});await flush();
+    assert.equal(unreadable.cacheReads.length,0,'Malformed outbox '+malformed+' cannot authorize cache reuse');
+    assert.equal(unreadable.reads.length,12);
+    assert.equal(unreadable.storage.get(unreadable.c._outboxKey()),malformed,'Cache policy never clears unreadable pending storage');
+  }
+  const denied=harness(photo.disk);Object.assign(denied.history,clone(photo.history));denied.storageFailure=true;
+  await denied.c.loadFromSupabase({allowCache:true});await flush();
+  assert.equal(denied.cacheReads.length,0,'Unavailable outbox storage fails closed for cache reuse');
+  assert.equal(denied.reads.length,12);
+  const volatile=harness(photo.disk);Object.assign(volatile.history,clone(photo.history));volatile.storageFailure=true;
+  assert.equal(volatile.c._outboxSave(pending),false);volatile.storageFailure=false;
+  await volatile.c.loadFromSupabase({allowCache:true});await flush();
+  assert.equal(volatile.cacheReads.length,0,'The actual volatile outbox safety copy also blocks cache reuse');
+  assert.equal(volatile.reads.length,12);assert.equal(volatile.c._outboxPendingCount(),1);
+  const otherOwner=harness(photo.disk);
+  otherOwner.storage.set('retrade_outbox_v1_two',JSON.stringify(pending));
+  await otherOwner.c.loadFromSupabase({allowCache:true});await flush();
+  assert.equal(otherOwner.reads.length,0,'Only the current account queue affects its cache eligibility');
 
   h=harness(disk);fill(h);h.revision=11;h.history.items[0].notes='changed on another device';
   await h.c.loadFromSupabase({allowCache:true});await flush();
@@ -197,5 +275,5 @@ function fill(h,owner='one'){
   await assert.rejects(h.c.loadFromSupabase({allowCache:true,canCommit:()=>false}),/Local changes/);
   assert.equal(h.c.DB,retained,'A cache hit must honor the same local-write commit fence as network data');
 
-  console.log('PASS workspace cache cloud contract: verified resume saves 12 reads; owner/session/revision fences; rejected malformed/unowned/repeated pages; complete capped history; failed and changing reads; detached snapshot and local-write races');
+  console.log('PASS workspace cache cloud contract: verified resume saves 12 reads; pending/unreadable outbox bypass; full historical baseline through recovery; owner/session/revision fences; rejected malformed/unowned/repeated pages; complete capped history; failed and changing reads; detached snapshot and local-write races');
 })().catch(error=>{console.error(error);process.exitCode=1;});

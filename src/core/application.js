@@ -2896,6 +2896,20 @@ async function _workspaceClockRevision(uid){
 function _workspaceCacheIdentity(uid){
   return {user:uid,project:String(_sb.supabaseUrl||SUPABASE_URL)+'|'+String(window.RT_ASSETS&&window.RT_ASSETS.environment||''),schema:RETRADE_SCHEMA_VERSION};
 }
+function _workspaceCacheCanReuse(uid){
+  if(!uid||uid!==_currentUserId)return false;
+  try{
+    const empty=entries=>entries&&typeof entries==='object'&&!Array.isArray(entries)&&Object.keys(entries).length===0;
+    // Recovery compares complete server snapshots, including historical photo
+    // fields that the disposable cache strips. Pending work needs that exact
+    // baseline. Check the volatile safety copy as well as durable storage.
+    if(!empty(_outboxRead()))return false;
+    const raw=localStorage.getItem(_outboxKey());
+    // _outboxRead intentionally tolerates failed storage reads elsewhere. Cache
+    // reuse must instead fail closed when the owner's queue cannot be read.
+    return raw===null||empty(JSON.parse(raw));
+  }catch(_){return false;}
+}
 function _clearWorkspaceReadCache(){
   if(window.RT_WORKSPACE_CACHE)void window.RT_WORKSPACE_CACHE.clear();
 }
@@ -2921,9 +2935,12 @@ async function loadFromSupabase({canCommit,onCommit,allowCache=false}={}){
   // older dataset as current. The post-subscribe clock check closes the race.
   const before=cache?await _workspaceClockRevision(uid):null;
   checkOwner();
-  let collections=allowCache&&cache&&before!==null?await cache.read(identity,before):null;
-  const restored=!!collections;
+  let collections=allowCache&&cache&&before!==null&&_workspaceCacheCanReuse(uid)?await cache.read(identity,before):null;
   checkOwner();
+  // Another tab may stage work while IndexedDB is being read. Recovery must
+  // still receive the full server baseline in that case.
+  if(collections&&!_workspaceCacheCanReuse(uid))collections=null;
+  const restored=!!collections;
   const read=(table,column,ascending)=>_readOwnedRows(table,uid,column?[column]:[],ascending,checkOwner);
   if(!collections)collections=await Promise.all([
     read('items','date_listed'),read('item_parts'),read('item_returns','logged_at'),
@@ -22914,9 +22931,14 @@ window.addEventListener('load', function(){
   var _schemaOK=false;
   var _conflicts=[];
 
-  function _numRevision(v){
+  function _validRevision(v){
+    if(typeof v!=='number'&&!(typeof v==='string'&&/^\d+$/.test(v)))return null;
     var n=Number(v);
-    return Number.isFinite(n)&&n>0?Math.floor(n):0;
+    return Number.isSafeInteger(n)&&n>=0?n:null;
+  }
+  function _numRevision(v){
+    var n=_validRevision(v);
+    return n===null?0:n;
   }
 
   function _itemById(id){
@@ -22944,10 +22966,13 @@ window.addEventListener('load', function(){
 
   function _setSyncMeta(item,revision,updatedAt){
     if(!item||!item.id)return;
-    var rev=_numRevision(revision);
-    if(rev){
+    var rev=_validRevision(revision);
+    if(rev!==null){
       _revById.set(item.id,rev);
       _setHidden(item,'_cloudRevision',rev);
+    }else{
+      _revById.delete(item.id);
+      try{delete item._cloudRevision;}catch(_e){}
     }
     if(updatedAt){
       var s=String(updatedAt);
@@ -22959,13 +22984,20 @@ window.addEventListener('load', function(){
     }
   }
 
-  function _revisionForId(id){
-    var r=_numRevision(_revById.get(id));
-    if(r)return r;
+  function _knownRevisionForId(id){
+    if(_revById.has(id))return _revById.get(id);
     var i=_itemById(id);
-    r=_numRevision(i&&i._cloudRevision);
-    if(r)_revById.set(id,r);
+    var descriptor=i&&Object.getOwnPropertyDescriptor(i,'_cloudRevision');
+    var r=descriptor?_validRevision(descriptor.value):null;
+    // Zero is a real server base, but only our hidden hydrated metadata may
+    // restore that proof. An imported/legacy JSON zero still means unknown.
+    if(r===0&&descriptor.enumerable!==false)r=null;
+    if(r!==null)_revById.set(id,r);
     return r;
+  }
+  function _revisionForId(id){
+    var r=_knownRevisionForId(id);
+    return r===null?0:r;
   }
 
   function _updatedAtForId(id){
@@ -23063,7 +23095,7 @@ window.addEventListener('load', function(){
     var row=(res&&res.data&&res.data[0])||null;
     return row?{
       exists:true,
-      revision:_numRevision(row.revision),
+      revision:_validRevision(row.revision),
       updatedAt:row.updated_at||null
     }:{exists:false,revision:0,updatedAt:null};
   }
@@ -23135,6 +23167,24 @@ window.addEventListener('load', function(){
     }
   }
 
+  function _stampOutboxRevision(e,key,id){
+    var revision=_knownRevisionForId(id);
+    e.baseRevision=revision===null?0:revision;
+    if(revision!==0||!_currentUserId)return;
+    // Legacy baseRevision:0 never proved that an existing row was loaded.
+    // New zero-base entries carry owner and complete business-baseline proof.
+    try{
+      var fp=_dbSnapshot&&_dbSnapshot[key],p=fp&&fp.lastIndexOf('|');
+      if(!fp||p<0)return;
+      var base=JSON.parse(fp.slice(0,p));
+      if(!base||String(base.id)!==String(id))return;
+      e.baseRevisionKnown=true;
+      e.baseRevisionOwner=_currentUserId;
+      e.baseRevisionMonth=fp.slice(p+1);
+      e.baseItemJson=JSON.stringify(base);
+    }catch(_e){}
+  }
+
   /* Row hydration: capture server revision without polluting business JSON. */
   if(typeof _rowToItem==='function'){
     var _v14OriginalRowToItem=_rowToItem;
@@ -23165,8 +23215,8 @@ window.addEventListener('load', function(){
       allDBKeys().forEach(function(k){
         (DB[k]||[]).forEach(function(i){
           if(!i||!i.id)return;
-          var r=_numRevision(i._cloudRevision);
-          if(r)_setSyncMeta(i,r,i._cloudUpdatedAt||null);
+          var r=_knownRevisionForId(i.id);
+          if(r!==null)_setSyncMeta(i,r,i._cloudUpdatedAt||null);
           else if(i._cloudUpdatedAt)_setHidden(i,'_cloudUpdatedAt',String(i._cloudUpdatedAt));
         });
       });
@@ -23181,7 +23231,7 @@ window.addEventListener('load', function(){
       var e=_v14OriginalOutboxEntry.apply(this,arguments);
       if(!e||String(key||'').indexOf('item:')!==0)return e;
       var id=String(key).slice(5);
-      e.baseRevision=_revisionForId(id);
+      _stampOutboxRevision(e,key,id);
       var updated=_updatedAtForId(id);
       if(updated){
         e.serverUpdatedAt=updated;
@@ -23198,7 +23248,7 @@ window.addEventListener('load', function(){
       var e=_v14OriginalOutboxDeleteEntry.apply(this,arguments);
       if(!e||String(key||'').indexOf('item:')!==0)return e;
       var id=String(key).slice(5);
-      e.baseRevision=_revisionForId(id);
+      _stampOutboxRevision(e,key,id);
       var updated=_updatedAtForId(id);
       if(updated){
         e.serverUpdatedAt=updated;
@@ -23307,10 +23357,10 @@ window.addEventListener('load', function(){
       delete row.client_base_revision;
       delete row.updated_at;
 
-      var expected=_revisionForId(i.id);
+      var expected=_knownRevisionForId(i.id);
       var parent;
 
-      if(expected<=0){
+      if(expected===null){
         var probeNew=await _probeServer(i.id);
         if(probeNew.exists){
           throw _conflict('save',i.id,0,probeNew.revision,'No trusted base revision was loaded for an existing cloud item.');
@@ -23431,8 +23481,8 @@ window.addEventListener('load', function(){
       if(!_currentUserId)throw new Error('Not signed in.');
       await _ensureRevisionSchema();
 
-      var expected=_revisionForId(id);
-      if(expected<=0){
+      var expected=_knownRevisionForId(id);
+      if(expected===null){
         var unknown=await _probeServer(id);
         if(!unknown.exists)return; // local-only item, already absent remotely
         throw _conflict('delete',id,0,unknown.revision,'No trusted base revision was loaded.');
@@ -23468,6 +23518,7 @@ window.addEventListener('load', function(){
     conflictCode:CONFLICT_CODE,
     schemaReady:function(){return _schemaOK;},
     revisionFor:function(id){return _revisionForId(id);},
+    knownRevisionFor:function(id){return _knownRevisionForId(id);},
     recentConflicts:function(){return _conflicts.slice();},
     ensureSchema:_ensureRevisionSchema,
     diagnostics:function(){
@@ -23616,7 +23667,7 @@ console.info('[RETRADE] v1.4.3 persistence serialization + immediate write-ahead
         merged.month=m||merged.month||remote.month;
         try{
           if(window.RETRADE_V14_REVISION&&typeof window.RETRADE_V14_REVISION._testSetRevision==='function'){
-            window.RETRADE_V14_REVISION._testSetRevision(merged,window.RETRADE_V14_REVISION.revisionFor(i.id),remote._cloudUpdatedAt||null);
+            window.RETRADE_V14_REVISION._testSetRevision(merged,window.RETRADE_V14_REVISION.knownRevisionFor(i.id),remote._cloudUpdatedAt||null);
           }
         }catch(_e){}
         await _v145BaseSaveItem(m,merged);
@@ -23630,7 +23681,7 @@ console.info('[RETRADE] v1.4.3 persistence serialization + immediate write-ahead
             Object.keys(rec.item).forEach(function(k){delete rec.item[k];});
             Object.assign(rec.item,merged);
             if(window.RETRADE_V14_REVISION&&typeof window.RETRADE_V14_REVISION._testSetRevision==='function'){
-              window.RETRADE_V14_REVISION._testSetRevision(rec.item,window.RETRADE_V14_REVISION.revisionFor(i.id),merged._cloudUpdatedAt||remote._cloudUpdatedAt||null);
+              window.RETRADE_V14_REVISION._testSetRevision(rec.item,window.RETRADE_V14_REVISION.knownRevisionFor(i.id),merged._cloudUpdatedAt||remote._cloudUpdatedAt||null);
             }
           }
           if(_persistActiveCurrent)_persistActiveCurrent[key]=JSON.stringify(merged)+'|'+m;
@@ -24784,6 +24835,15 @@ console.info('[RETRADE] 1.4.10 expected-profit consistency + return fee-credit v
   _recoverOutbox=function(){
     try{
       var ob=_outboxRead()||{},blocked={},changed=false;
+      var zeroBaseline=null;
+      function trustedZeroBase(e,key,id){
+        if(e.baseRevision!==0||e.baseRevisionKnown!==true||e.baseRevisionOwner!==_currentUserId||
+           typeof e.baseRevisionMonth!=='string'||typeof e.baseItemJson!=='string')return false;
+        var revisions=window.RETRADE_V14_REVISION;
+        if(!revisions||typeof revisions.knownRevisionFor!=='function'||revisions.knownRevisionFor(id)!==0)return false;
+        if(zeroBaseline===null)zeroBaseline=_dbFingerprint();
+        return zeroBaseline[key]===e.baseItemJson+'|'+e.baseRevisionMonth;
+      }
       Object.keys(ob).forEach(function(k){
         var e=ob[k];
         if(!e)return;
@@ -24796,15 +24856,15 @@ console.info('[RETRADE] 1.4.10 expected-profit consistency + return fee-credit v
           var remote=itemCloud(id),cloudRev=remote?rev(id):0,baseRev=Number(e.baseRevision)||0;
           if(e.op==='save'){
             if(!remote){
-              if(baseRev>0){blocked[k]=clone(e);delete ob[k];changed=true;}
+              if(baseRev>0||e.baseRevisionKnown===true){blocked[k]=clone(e);delete ob[k];changed=true;}
               return;
             }
-            if(baseRev===cloudRev&&baseRev>0)return;
+            if(baseRev===cloudRev&&(baseRev>0||trustedZeroBase(e,k,id)))return;
             blocked[k]=clone(e);delete ob[k];changed=true;return;
           }
           if(e.op==='delete'){
             if(!remote){delete ob[k];changed=true;return;}
-            if(baseRev>0&&baseRev===cloudRev)return;
+            if(baseRev===cloudRev&&(baseRev>0||trustedZeroBase(e,k,id)))return;
             blocked[k]=clone(e);delete ob[k];changed=true;return;
           }
           return;
