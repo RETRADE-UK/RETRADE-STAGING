@@ -1,5 +1,24 @@
 # RETRADE optimisation handover — v1.5.60
 
+## 7 December 2026 mobile-cache follow-up
+
+The current resume/cache policy and measured Supabase allocation are recorded
+in [the mobile resume release handover](releases/MOBILE_RESUME_CAPACITY_2026-12-07.md).
+Staging generation `20261207-mobile-resume-staging-2` bypasses the disposable
+workspace snapshot whenever the current owner's durable or volatile outbox
+contains work, or its stored queue cannot be read safely. This check runs
+before and after the IndexedDB read. Recovery retains its exact full-server
+baseline and all existing stale-write guards; cache normalization cannot
+quarantine a valid historical edit solely because a signed photo URL differs.
+The same follow-up distinguishes a fetched item revision zero from missing
+metadata. Existing zero rows use their unchanged SQL CAS guard; only new
+outbox entries with matching owner, month and full baseline proof may recover
+from zero. Old unmarked zero entries and archived recovery records are not
+blindly replayed. The release handover records the read-only staging trace,
+revision aggregates and synthetic guard tests.
+
+The earlier optimisation baseline follows.
+
 Requested scope: clean up live, retain the refined motion, bring staging to the same shared baseline, and park gestures before starting Vinted monitor work. Work was completed in several audit/implementation/verification passes; this is not a claim of eight hours of continuous execution.
 
 ## What changed

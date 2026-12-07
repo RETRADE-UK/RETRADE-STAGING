@@ -15,6 +15,22 @@ are persisted. Cache rows are detached from mutable UI data; local edit,
 session and read-generation fences prevent late publication. Signed image URLs
 and binary image payloads are excluded. This cache is separate from the existing
 pending-change recovery/outbox and never replaces its durability guarantees.
+Core's `_workspaceCacheCanReuse` additionally requires the current owner's
+durable and volatile outboxes to be empty and readable, both before and after
+the asynchronous cache read. Pending recovery loads all server collections so
+exact historical baseline comparisons cannot be affected by disposable photo
+URL normalization. Malformed or unavailable queue storage fails closed for
+cache reuse; it is never cleared by this policy.
+
+The item revision owner now distinguishes a verified cloud revision of zero
+from unknown metadata. `_validRevision` accepts only nonnegative safe integers
+or their decimal digit strings; `knownRevisionFor` returns `null` for unknown.
+A verified zero uses the existing conditional update/delete at revision zero.
+New zero-base outbox entries carry owner, month and complete business-baseline
+proof. The outer stale-device guard requires that proof to match a fresh cloud
+baseline; legacy unmarked zero entries remain subject to quarantine. No row
+revision is bulk-renumbered, and existing SQL compare-and-swap guards remain in
+force.
 
 Core's foreground owner coalesces focus/visibility/pageshow/online signals,
 checks the small sync clock first and reloads business collections only for a
@@ -28,7 +44,7 @@ workspace before installing asynchronous results.
 Updates retain the existing explicit activation flow; open forms are not
 force-reloaded. Current and one previous asset generation are retained. APIs
 and third-party photo galleries remain outside the service-worker asset cache.
-The asset generation is `20261207-mobile-resume-staging`. See
+The asset generation is `20261207-mobile-resume-staging-2`. See
 `docs/releases/MOBILE_RESUME_CAPACITY_2026-12-07.md` for the staging database
 compaction, capacity measurements, test evidence and physical-device limits.
 
