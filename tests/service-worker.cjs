@@ -41,6 +41,9 @@ async function harness(scope='https://test.example/app/'){
  const pages=await harness('https://test.example/');
  const navigate=pathname=>pages.emit('fetch',{request:{url:'https://test.example'+pathname,method:'GET',mode:'navigate'}});
  await navigate('/');await navigate('/dashboard/');await navigate('/about/');await navigate('/privacy/');
+  const workspaceRequests=pages.requests.length;
+  await navigate('/dashboard/');await navigate('/login/');
+  assert.equal(pages.requests.length,workspaceRequests,'Installed workspace shell reopens immediately without a navigation download');
  const stylesheet=new Request('https://test.example/assets/landing/site.css?v=first');
  await pages.emit('fetch',{request:stylesheet});
  pages.offline=true;

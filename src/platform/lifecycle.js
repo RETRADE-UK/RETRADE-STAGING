@@ -2,8 +2,9 @@
  * Keeps an already-booted app visually alive across iOS suspend/resume and
  * asks the service worker to keep the current shell/scripts warm.
  *
- * This is presentation/cache coordination only. It never mutates business data,
- * accounting state, auth state or sync state.
+ * Saves view/scroll preferences through their existing owners before mobile
+ * suspension, and opportunistically requests durable storage for installed PWAs.
+ * It never mutates business data, accounting state, auth state or sync state.
  */
 (function(){
   'use strict';
@@ -16,6 +17,8 @@
   var warmTimer=0;
   var lastWarmAt=0;
   var lastResumeAt=0;
+  var storageTimer=0;
+  var storageChecked=false;
 
   function now(){return Date.now();}
   function build(){return String(window.__rtBuildId||'');}
@@ -26,6 +29,52 @@
   }
   function hasBooted(){
     return root.classList.contains('rt-app-awake')||(!root.classList.contains('rt-app-cold')&&document.readyState==='complete');
+  }
+
+  function rememberView(){
+    // Auth/boot placeholders must not replace the user's last usable view.
+    if(!window.__rtLaunchSettled||window.__rtLaunchDestination!=='dashboard'||genuineBootInProgress())return;
+    try{if(typeof _saveTabScroll==='function')_saveTabScroll();}catch(_){}
+    try{if(typeof _saveUIState==='function')_saveUIState();}catch(_){}
+  }
+
+  function installed(){
+    try{return navigator.standalone===true||!!(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches);}catch(_){return false;}
+  }
+  function storageSoon(){
+    if(storageChecked||storageTimer||!installed())return;
+    if(!window.__rtLaunchSettled||window.__rtLaunchDestination!=='dashboard')return;
+    storageTimer=setTimeout(function(){
+      storageTimer=0;
+      if(document.visibilityState==='hidden'||!window.__rtLaunchSettled||window.__rtLaunchDestination!=='dashboard')return;
+      storageChecked=true;
+      var storage;try{storage=navigator.storage;}catch(_){return;}
+      if(!storage)return;
+      // Diagnostics are in memory only; estimates include browser overhead and
+      // are not a promise of available disk space or permanent retention.
+      var stats=window.__rtStorageDiagnostics={checkedAt:now(),persisted:null};
+      try{
+        if(typeof storage.estimate==='function')Promise.resolve(storage.estimate()).then(function(estimate){
+          if(estimate&&typeof estimate.usage==='number')stats.usageBytes=estimate.usage;
+          if(estimate&&typeof estimate.quota==='number')stats.quotaBytes=estimate.quota;
+        }).catch(function(){});
+      }catch(_){}
+      try{
+        var persisted=typeof storage.persisted==='function'?storage.persisted():null;
+        Promise.resolve(persisted).then(function(granted){
+          if(typeof granted==='boolean')stats.persisted=granted;
+          if(granted===true||typeof storage.persist!=='function'||document.visibilityState==='hidden')return;
+          // A refusal is normal. Retry no more than weekly across launches,
+          // and never on each focus/foreground event. Blocked storage still
+          // permits one best-effort attempt in this document.
+          var key='rt-storage-persist-at-v1',at=now(),last=0;
+          try{last=Number(localStorage.getItem(key))||0;}catch(_){}
+          if(last>0&&at>=last&&at-last<7*24*60*60*1000)return;
+          try{localStorage.setItem(key,String(at));}catch(_){}
+          return Promise.resolve(storage.persist()).then(function(result){stats.persisted=result===true;});
+        }).catch(function(){});
+      }catch(_){}
+    },1200);
   }
 
   function warmSoon(delay){
@@ -76,6 +125,7 @@
       });
     });
     warmSoon(30);
+    storageSoon();
 
     if(resumeTimer)clearTimeout(resumeTimer);
     resumeTimer=setTimeout(function(){root.classList.remove('rt-resume-fast');},500);
@@ -95,6 +145,7 @@
   function onVisibility(){
     if(document.visibilityState==='hidden'){
       hiddenAt=now();
+      rememberView();
       return;
     }
 
@@ -112,9 +163,11 @@
   window.addEventListener('focus',function(){
     if(hiddenAt||document.visibilityState==='visible')fastResume('focus');
   },{passive:true});
-  window.addEventListener('pagehide',function(){hiddenAt=now();},{passive:true});
+  window.addEventListener('pagehide',function(){hiddenAt=now();rememberView();},{passive:true});
+  window.addEventListener('retrade:launch-settled',function(){warmSoon(180);storageSoon();});
   window.addEventListener('retrade:motion-ready',function(){warmSoon(180);},{once:true});
   warmSoon(600);
+  storageSoon();
 
   console.info('[RETRADE] v1.5.38 PWA lifecycle + quiet foreground resume loaded');
 })();

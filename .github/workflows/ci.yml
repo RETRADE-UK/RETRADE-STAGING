@@ -56,6 +56,8 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium webkit
         timeout-minutes: 15
+      - name: Persistent workspace cache (WebKit)
+        run: node tests/workspace-cache-browser.cjs --webkit
       - name: Live demo monitor feed (WebKit)
         run: node tests/monitors/demo-browser.cjs --webkit
       - name: Landing showcase regressions (Chromium and WebKit)

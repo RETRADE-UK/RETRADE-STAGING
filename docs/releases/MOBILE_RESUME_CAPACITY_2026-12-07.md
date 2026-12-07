@@ -1,0 +1,164 @@
+# Mobile resume and Supabase capacity — 7 December 2026
+
+## Scope and release state
+
+This handover covers the mobile resume/cache release for staging and production, plus the completed **staging-only** database compaction. Release evidence and final CI/publication status are recorded in [staging PR #121](https://github.com/RETRADE-UK/RETRADE-STAGING/pull/121) and [production PR #127](https://github.com/RETRADE-UK/RETRADE/pull/127). Full repository checks and hosted Chromium/WebKit gates are required before merge.
+
+The database maintenance preserved customer records and retained scheduler history. This release introduces no customer-data deletion, schema migration, RLS change, paid subscription, or additional Supabase project. The production database was inspected read-only.
+
+## App behavior and ownership
+
+| Concern | Policy and owner |
+| --- | --- |
+| Intro animation | `index.html` stores successful intro completion durably in localStorage. A new document or loss of sessionStorage does not by itself replay the full introduction. Existing completed launches migrate from the earlier activity marker. Storage denial retains a safe session fallback. |
+| Resume position | Core retains account-scoped safe top-level screen, filters and scroll preferences for seven days. `src/platform/lifecycle.js` calls the existing preference owners on visibility loss and `pagehide`, only after an authenticated workspace has settled. Record-detail screens and unfinished forms are not restored as editable drafts. |
+| Workspace snapshot | `src/platform/workspace-cache.js` owns one current-account IndexedDB snapshot, with a **4 MiB UTF-8 payload ceiling** and **24-hour maximum age**. This is a disposable copy of twelve complete cloud collections. The limit is for this snapshot, not the browser's entire origin storage. |
+| Freshness and isolation | Core verifies the authenticated session and schema, then reads the server revision before cache reuse. Account, project/environment, schema, format, revision, age and actual byte size must match. Corrupt, incomplete, foreign-owner or oversized snapshots are rejected. A hit does not extend its lifetime. |
+| Snapshot writes | New snapshots are detached from editable mapper output and saved only when the server revision is unchanged across the full read. Owner/load/local-write generations fence late completion. All API pages must finish before a collection is cached. |
+| Photos and pending edits | Binary images, blob URLs and presentation/signed photo URLs, including nested historical snapshots, are excluded from this read cache. A disposable historical photo value is removed only when its durable Storage path is present; otherwise that snapshot is skipped rather than losing legacy image data. The existing durable write outbox remains separate and is never trimmed by cache eviction. Logout/account clearing invalidates in-flight cache writes. |
+| App shell | `sw.js` returns an already-installed workspace shell from its static cache immediately. The service worker keeps the current and one previous asset generation; obsolete generations are removed on activation. API/business responses are outside the static cache. Optional exporters and launch images remain on-demand. |
+| Installed storage | After a successful installed-app launch, the lifecycle owner checks storage persistence and estimates. A best-effort persistence request is retried no more than weekly. Denial or unavailable storage does not block normal loading. This does not keep the JavaScript process running in the background. |
+| Foreground synchronization | The foreground coordinator coalesces wake/focus events and checks the small server revision row. Realtime changes trigger authoritative refreshes. A disconnected websocket alone no longer triggers a full twelve-table download; full fallback reads are bounded when the revision clock itself is unavailable. Pending local writes retain priority. |
+
+A verified cache hit avoids the twelve collection reads; authentication, schema checks and a small revision check still take place. This is not a promise of a fully offline cold-start workspace. Operating systems may suspend or discard an app process, and browser storage can be cleared or evicted. The implementation restores state when available instead of attempting a permanent background process. The restore-on-restart policy follows [Apple’s launching guidance](https://developer.apple.com/design/human-interface-guidelines/launching). See the official [Chrome lifecycle guidance](https://developer.chrome.com/docs/web-platform/page-lifecycle-api) and [WebKit storage policy](https://webkit.org/blog/14403/updates-to-storage-policy/).
+
+## Supabase findings and completed intervention
+
+Organization metadata confirmed the existing **Free** plan. All sizes below are measured database allocations; MB uses 1,000,000 bytes. They are not monthly billing averages or total machine disk/WAL usage.
+
+### Immediate staging comparison
+
+| Measurement | Before | After |
+| --- | ---: | ---: |
+| Database bytes | 345,255,059 | **51,489,939** |
+| Database MB | 345.26 | **51.49** |
+| `cron.job_run_details` bytes | 304,988,160 | **11,223,040** |
+| Retained cron rows | 11,036 | **11,036** |
+| Inventory rows | 3,153 | **3,153** |
+| Auth user records | 28 | **28** |
+| Supabase Storage object records | 0 | **0** |
+
+**293,765,120 bytes were reclaimed: approximately 293.77 MB, or 85% of the staging database.** Retained scheduler rows and all checked customer/account counts were unchanged.
+
+The cause was historical scheduler-table bloat. Before maintenance, approximately 10.2 MB of live row content occupied a 305 MB relation. Live rows were scattered across the relation, including its final page; ordinary vacuum could reuse empty space but could not substantially shorten the file. Autovacuum had run, so repeatedly deleting more records was not the required fix.
+
+The recorded one-time statement, executed successfully against staging, was:
+
+```sql
+-- Historical maintenance record: staging only, executed 7 December 2026.
+-- Run as a standalone statement, outside a transaction block.
+VACUUM (FULL, ANALYZE, SKIP_LOCKED) cron.job_run_details;
+```
+
+This is **not a recurring maintenance recommendation**. `FULL` rewrites the table, requires temporary space and holds an exclusive table lock while running. `SKIP_LOCKED` avoids waiting for the initial conflicting table lock, but does not eliminate every possible index-lock wait. Use any future rewrite only after measuring material bloat and arranging an appropriate maintenance window. Do not truncate, change ownership of, or rebuild the managed cron extension. Official references: [PostgreSQL 17 VACUUM](https://www.postgresql.org/docs/17/sql-vacuum.html) and [Supabase space reclamation](https://supabase.com/docs/guides/database/postgres/data-deletion).
+
+### Follow-up after compaction
+
+At **14:38:54 UTC on 7 December**:
+
+- Database: **51,547,283 bytes**; cron relation: **11,272,192 bytes**.
+- Latest minute scheduler job succeeded at **14:38:00 UTC**.
+- Failed minute jobs in the preceding twenty minutes: **0**.
+- Supabase health checks completed with **no issues**.
+- Inventory/auth/Storage counts remained **3,153 / 28 / 0**.
+
+The small increase after compaction reflects continuing normal operation. The earlier production read measured **17,665,171 bytes (17.67 MB)**. No production compaction was needed.
+
+A final read-only checkpoint at **15:02 UTC** measured the staging app database at **51,743,891 bytes** and the sum of all databases in its Postgres cluster at **67,017,525 bytes**. Production remained at **17,665,171 bytes** for the app database and **32,938,805 bytes** across all databases. The broader totals include the other system/template databases and are the more conservative comparison with the advertised per-project database allowance; they are still separate from WAL and full disk usage. The staging minute job last succeeded at **15:02:00 UTC**, with **zero failures** in the preceding twenty minutes.
+
+### Existing retention remains in place
+
+The staging retention migration from 4 December already keeps listing payloads and telemetry for seven days, and retains small dedup identities for up to thirty days / 5,000 identities per monitor. The five-minute cleanup also removes completed known monitor scheduler records older than seven days. Hourly telemetry pruning is active. No expired listing or telemetry backlog was found during this audit.
+
+The minute collector executes one scheduled HTTP invocation per minute; it is not a five-second invocation loop. Eleven tiny October history rows belonging to an unscheduled job were intentionally outside the existing scoped retention policy and were retained. The compaction did not broaden deletion scope. Supabase documents that [cron run history requires explicit retention](https://supabase.com/docs/guides/cron/quickstart).
+
+Before compaction, representative schema allocations were: cron **305.04 MB**, public business/monitor tables **16.20 MB**, private monitor tables **8.82 MB**, Postgres catalogs **11.94 MB**, auth **1.59 MB**, and networking **1.12 MB**. Customer inventory and uploaded files were not the principal pressure.
+
+## Current allowances and launch capacity
+
+Official allowances were checked on 7 December 2026:
+
+| Resource | Free allowance |
+| --- | --- |
+| Database | 500 MB per project, as advertised in the billing table |
+| File Storage | 1 GB across the organization |
+| Uncached egress | 5 GB per billing period across the organization |
+| Cached egress | Separate 5 GB allowance |
+| Edge Function invocations | 500,000 per billing period |
+| Monthly active users | 50,000 |
+
+Sources: [Supabase billing](https://supabase.com/docs/guides/platform/billing-on-supabase), [egress](https://supabase.com/docs/guides/platform/manage-your-usage/egress), [Storage size](https://supabase.com/docs/guides/platform/manage-your-usage/storage-size), and [function invocations](https://supabase.com/docs/guides/platform/manage-your-usage/edge-function-invocations).
+
+The stored-data footprint does not justify a subscription upgrade now and provides useful room for an initial launch. It does not establish an exact supported user count: photo volume, retained trading history, monitor workloads, request rates and bandwidth determine practical capacity. Auth account counts include test/demo accounts and are not MAU measurements. Database size, physical disk usage and billing-period enforcement are different measures; consult [database and disk size guidance](https://supabase.com/docs/guides/platform/database-size) alongside the organization Usage page.
+
+**Billing-period egress was not measured.** Gateway response lengths were incomplete and must not be presented as total egress. Approximately 1,413 function-edge events were observed in a twenty-four-hour sample, but this is not the billing dashboard's monthly total. Frontend caching reduces future transfers; it cannot reduce bandwidth already served in the billing period.
+
+## Reproducible read-only checks
+
+Run these against the intended project. They return aggregate metadata and contain no customer rows or credentials:
+
+```sql
+select now() as observed_at,
+       pg_database_size(current_database()) as app_database_bytes,
+       (select sum(pg_database_size(datname)) from pg_database) as all_database_bytes;
+
+select schemaname, relname,
+       pg_total_relation_size(relid) as total_bytes,
+       pg_relation_size(relid) as heap_bytes,
+       pg_indexes_size(relid) as index_bytes,
+       n_live_tup as estimated_live_rows,
+       n_dead_tup as estimated_dead_rows,
+       last_autovacuum
+from pg_stat_user_tables
+order by pg_total_relation_size(relid) desc
+limit 20;
+
+select n.nspname as schema_name,
+       sum(pg_total_relation_size(c.oid)) as total_bytes
+from pg_class c
+join pg_namespace n on n.oid = c.relnamespace
+where c.relkind in ('r', 'm') and n.nspname not like 'pg_toast%'
+group by n.nspname
+order by total_bytes desc;
+
+select bucket_id, count(*) as objects,
+       coalesce(sum((metadata->>'size')::bigint), 0) as file_bytes
+from storage.objects
+group by bucket_id;
+```
+
+For staging, which has the cron extension:
+
+```sql
+select pg_total_relation_size('cron.job_run_details') as allocated_bytes,
+       count(*) as retained_rows,
+       sum(pg_column_size(d)) as logical_row_bytes
+from cron.job_run_details d;
+
+select j.jobname,
+       max(d.end_time) filter (where d.status = 'succeeded') as last_success,
+       count(*) filter (where d.status = 'failed') as failures_in_window
+from cron.job j
+left join cron.job_run_details d on d.jobid = j.jobid
+  and d.start_time >= now() - interval '20 minutes'
+where j.jobname in (
+  'retrade-monitor-minute',
+  'retrade-monitor-telemetry-retention',
+  'retrade-monitor-listing-retention'
+)
+group by j.jobname;
+```
+
+## Validation and next checks
+
+- Focused Node cloud-cache contract tests pass. They exercise the real load owner with synthetic data: twelve-read avoidance, changed revisions, complete pagination beyond 1,000 rows, account/session fences, interrupted loads, detached raw snapshots and local-edit races.
+- The IndexedDB browser suite passes syntax validation and supports Chromium and `--webkit`. It covers actual cross-document persistence, sessionStorage loss, byte/age limits, invalidation, denied storage, nested photo exclusion and late writes after clear.
+- Hosted verification includes actual Chromium and WebKit IndexedDB tests and desktop/mobile reopening tests. The linked release PRs record the final complete-suite and deployment outcomes. Local browser binaries were unavailable; no physical-device performance pass is claimed.
+- Browser integration exposed a production-only missing launch-destination signal; the central launch owner now publishes it before settlement listeners run. Unit tests execute that actual owner instead of seeding a synthetic destination. The staging accounting fixture now models the backend owner-filter/pagination contract, preserving its original foreign-account exclusion assertions.
+- Physical iPhone/Android acceptance should cover ordinary background/foreground, a new app document after process loss, a long absence, switching accounts, a server edit from another device, disabled storage, and an unsent local edit. Verify that no repeated intro occurs after successful completion and that cache failure still permits cloud loading.
+
+At launch, review the organization Usage page and database relation sizes regularly, preserving headroom rather than waiting for an enforcement limit. Use warnings around 60–70% of the relevant allowance as an operational policy, not as a Supabase requirement. Check retention jobs and a daily/weekly growth trend; add only small aggregate samples if automation is later requested. Revisit image compression/upload caps when Storage is actually used, and measure high-volume monitor RPCs before expanding monitoring concurrency. Do not trade away accounting history or the durable write outbox to reduce cache size.
+
+## Rollback
+
+Revert the application release through the normal PR workflow and publish a new asset generation. The disposable IndexedDB snapshot is not authoritative; disabling its use falls back to complete cloud reads. Preserve the existing durable write outbox. The completed compaction preserved records and requires no reverse data operation. No migration rollback is associated with this release.

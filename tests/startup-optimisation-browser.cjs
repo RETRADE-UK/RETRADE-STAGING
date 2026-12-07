@@ -53,7 +53,20 @@ const {open,settled}=require('./startup-browser.cjs');
       // outgoing document's activity marker, so set it in the incoming document).
       await page.addInitScript(()=>sessionStorage.setItem('rt-last-active-at',String(Date.now()-31*60*1000)));
       await page.reload({waitUntil:'domcontentloaded'});await settled(page);
-      assert.equal(await page.evaluate(()=>window.__rtReplayIntro),true,'A document restart after a long absence can replay');
+      assert.equal(await page.evaluate(()=>window.__rtReplayIntro),false,'A completed welcome stays quiet after a long absence');
+      await page.evaluate(()=>goToTab('stock'));
+      await page.waitForFunction(()=>document.querySelector('.page.on')?.id==='p-stock'&&!document.getElementById('p-stock').hasAttribute('aria-busy'));
+      const savedScroll=await page.evaluate(async()=>{
+        window.scrollTo(0,320);await new Promise(requestAnimationFrame);
+        _saveTabScroll();_saveUIState();return window.scrollY;
+      });
+      // A new document has no session marker. Account-owned view and scroll
+      // still restore without a new logo sequence.
+      await page.evaluate(()=>sessionStorage.removeItem('rt-last-active-at'));
+      await page.reload({waitUntil:'domcontentloaded'});await settled(page);
+      assert.equal(await page.locator('.page.on').getAttribute('id'),'p-stock','A cold restart restores the last safe page');
+      assert.equal(await page.evaluate(()=>window.__rtReplayIntro),false);
+      if(savedScroll>0)await page.waitForFunction(y=>Math.abs(window.scrollY-y)<30,savedScroll);
       assert.deepEqual(errors,[]);assert.deepEqual(missingAssets,[]);
       await context.close();console.log('PASS single account layout, idle DOM, quiet foreground and session-aware welcome',mobile?'mobile':'desktop');
     }

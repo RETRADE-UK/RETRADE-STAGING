@@ -47,8 +47,12 @@ function warmRuntime(){
   warming=warmPaths(paths).finally(()=>{warming=null;});
   return warming;
 }
-async function navigationResponse(request,event,documentPath){
+async function navigationResponse(request,event,documentPath,cacheFirst){
   const cache=await caches.open(CACHE_NAME);
+  // The authenticated shell contains no user data. Serve the installed build
+  // immediately; registration checks for a new worker separately. Replacing
+  // this document under the old build would mix new HTML with cached old JS.
+  if(cacheFirst){const hit=await cache.match(cacheKey(documentPath));if(hit)return hit;}
   const network=(async()=>{
     try{
       const response=await fetch(request);
@@ -102,7 +106,7 @@ self.addEventListener('fetch',event=>{
       event.respondWith(navigationResponse(request,event,publicPage+'/index.html'));return;
     }
     if(isHome||isWorkspace){
-      event.respondWith(navigationResponse(request,event,isHome?'index.html':'dashboard/index.html'));return;
+      event.respondWith(navigationResponse(request,event,isHome?'index.html':'dashboard/index.html',isWorkspace));return;
     }
   }
   if(PUBLIC_ASSETS.has(path) && [...url.searchParams.keys()].every(key=>key==='v')){
