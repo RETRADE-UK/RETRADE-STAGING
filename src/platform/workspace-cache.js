@@ -4,7 +4,9 @@
 (function(global){
   'use strict';
   var NAME='retrade-workspace-cache',STORE='snapshots',KEY='current';
-  var MAX_BYTES=4*1024*1024,MAX_AGE=24*60*60*1000,FORMAT=1;
+  // Format 1 could normalize historical photo fields. Its snapshots cannot
+  // prove an exact future write baseline and must be discarded on upgrade.
+  var MAX_BYTES=4*1024*1024,MAX_AGE=24*60*60*1000,FORMAT=2;
   var epoch=0,connection=null,opening=null;
   var state={bytes:0,status:'empty',maxBytes:MAX_BYTES,maxAgeMs:MAX_AGE};
   function key(identity){return identity&&identity.user&&identity.project&&identity.schema?
@@ -46,18 +48,13 @@
       });
     });
   }
-  function safeJSON(rows,sanitize){
+  function safeJSON(rows){
     var unsafe=false;
     var json=JSON.stringify(rows,function(name,value){
       if(typeof value!=='string')return value;
       var image=name==='photo'&&/^(data:|blob:|https?:)/i.test(value);
-      if(image&&sanitize){
-        // History snapshots can include a disposable presentation URL. Keep
-        // their durable image path and every financial field, but do not store
-        // that URL again. Legacy images without a path require a normal read.
-        var path=this&&(this.photoPath||this.photo_path);
-        if(typeof path==='string'&&path.length>0&&!/^(data:|blob:|https?:)/i.test(path))return null;
-      }
+      // Never rewrite history to make it cacheable: a future queued edit must
+      // retain the exact server baseline, even for a disposable photo field.
       if(image||/data:image\/|\/storage\/v1\/object\/sign\//i.test(value))unsafe=true;
       return value;
     });
@@ -89,7 +86,7 @@
     if(!owner||!Number.isSafeInteger(revision)||revision<0||!validRows(collections,identity.user))return false;
     try{
       // Photo binaries and signed image URLs are not part of this cache.
-      var json=safeJSON(collections,true);if(json===null)return false;
+      var json=safeJSON(collections);if(json===null)return false;
       var bytes=new Blob([json]).size;
       if(bytes>MAX_BYTES){await clear();state.status='over-budget';return false;}
       var saved={format:FORMAT,owner:owner,revision:revision,savedAt:Date.now(),bytes:bytes,json:json};

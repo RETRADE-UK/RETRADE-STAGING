@@ -4665,8 +4665,12 @@ async function initDB(){
     await window.__rtEnsureView(_safeTab);
     if(owner!==_currentUserId||epoch!==_cloudFreshnessEpoch)return false;
     showRealLayoutLoading(_safeTab, 'Loading your data…');
-    await loadFromSupabase({allowCache:true});
-    if(owner!==_currentUserId||epoch!==_cloudFreshnessEpoch)return false;
+    let recoveryRead=null;
+    await loadFromSupabase({allowCache:true,onCommit:function(){
+      recoveryRead={owner:owner,epoch:epoch,generation:_cloudLoadGeneration,workspace:DB,snapshot:window.RETRADE_V14_REVISION.zeroBaselineSnapshot()};
+    }});
+    if(owner!==_currentUserId||epoch!==_cloudFreshnessEpoch||!recoveryRead||
+       recoveryRead.generation!==_cloudLoadGeneration||recoveryRead.workspace!==DB)return false;
     // Migrate any legacy bare keys ('APR') → year-suffixed ('APR-26')
     _migrateBareDBKeys();
     // v2.09.4 — Snapshot the pre-migration state so if _migrateItemStates
@@ -4702,7 +4706,7 @@ async function initDB(){
     // the on-device outbox). _dbSnapshot now holds the loaded cloud state, so
     // recovered rows show as dirty and get re-persisted on the scheduled save.
     try{
-      const _recovered = _recoverOutbox();
+      const _recovered = _recoverOutbox(recoveryRead);
       if(_recovered>0){
         console.warn('[RETRADE] Recovered '+_recovered+' unsynced change(s) from local outbox');
         setTimeout(function(){ try{ saveDB(); }catch(e){ console.warn('[RETRADE] recovery flush failed',e); } }, 700);
@@ -22927,6 +22931,7 @@ window.addEventListener('load', function(){
   var CONFLICT_CODE='RETRADE_REVISION_CONFLICT';
   var _revById=new Map();
   var _updatedAtById=new Map();
+  var _zeroBaseById=new Map();
   var _schemaPromise=null;
   var _schemaOK=false;
   var _conflicts=[];
@@ -22967,6 +22972,7 @@ window.addEventListener('load', function(){
   function _setSyncMeta(item,revision,updatedAt){
     if(!item||!item.id)return;
     var rev=_validRevision(revision);
+    if(rev!==0)_zeroBaseById.delete(item.id);
     if(rev!==null){
       _revById.set(item.id,rev);
       _setHidden(item,'_cloudRevision',rev);
@@ -23174,14 +23180,19 @@ window.addEventListener('load', function(){
     // Legacy baseRevision:0 never proved that an existing row was loaded.
     // New zero-base entries carry owner and complete business-baseline proof.
     try{
-      var fp=_dbSnapshot&&_dbSnapshot[key],p=fp&&fp.lastIndexOf('|');
-      if(!fp||p<0)return;
-      var base=JSON.parse(fp.slice(0,p));
-      if(!base||String(base.id)!==String(id))return;
+      var base=_zeroBaseById.get(id);
+      if(!base||base.owner!==_currentUserId){
+        var pending=_outboxRead()[key];
+        if(!pending||pending.baseRevision!==0||pending.baseRevisionKnown!==true||pending.baseRevisionOwner!==_currentUserId)return;
+        base={owner:_currentUserId,json:pending.baseRevisionJson||pending.baseItemJson,month:pending.baseRevisionMonth};
+      }
+      if(typeof base.json!=='string'||typeof base.month!=='string'||String(JSON.parse(base.json).id)!==String(id))return;
       e.baseRevisionKnown=true;
       e.baseRevisionOwner=_currentUserId;
-      e.baseRevisionMonth=fp.slice(p+1);
-      e.baseItemJson=JSON.stringify(base);
+      e.baseRevisionMonth=base.month;
+      e.baseRevisionJson=base.json;
+      var fp=_dbSnapshot&&_dbSnapshot[key],p=fp&&fp.lastIndexOf('|');
+      if(fp&&p>=0)e.baseItemJson=fp.slice(0,p);
     }catch(_e){}
   }
 
@@ -23192,6 +23203,11 @@ window.addEventListener('load', function(){
       var row=arguments[0]||{};
       var item=_v14OriginalRowToItem.apply(this,arguments);
       if(item)_setSyncMeta(item,row.revision,row.updated_at);
+      if(item)_zeroBaseById.delete(item.id);
+      if(item&&_validRevision(row.revision)===0&&typeof row.month==='string'){
+        var durable=item.photoPath&&item.photo?Object.assign({},item,{photo:null}):item;
+        _zeroBaseById.set(item.id,{owner:_currentUserId,json:JSON.stringify(durable),month:row.month});
+      }
       return item;
     };
   }
@@ -23201,10 +23217,10 @@ window.addEventListener('load', function(){
   if(typeof _resetBusinessStateForCloudLoad==='function'){
     var _v14OriginalResetBusinessStateForCloudLoad=_resetBusinessStateForCloudLoad;
     _resetBusinessStateForCloudLoad=function(){
-      const revisions=_revById,timestamps=_updatedAtById;
-      _revById=new Map();_updatedAtById=new Map();
+      const revisions=_revById,timestamps=_updatedAtById,zeroBases=_zeroBaseById;
+      _revById=new Map();_updatedAtById=new Map();_zeroBaseById=new Map();
       _v14OriginalResetBusinessStateForCloudLoad.apply(this,arguments);
-      return function(){_revById=revisions;_updatedAtById=timestamps;};
+      return function(){_revById=revisions;_updatedAtById=timestamps;_zeroBaseById=zeroBases;};
     };
   }
 
@@ -23502,7 +23518,7 @@ window.addEventListener('load', function(){
       if(!res||!res.data||!res.data.length){
         var p=await _probeServer(id);
         if(!p.exists){
-          _revById.delete(id);_updatedAtById.delete(id);
+          _revById.delete(id);_updatedAtById.delete(id);_zeroBaseById.delete(id);
           return; // idempotent: another path already removed it
         }
         throw _conflict('delete',id,expected,p.revision,'Conditional delete matched no row.');
@@ -23510,6 +23526,7 @@ window.addEventListener('load', function(){
 
       _revById.delete(id);
       _updatedAtById.delete(id);
+      _zeroBaseById.delete(id);
     };
   }
 
@@ -23519,6 +23536,13 @@ window.addEventListener('load', function(){
     schemaReady:function(){return _schemaOK;},
     revisionFor:function(id){return _revisionForId(id);},
     knownRevisionFor:function(id){return _knownRevisionForId(id);},
+    zeroBaselineSnapshot:function(){
+      var snapshot=Object.create(null);
+      _zeroBaseById.forEach(function(base,id){
+        if(base.owner===_currentUserId&&_knownRevisionForId(id)===0)snapshot['item:'+id]=base.json+'|'+base.month;
+      });
+      return snapshot;
+    },
     recentConflicts:function(){return _conflicts.slice();},
     ensureSchema:_ensureRevisionSchema,
     diagnostics:function(){
@@ -24115,24 +24139,31 @@ console.log('[RETRADE] v1.4.7 verified full-backup export/import loaded');
   async function _v148RebasePendingIfNeeded(){
     if(_v148RebaseBusy||!_currentUserId||typeof _outboxPendingCount!=='function'||_outboxPendingCount()<=0)return true;
     _v148RebaseBusy=true;
+    var uid=_currentUserId,epoch=_cloudFreshnessEpoch;
+    var current=function(){return uid===_currentUserId&&epoch===_cloudFreshnessEpoch;};
     var oldSuppress=(typeof _suppressActivityCapture!=='undefined')?_suppressActivityCapture:false;
     try{
       if(typeof _suppressActivityCapture!=='undefined')_suppressActivityCapture=true;
       var remoteRev=null;
       try{remoteRev=await _v148ClockRaw();}
       catch(e){
-        _lastSyncError=e.message;
+        if(current())_lastSyncError=e.message;
         return false; // safest failure mode: keep local outbox; do not blind-write
       }
+      if(!current())return false;
       var needFull=(_syncClockAvailable===false)||remoteRev==null||_syncClockAppliedRevision===0||remoteRev>_syncClockAppliedRevision;
       if(!needFull)return true;
 
       // Pull latest server baseline first, then replay/merge durable local intent.
       // This reverses the old "upload local before pull" ordering that allowed a
       // stale non-item object to clobber a newer row from another device.
-      await loadFromSupabase();
+      var recoveryRead=null;
+      await loadFromSupabase({canCommit:current,onCommit:function(){
+        recoveryRead={owner:uid,epoch:epoch,generation:_cloudLoadGeneration,workspace:DB,snapshot:window.RETRADE_V14_REVISION.zeroBaselineSnapshot()};
+      }});
+      if(!current()||!recoveryRead||recoveryRead.generation!==_cloudLoadGeneration||recoveryRead.workspace!==DB)return false;
       _dbSnapshot=_dbFingerprint();
-      var recovered=_recoverOutbox();
+      var recovered=_recoverOutbox(recoveryRead);
       try{_initActivityShadow();}catch(_e){}
       if(remoteRev!=null){
         _syncClockAppliedRevision=Math.max(_syncClockAppliedRevision,remoteRev);
@@ -24142,12 +24173,14 @@ console.log('[RETRADE] v1.4.7 verified full-backup export/import loaded');
       try{refreshActivePage();}catch(_e2){}
       return true;
     }catch(e){
-      _lastSyncError='Cross-device rebase pending: '+(e&&e.message?e.message:String(e));
-      console.warn('[RETRADE] '+_lastSyncError);
+      if(current()){
+        _lastSyncError='Cross-device rebase pending: '+(e&&e.message?e.message:String(e));
+        console.warn('[RETRADE] '+_lastSyncError);
+      }
       return false;
     }finally{
       if(typeof _suppressActivityCapture!=='undefined'){
-        try{_initActivityShadow();}catch(_e3){}
+        if(current())try{_initActivityShadow();}catch(_e3){}
         _suppressActivityCapture=oldSuppress;
       }
       _v148RebaseBusy=false;
@@ -24832,17 +24865,21 @@ console.info('[RETRADE] 1.4.10 expected-profit consistency + return fee-credit v
   }
 
   var baseRecover=_recoverOutbox;
-  _recoverOutbox=function(){
+  _recoverOutbox=function(recoveryRead){
     try{
       var ob=_outboxRead()||{},blocked={},changed=false;
-      var zeroBaseline=null;
+      var fresh=recoveryRead&&!recoveryRead.used&&recoveryRead.owner===_currentUserId&&recoveryRead.epoch===_cloudFreshnessEpoch&&
+        recoveryRead.generation===_cloudLoadGeneration&&recoveryRead.workspace===DB&&recoveryRead.snapshot;
+      // Diagnostic calls without a completed read cannot establish divergence.
+      // Preserve marked zero-base work until a production recovery owner loads.
+      if(!fresh&&Object.keys(ob).some(function(k){return ob[k]&&ob[k].baseRevision===0&&ob[k].baseRevisionKnown===true;}))return 0;
+      if(fresh)recoveryRead.used=true;
       function trustedZeroBase(e,key,id){
-        if(e.baseRevision!==0||e.baseRevisionKnown!==true||e.baseRevisionOwner!==_currentUserId||
-           typeof e.baseRevisionMonth!=='string'||typeof e.baseItemJson!=='string')return false;
+        if(!fresh||e.baseRevision!==0||e.baseRevisionKnown!==true||e.baseRevisionOwner!==_currentUserId||
+           typeof e.baseRevisionMonth!=='string')return false;
         var revisions=window.RETRADE_V14_REVISION;
         if(!revisions||typeof revisions.knownRevisionFor!=='function'||revisions.knownRevisionFor(id)!==0)return false;
-        if(zeroBaseline===null)zeroBaseline=_dbFingerprint();
-        return zeroBaseline[key]===e.baseItemJson+'|'+e.baseRevisionMonth;
+        return recoveryRead.snapshot[key]===(e.baseRevisionJson||e.baseItemJson)+'|'+e.baseRevisionMonth;
       }
       Object.keys(ob).forEach(function(k){
         var e=ob[k];

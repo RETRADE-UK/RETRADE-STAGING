@@ -54,7 +54,8 @@ function harness(disk={saved:null}){
     },
     async write(identity,rev,collections,stillCurrent){
       if(stillCurrent&&!stillCurrent())return false;
-      const saved={identity:clone(identity),revision:rev,collections:clone(collections)};
+      const json=sanitizerContext.safeJSON(collections);if(json===null)return false;
+      const saved={identity:clone(identity),revision:rev,collections:JSON.parse(json)};
       disk.saved=saved;cacheWrites.push(saved);return true;
     },async clear(){disk.saved=null;}
   };
@@ -122,9 +123,8 @@ function fill(h,owner='one'){
   assert.equal(h.c._accounts.length,1);assert.equal(h.c._jobLots.length,1);
   assert.equal(h.cacheWrites.length,0,'Reopening does not extend the snapshot lifetime');
 
-  // The real cache sanitizer removes historical presentation URLs. The real
-  // recovery guard compares the original complete baseline, so a pending edit
-  // must get fresh server rows even when the server revision still matches.
+  // The actual cache eligibility preserves exact history. Existing pending
+  // edits also bypass any legacy lossy snapshot before recovery.
   const photo=harness();fill(photo);
   const signedPhoto='https://synthetic.invalid/storage/v1/object/sign/photos/item?token=synthetic';
   Object.assign(photo.history.activity_log[0],{
@@ -133,13 +133,15 @@ function fill(h,owner='one'){
   });
   await photo.c.loadFromSupabase({allowCache:true});await flush();
   const activityBase=clone(photo.c.DB.activityLog[0]);
-  photo.disk.saved.collections=JSON.parse(sanitizerContext.safeJSON(photo.disk.saved.collections,true));
-  assert.equal(photo.disk.saved.collections[8].data[0].before_snapshot.item.photo,null,'Actual cache normalization changes only the disposable historical URL');
+  assert.equal(photo.disk.saved,null,'A historical URL is never removed to manufacture a cacheable baseline');
+  const legacyDisk=clone(disk);
+  legacyDisk.saved.collections[8].data[0]=clone(photo.history.activity_log[0]);
+  legacyDisk.saved.collections[8].data[0].before_snapshot.item.photo=null;
   const pending={'log:activity_log-row':{
     op:'save',type:'log',v:149,baseJson:JSON.stringify(activityBase),
     json:JSON.stringify({...activityBase,undone:true})
   }};
-  const recover=harness(photo.disk);Object.assign(recover.history,clone(photo.history));
+  const recover=harness(legacyDisk);Object.assign(recover.history,clone(photo.history));
   recover.c._outboxSave(pending);
   await recover.c.loadFromSupabase({allowCache:true});await flush();
   assert.equal(recover.cacheReads.length,0,'A queued edit bypasses the snapshot entirely');
@@ -158,7 +160,25 @@ function fill(h,owner='one'){
   assert.equal(recover.c._outboxPendingCount(),1,'The pending edit remains durable until its write confirms');
   assert.equal([...recover.storage.keys()].some(key=>key.includes('stale_recovery')),false,'Cache presentation differences never quarantine a valid pending edit');
 
-  const latePending=harness(photo.disk);Object.assign(latePending.history,clone(photo.history));
+  const cleanHistory=harness(photo.disk);Object.assign(cleanHistory.history,clone(photo.history));
+  await cleanHistory.c.loadFromSupabase({allowCache:true});await flush();
+  assert.equal(cleanHistory.reads.length,12,'A later clean-account launch gets the exact server baseline when history is not cacheable');
+  assert.equal(cleanHistory.disk.saved,null);
+  const afterCacheBase=clone(cleanHistory.c.DB.activityLog[0]);
+  assert.equal(afterCacheBase.before.item.photo,signedPhoto);
+  const afterCachePending={'log:activity_log-row':{v:149,type:'log',op:'save',json:JSON.stringify({...afterCacheBase,undone:true}),baseJson:JSON.stringify(afterCacheBase)}};
+  for(const changed of [false,true]){
+    const coldHistory=harness(photo.disk);Object.assign(coldHistory.history,clone(photo.history));
+    if(changed)coldHistory.history.activity_log[0].before_snapshot.item.salePrice=121;
+    coldHistory.c._outboxSave(afterCachePending);
+    coldHistory.c._recoverOutbox=()=>coldHistory.c._outboxPendingCount();vm.runInContext(recoveryGuard,coldHistory.c);
+    await coldHistory.c.loadFromSupabase({allowCache:true});
+    assert.equal(coldHistory.reads.length,12);
+    assert.equal(coldHistory.c._recoverOutbox(),changed?0:1,changed?'Real historical business divergence still blocks stale replay':'An edit staged after a cache-eligible launch attempt recovers against its exact server baseline');
+    assert.equal([...coldHistory.storage.keys()].filter(key=>key.includes('stale_recovery')).length,changed?1:0);
+  }
+
+  const latePending=harness(legacyDisk);Object.assign(latePending.history,clone(photo.history));
   latePending.cacheHook=async()=>{latePending.c._outboxSave(pending);};
   await latePending.c.loadFromSupabase({allowCache:true});await flush();
   assert.equal(latePending.cacheReads.length,1);
@@ -182,7 +202,7 @@ function fill(h,owner='one'){
   await volatile.c.loadFromSupabase({allowCache:true});await flush();
   assert.equal(volatile.cacheReads.length,0,'The actual volatile outbox safety copy also blocks cache reuse');
   assert.equal(volatile.reads.length,12);assert.equal(volatile.c._outboxPendingCount(),1);
-  const otherOwner=harness(photo.disk);
+  const otherOwner=harness(disk);
   otherOwner.storage.set('retrade_outbox_v1_two',JSON.stringify(pending));
   await otherOwner.c.loadFromSupabase({allowCache:true});await flush();
   assert.equal(otherOwner.reads.length,0,'Only the current account queue affects its cache eligibility');

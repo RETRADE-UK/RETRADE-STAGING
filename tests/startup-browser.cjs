@@ -43,7 +43,7 @@ function mockAuth(initialSession, partnerData) {
 
 const fixture = fs.readFileSync(path.join(root,'src/features/diagnostics/preview-fixtures.js'),'utf8')+`
 SUMMARY_PERIOD='30d';
-loadFromSupabase=async function(){
+loadFromSupabase=async function(options={}){
   await new Promise(r=>setTimeout(r,300));
   DB=_buildPreviewDB();DB._userOwned=true;_previewMode=true;
   const key=currentMonthKey();DB[key]=DB[key]||[];
@@ -51,6 +51,7 @@ loadFromSupabase=async function(){
     const date=new Date();date.setDate(date.getDate()-(i%7));const ds=date.toISOString().slice(0,10);
     DB[key].push({id:'audit-'+i,item:'Test stock '+i,state:'sold',category:'Electronics',dateSourced:ds,dateListed:ds,dateSold:ds,salePrice:100+i*10,costPrice:40+i,postage:0,shippingCost:0,packagingCost:0,promoPercent:0,listingFee:0,salePlatform:'ebay_biz',returnHistory:[],parts:[]});
   }
+  if(options.onCommit)options.onCommit();
 };
 _hydrateUserSettings=async()=>{};_startRealtimeSync=async()=>{};_stopRealtimeSync=()=>{};
 saveDB=()=>{};_readSyncClockRevision=async()=>{};_refreshCloudOnResume=async()=>false;

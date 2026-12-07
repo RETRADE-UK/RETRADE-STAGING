@@ -65,6 +65,28 @@ Risky areas require explicit regression checks:
 - migrations / RLS / ownership,
 - import/export and recovery.
 
+## Staging browser CI environment
+
+The staging `browser` and `compatibility` jobs use
+`mcr.microsoft.com/playwright:v1.62.1-resolute`, with `--init --ipc=host` and
+an explicit Bash shell. The container provides the matching browsers and OS
+dependencies; `npm ci` still installs the repository packages under Node 22.
+Keep the image's exact Playwright version aligned with `package-lock.json`
+when updating the dependency. The host remains `ubuntu-latest`; safety checks,
+test commands, test time limits, artifact uploads and permissions are unchanged.
+
+This setup replaces per-job `playwright install --with-deps` after two
+completed setup-only failures in staging PR #123, run `47879368541`.
+Compatibility jobs `146839634285` and `146861299275` each reached the existing
+15-minute installation limit while downloading 176 MB of Ubuntu dependencies
+from different regional mirrors. Neither reached a test. The first run's
+Chromium suite and safety checks passed. The failed-job retry was bounded to
+one attempt; the environment correction requires fresh full CI on its new
+head, followed by the required push verification and Pages deployment.
+See [PR #123](https://github.com/RETRADE-UK/RETRADE-STAGING/pull/123) for final
+results. Do not treat earlier successful jobs as validating later workflow
+changes, and do not skip assertions to resolve a setup failure.
+
 ## Production database migrations
 
 Production migrations are append-only history.
