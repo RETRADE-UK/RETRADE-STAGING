@@ -1,3 +1,25 @@
+# Reconciliation history readers — 7 December 2026
+
+Core `_saleReconciliationReason(itemId)` owns read-only membership checks for
+purchase splitting and bulk sale changes. The existing staging seed uses an
+empty JSON object for reconciliation allocations; the current UI producer uses
+`[{itemId, amount}]`. Both are accepted without changing the cloud mapper or
+stored JSON. Direct attached/target item references and array members remain
+protected. Nonempty unsupported shapes or malformed members require review;
+they cannot crash Stock rendering or silently enable a destructive action.
+No reconciliation amounts, item history, financial calculations or pending
+writes are rewritten. The runtime generation for this guard is
+`20261207-mobile-resume-staging-4`.
+
+`tests/reconciliation-guards.cjs` executes both real consumers and the current
+reconciliation producer. Stock and sale-selection browser tests exercise the
+legacy object shape, direct/member protection and untouched financial JSON.
+The separate staging schema alignment for the existing optional item fields
+`arrangement_model_override` and `partner_agreed_amount` was applied by
+`20261207192132_staging_item_partner_columns.sql`, matching production's nullable
+definitions and constraint. This presentation fix does not drop them from write
+payloads; no business rows, ownership policies or triggers were rewritten.
+
 # Mobile resume and bounded cloud reads — 7 December 2026
 
 `index.html` owns the before-paint, durable welcome-completion decision. Core
@@ -56,8 +78,8 @@ workspace before installing asynchronous results.
 Updates retain the existing explicit activation flow; open forms are not
 force-reloaded. Current and one previous asset generation are retained. APIs
 and third-party photo galleries remain outside the service-worker asset cache.
-The asset generation is `20261207-mobile-resume-staging-3`; its final check and
-deployment status is recorded in
+The mobile-resume generation `20261207-mobile-resume-staging-3` completed its
+checks and Pages deployment, recorded in
 [PR #123](https://github.com/RETRADE-UK/RETRADE-STAGING/pull/123).
 The preceding zero-revision follow-up
 [PR #122](https://github.com/RETRADE-UK/RETRADE-STAGING/pull/122) completed

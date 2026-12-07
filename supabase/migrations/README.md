@@ -23,3 +23,32 @@ date `purchase_paid_date`. This additive migration does not backfill or alter
 business rows or RLS policies. Purchase identity is protected by the existing
 item ownership and revision controls; cloud sync must report a missing identity
 column instead of silently dropping it.
+
+`20261207192132_staging_item_partner_columns.sql` was applied to staging only
+on 7 December 2026 at 19:21 UTC. The existing staging item writer emitted
+`arrangement_model_override` and `partner_agreed_amount`, but those columns were
+absent, causing `PATCH /items` to fail with PostgREST `PGRST204`. The migration
+matches the already-existing production definitions: nullable `text` and
+nullable unconstrained `numeric`, with no default or backfill, plus the same
+validated `fixed_cost` / `profit_share` override constraint. It reloads the
+PostgREST schema cache. Production required no migration and was not changed.
+
+The file was created with Supabase CLI 3.5.0 `migration new`, then aligned to the
+version returned by the hosted migration history before publication. Pre/post
+verification retained 3,153 items, 364 parts, 728 returns and 26 reconciliations;
+the item RLS flag, policy definitions and trigger definitions were unchanged.
+The writer's strict schema and conditional-revision guards remain in force.
+Rollback must preserve newly saved field values; do not drop these columns to
+roll back a client release.
+
+```sql
+SELECT column_name, data_type, is_nullable, column_default
+FROM information_schema.columns
+WHERE table_schema = 'public' AND table_name = 'items'
+  AND column_name IN ('arrangement_model_override', 'partner_agreed_amount');
+
+SELECT pg_get_constraintdef(oid), convalidated
+FROM pg_constraint
+WHERE conrelid = 'public.items'::regclass
+  AND conname = 'items_arrangement_model_override_check';
+```

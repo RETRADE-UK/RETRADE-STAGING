@@ -30,7 +30,7 @@
     if((i.returnHistory||[]).length||_itemHasGroupedSale(i))return 'Items with sale or return history cannot be split. Review the original item or order.';
     if((i.refreshHistory||[]).some(function(h){return h.type==='verified_sale_fees'||h.type==='verified_cash_events'||h.type==='bundle_sale_delivery';}))return 'This item has recorded sale evidence. Review its history before splitting.';
     if(i.supplierRefund||i.accountSettled||Number(i.accountPaidAmount)>0||typeof _hasSettlementHistoryForItem==='function'&&_hasSettlementHistoryForItem(i.id))return 'This item has a recorded refund or partner payment. Review its history before splitting.';
-    if((typeof _saleReconciliations==='undefined'?[]:_saleReconciliations||[]).some(function(r){return r.attachedItemId===i.id||r.targetSaleItemId===i.id||(r.resultingAllocation||[]).some(function(a){return a.itemId===i.id;});}))return 'This item has a reconciled sale. Review its history before splitting.';
+    var reconciliationReason=_saleReconciliationReason(i.id);if(reconciliationReason)return reconciliationReason;
     return '';
   }
   window.purchaseCanSplit=function(i){return !splitReason(i);};

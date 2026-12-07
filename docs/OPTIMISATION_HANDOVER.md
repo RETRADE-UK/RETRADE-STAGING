@@ -2,6 +2,22 @@
 
 ## 7 December 2026 mobile-cache follow-up
 
+Runtime verification after the successful staging-3 deployment found a legacy
+reconciliation read-shape bug: the staging seed writes empty allocation objects,
+while Stock purchase-split and bulk-sale guards assumed arrays. Generation
+`20261207-mobile-resume-staging-4` uses one read-only membership guard for both
+consumers. It accepts the documented empty object and canonical arrays, protects
+direct/member references, and blocks unsupported shapes for review. Raw history,
+financial values, mappers and the durable pending queue remain unchanged.
+The exact source TypeError is reproduced and fixed by the new actual-owner
+Node test; existing Stock and sale-selection browser suites cover the shape.
+Core is **1,426,585 raw bytes / 385,642 gzip bytes**, within the existing
+1,430,000-byte ceiling. The separate missing staging item columns were aligned
+at 19:21:32 UTC by `20261207192132_staging_item_partner_columns.sql`, matching
+production's nullable definitions and constraint. No financial fields were
+removed from app payloads, no business rows were backfilled and production
+remained unchanged.
+
 The current resume/cache policy and measured Supabase allocation are recorded
 in [the mobile resume release handover](releases/MOBILE_RESUME_CAPACITY_2026-12-07.md).
 [PR #122](https://github.com/RETRADE-UK/RETRADE-STAGING/pull/122) completed all
@@ -29,7 +45,7 @@ read and after restoring one. Cache eviction never removes the durable outbox.
 Actual producer-to-cold-start and rebase regressions cover the complete recovery
 ordering, rather than only the comparison helper.
 
-Final staging core inventory is **1,425,552 raw bytes / 385,334 gzip bytes**.
+The staging-3 core inventory was **1,425,552 raw bytes / 385,334 gzip bytes**.
 The approved transfer ceiling increases narrowly from 1,425,000 to 1,430,000
 raw bytes for the confirmed-baseline safety helpers; view ownership and all
 behavior assertions remain intact. The release handover retains the measured

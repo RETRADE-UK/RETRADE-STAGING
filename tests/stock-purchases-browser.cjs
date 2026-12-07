@@ -11,11 +11,11 @@ const item=(id,extra={})=>Object.assign({id,gid:'R-'+id,item:'Camera '+id,state:
   category:'Digital Cameras & Lenses',location:'Shelf A',notes:'Keep this note',
   parts:[],refreshHistory:[],returnHistory:[],isReturned:false},extra);
 
-async function seed(page,rows){
-  await page.evaluate(rows=>{
+async function seed(page,rows,reconciliations=[]){
+  await page.evaluate(({rows,reconciliations})=>{
     closePanel(true);_currentUserId='ui-test';
     DB={'NOV-26':rows,expenses:[],trips:[]};
-    _accounts=[];_cashMoves=[];_jobLots=[];_jobLotItems=[];_saleReconciliations=[];
+    _accounts=[];_cashMoves=[];_jobLots=[];_jobLotItems=[];_saleReconciliations=reconciliations;
     _sourcingRuns=[];_activeSourcingRun=null;
     STOCK_SELECTED.clear();STOCK_SELECTION_MODE=false;STOCK_SEARCH='';STOCK_FILTER='all';
     STOCK_STATE_FILTER='all';STOCK_SOURCED_FILTER='all';STOCK_GROUPED=false;
@@ -29,7 +29,7 @@ async function seed(page,rows){
     _dbSnapshot=_dbFingerprint();_outboxSave({});
     window.dispatchEvent(new Event('retrade:data-ready'));
     goToTab('stock');STOCK_STATE_FILTER='all';renderStock();
-  },rows);
+  },{rows,reconciliations});
   await page.waitForFunction(()=>document.querySelector('#p-stock.on')&&!document.querySelector('#p-stock').hasAttribute('aria-busy'));
 }
 async function field(page,selector,value){
@@ -361,6 +361,32 @@ async function capture(page,label,width){
       await page.evaluate(()=>__stalePurchaseSubmit.onclick.call(__stalePurchaseSubmit));
       assert.equal(await snapshot(page),pending,'A repeated submit cannot duplicate already-staged children');
       assert.equal(await page.evaluate(()=>__purchaseWrites),1);
+
+      // The existing staging seed stores empty JSON objects for allocations.
+      // Render real Stock rows with that history before opening any action.
+      const legacyReconciliation={id:'legacy-history',attachedItemId:'attached',targetSaleItemId:'target',
+        priorOrderTotal:80,resultingOrderTotal:105,additionalRevenue:25,priorAllocation:{},resultingAllocation:{}};
+      await seed(page,['unrelated','attached','target','member'].map(id=>item(id)),[legacyReconciliation]);
+      assert.equal(await page.locator('[data-stock-item]').count(),4,'Legacy allocation shape cannot break Stock rendering');
+      const allocationBefore=await page.evaluate(()=>JSON.stringify({items:DB,cash:_cashEventsAll(),history:_saleReconciliations}));
+      await select(page,['unrelated']);
+      assert(!await page.locator('[data-stock-action="splitPurchase"]').first().isDisabled(),'Unrelated stock remains eligible beside empty legacy allocation');
+      await page.locator('[data-stock-item="unrelated"] input[type="checkbox"]').uncheck();
+      await page.locator('[data-stock-item="attached"] input[type="checkbox"]').check();
+      assert(await page.locator('[data-stock-action="splitPurchase"]').first().isDisabled(),'Direct reconciliation reference remains protected');
+      assert.equal(await page.evaluate(()=>JSON.stringify({items:DB,cash:_cashEventsAll(),history:_saleReconciliations})),allocationBefore);
+      assert.equal(await page.evaluate(()=>__purchaseWrites),0);
+      await page.evaluate(()=>{
+        _saleReconciliations[0].resultingAllocation={unrecognisedMembers:['unrelated']};
+        STOCK_SELECTED=new Set(['unrelated']);renderStock();
+      });
+      const unsupportedBefore=await page.evaluate(()=>JSON.stringify([DB,_saleReconciliations]));
+      assert.equal(await page.locator('[data-stock-item]').count(),4);
+      assert(await page.locator('[data-stock-action="splitPurchase"]').first().isDisabled(),'Unknown nonempty history blocks edits without hiding stock');
+      await page.evaluate(()=>openPurchaseSplit('unrelated'));
+      assert.equal(await page.locator('#slide-panel.on #purchase-save').count(),0);
+      assert.equal(await page.evaluate(()=>JSON.stringify([DB,_saleReconciliations])),unsupportedBefore,'Unsupported financial history is retained verbatim');
+      assert.equal(await page.evaluate(()=>__purchaseWrites),0);
 
       // Historical sales, third-party stock and grouped orders need their own owners.
       const protectedRows=[

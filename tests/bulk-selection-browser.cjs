@@ -76,6 +76,12 @@ async function action(page,name){
    await action(page,'undo');await page.evaluate(()=>{DB['OCT-26'][0].salePrice=111;void runSelectionAction('month','undo');});
    await page.locator('#confirm-ok').click();await page.waitForFunction(()=>!_selectionActionPending);
    assert.equal(await page.evaluate(()=>DB['OCT-26'][0].state),'sold');assert.equal(await page.evaluate(()=>DB['OCT-26'][0].salePrice),111);
+   await page.evaluate(()=>{_saleReconciliations=[{id:'legacy',targetSaleItemId:'other-a',attachedItemId:'other-b',priorAllocation:{},resultingAllocation:{}}];renderMonth();});
+   const legacyHistory=await page.evaluate(()=>JSON.stringify([DB,_saleReconciliations]));
+   assert(!await page.locator('[data-month-action="undo"]').first().isDisabled(),'Empty legacy allocation cannot block or crash an unrelated sale');
+   assert.equal(await page.evaluate(()=>JSON.stringify([DB,_saleReconciliations])),legacyHistory);
+   await page.evaluate(()=>{_saleReconciliations[0].resultingAllocation=[{itemId:'a',amount:0}];_refreshMonthSelection();});
+   assert(await page.locator('[data-month-action="undo"]').first().isDisabled(),'Canonical zero-share allocation still protects its sale member');
    await page.evaluate(()=>{_saleReconciliations=[{id:'reconciled',targetSaleItemId:'a',attachedItemId:'b'}];_refreshMonthSelection();});
    assert(await page.locator('[data-month-action="undo"]').first().isDisabled(),'Reconciled sales require individual review');
    // Copying multiple appearances of one item creates one fresh inventory record.
