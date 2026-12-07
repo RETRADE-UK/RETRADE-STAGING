@@ -2382,6 +2382,7 @@ async function doResetPassword(){
 }
 
 async function doSignOut(){
+  _clearWorkspaceReadCache();
   // Revoke this browser's push capability before ending the account session.
   if('serviceWorker' in navigator){
     await Promise.race([navigator.serviceWorker.getRegistration().then(async function(reg){const sub=reg&&reg.pushManager&&await reg.pushManager.getSubscription();if(sub)await sub.unsubscribe();}).catch(function(){}),new Promise(function(resolve){setTimeout(resolve,2000);})]);
@@ -2488,7 +2489,7 @@ async function _sbCall(fn){
 // Photos are binary assets, never part of DB/localStorage snapshots. Supabase
 // Storage holds the image; the item row stores only a small photo_path string.
 const RETRADE_PHOTO_BUCKET='item-photos';
-const RETRADE_PHOTO_URL_TTL=7*24*60*60; // signed URL lifetime; refreshed each app load
+const RETRADE_PHOTO_URL_TTL=7*24*60*60; // refresh only missing or expiring signed URLs
 const _photoUrlCache=new Map();
 async function _signedPhotoUrl(path,force){
   if(!path||!_sb||!_sb.storage)return null;
@@ -2502,34 +2503,57 @@ async function _signedPhotoUrl(path,force){
   return url;
 }
 async function _hydrateItemPhotoUrls(){
+  const owner=_currentUserId,workspace=DB;
   const items=[];const paths=[];const seen=new Set();
+  const current=()=>owner===_currentUserId&&workspace===DB;
+  const usableUntil=Date.now()+60000;
   allDBKeys().forEach(function(k){(DB[k]||[]).forEach(function(i){
-    if(i&&i.photoPath){items.push(i);if(!seen.has(i.photoPath)){seen.add(i.photoPath);paths.push(i.photoPath);}}
+    if(i&&i.photoPath){
+      items.push(i);
+      if(!seen.has(i.photoPath)){
+        seen.add(i.photoPath);
+        const cached=_photoUrlCache.get(i.photoPath);
+        if(!cached||!cached.url||cached.expiresAt<=usableUntil)paths.push(i.photoPath);
+      }
+    }
   });});
-  if(!paths.length)return false;
+  if(!items.length)return false;
   const bucket=_sb.storage.from(RETRADE_PHOTO_BUCKET);
   try{
     if(typeof bucket.createSignedUrls==='function'){
       for(let x=0;x<paths.length;x+=100){
+        if(!current())return false;
         const chunk=paths.slice(x,x+100);
         const res=await _sbCall(()=>bucket.createSignedUrls(chunk,RETRADE_PHOTO_URL_TTL));
+        if(!current())return false;
         if(res.error)throw res.error;
         (res.data||[]).forEach(function(row){
           const path=row.path||row.name;const url=row.signedUrl||row.signedURL;
-          if(path&&url)_photoUrlCache.set(path,{url:url,expiresAt:Date.now()+RETRADE_PHOTO_URL_TTL*1000});
+          if(path&&url&&chunk.includes(path))_photoUrlCache.set(path,{url:url,expiresAt:Date.now()+RETRADE_PHOTO_URL_TTL*1000});
         });
       }
     }else{
-      for(const path of paths){try{await _signedPhotoUrl(path);}catch(e){console.warn('[RETRADE] photo URL skipped',path,e.message);}}
+      for(const path of paths){
+        if(!current())return false;
+        try{
+          const res=await _sbCall(()=>bucket.createSignedUrl(path,RETRADE_PHOTO_URL_TTL));
+          if(!current())return false;
+          if(res.error)throw res.error;
+          const url=res.data&&(res.data.signedUrl||res.data.signedURL);
+          if(url)_photoUrlCache.set(path,{url:url,expiresAt:Date.now()+RETRADE_PHOTO_URL_TTL*1000});
+        }catch(e){console.warn('[RETRADE] photo URL skipped',path,e.message);}
+      }
     }
   }catch(e){
     // Photos are presentation data; never block financial records from loading.
     console.warn('[RETRADE] photo URL hydration failed:',e&&e.message);
     _diagRecord('photo-load',e,{location:location.origin+location.pathname});
   }
+  if(!current())return false;
   let changed=false;
   items.forEach(function(i){
-    const url=_photoUrlCache.get(i.photoPath)?.url||null;
+    const cached=_photoUrlCache.get(i.photoPath);
+    const url=cached&&cached.expiresAt>Date.now()?cached.url:null;
     if(i.photo!==url){i.photo=url;changed=true;}
   });
   return changed;
@@ -2820,7 +2844,7 @@ async function _timedCloudRead(read){
 // Use the immutable primary key as the cursor. A deletion or a change to a
 // listing date between pages cannot shift the offset and skip a later record.
 async function _readOwnedRows(table,uid,sortColumns=[],ascending=true,checkOwner){
-  const rows=[];
+  const rows=[],seen=new Set();
   let cursor=null;
   for(;;){
     if(checkOwner)checkOwner();
@@ -2828,10 +2852,15 @@ async function _readOwnedRows(table,uid,sortColumns=[],ascending=true,checkOwner
     let query=_sb.from(table).select('*',first?{count:'exact'}:{}).eq('user_id',uid).order('id').limit(500);
     if(!first)query=query.gt('id',cursor);
     const result=await _timedCloudRead(query);
+    if(checkOwner)checkOwner();
     if(result.error)return result;
     const page=result.data;
-    if(!Array.isArray(page)||page.some(row=>!row||row.id==null))throw new Error('Invalid response loading '+table);
-    rows.push(...page);
+    if(!Array.isArray(page)||page.some(row=>!row||row.id==null||row.user_id!==uid))throw new Error('Invalid or unowned response loading '+table);
+    for(const row of page){
+      const id=String(row.id);
+      if(seen.has(id))throw new Error('Repeated page loading '+table);
+      seen.add(id);rows.push(row);
+    }
     // The server can enforce a smaller cap than requested. Exact count lets
     // small accounts finish in one read. Larger sets stop on an empty page.
     if(!page.length||(first&&result.count===page.length))break;
@@ -2852,7 +2881,26 @@ async function _readOwnedRows(table,uid,sortColumns=[],ascending=true,checkOwner
   return {data:rows,error:null};
 }
 
-async function loadFromSupabase({canCommit,onCommit}={}){
+// The disk snapshot is an expendable copy of complete, confirmed cloud reads.
+// Reuse requires both this user's current session and the same server revision.
+async function _workspaceClockRevision(uid){
+  try{
+    const result=await _timedCloudRead(_sb.from('retrade_sync_clock').select('revision').eq('user_id',uid).maybeSingle());
+    if(uid!==_currentUserId||result.error)return null;
+    const value=result.data==null?0:result.data.revision;
+    if(typeof value!=='number'&&!(typeof value==='string'&&/^\d+$/.test(value)))return null;
+    const revision=Number(value);
+    return Number.isSafeInteger(revision)&&revision>=0?revision:null;
+  }catch(_){return null;}
+}
+function _workspaceCacheIdentity(uid){
+  return {user:uid,project:String(_sb.supabaseUrl||SUPABASE_URL)+'|'+String(window.RT_ASSETS&&window.RT_ASSETS.environment||''),schema:RETRADE_SCHEMA_VERSION};
+}
+function _clearWorkspaceReadCache(){
+  if(window.RT_WORKSPACE_CACHE)void window.RT_WORKSPACE_CACHE.clear();
+}
+
+async function loadFromSupabase({canCommit,onCommit,allowCache=false}={}){
   const uid=_currentUserId;
   const generation=++_cloudLoadGeneration;
   function checkOwner(){
@@ -2866,13 +2914,24 @@ async function loadFromSupabase({canCommit,onCommit}={}){
     if(session?.user.id!==uid)throw new Error('Session changed - please sign in again.');
     await _verifySchemaVersion();
   })());
+  checkOwner();
+  const cache=window.RT_WORKSPACE_CACHE;
+  const identity=cache?_workspaceCacheIdentity(uid):null;
+  // Read before the collections: a later revision must never mark a partially
+  // older dataset as current. The post-subscribe clock check closes the race.
+  const before=cache?await _workspaceClockRevision(uid):null;
+  checkOwner();
+  let collections=allowCache&&cache&&before!==null?await cache.read(identity,before):null;
+  const restored=!!collections;
+  checkOwner();
   const read=(table,column,ascending)=>_readOwnedRows(table,uid,column?[column]:[],ascending,checkOwner);
-  const [itemsRes, partsRes, returnsRes, tripsRes, expensesRes, runsRes, accountsRes, cashRes, activityRes, jobLotsRes, jobLotItemsRes, reconcileRes] = await Promise.all([
+  if(!collections)collections=await Promise.all([
     read('items','date_listed'),read('item_parts'),read('item_returns','logged_at'),
     read('trips','date'),read('expenses','date'),read('sourcing_runs','date_started',false),
     read('accounts','name'),read('cash_ledger','date'),read('activity_log','ts'),
     read('job_lots','created_at'),read('job_lot_items','added_at'),read('sale_reconciliations','created_at'),
   ]);
+  const [itemsRes, partsRes, returnsRes, tripsRes, expensesRes, runsRes, accountsRes, cashRes, activityRes, jobLotsRes, jobLotItemsRes, reconcileRes]=collections;
 
   // Core financial data must load as a complete set. Showing an apparently
   // healthy app with missing parts/returns/expenses is worse than a visible
@@ -2893,6 +2952,10 @@ async function loadFromSupabase({canCommit,onCommit}={}){
   }
   checkOwner();
   if(canCommit&&!canCommit())throw new Error('Local changes are waiting to sync.');
+  // Detach raw JSON fields before row mappers share them with editable state.
+  // This snapshot must remain the server baseline, never a later unsaved edit.
+  const cacheCandidate=cache&&!restored&&before!==null?JSON.parse(JSON.stringify(collections)):null;
+  const cacheWriteGeneration=_localWriteGeneration;
   _commitCloudWorkspace(()=>{
     // Index parts and returns by item_id for fast lookup
     const partsMap=Object.create(null);
@@ -3027,7 +3090,19 @@ async function loadFromSupabase({canCommit,onCommit}={}){
     _repairRunLinkedDates(false);
   });
   _schemaVerified=true;
+  if(before!==null){
+    _syncClockAppliedRevision=Math.max(_syncClockAppliedRevision,before);
+    _syncClockTargetRevision=Math.max(_syncClockTargetRevision,before);
+  }
   if(onCommit)onCommit();
+  if(cache&&!restored&&before!==null){
+    // Save only a stable full read. A concurrent edit prevents reuse of this
+    // snapshot rather than being hidden behind its newer revision number.
+    void _workspaceClockRevision(uid).then(function(after){
+      if(after===before&&uid===_currentUserId&&generation===_cloudLoadGeneration&&cacheWriteGeneration===_localWriteGeneration)
+        return cache.write(identity,before,cacheCandidate,()=>uid===_currentUserId&&generation===_cloudLoadGeneration&&cacheWriteGeneration===_localWriteGeneration);
+    }).catch(function(){});
+  }
   if(typeof _refreshNav==='function')_refreshNav();
   const loadedDB=DB;
   _hydrateItemPhotoUrls().then(changed=>{
@@ -4363,9 +4438,10 @@ async function _refreshCloudOnResume(force){
 // A tiny server-side retrade_sync_clock row is bumped by database triggers after
 // confirmed writes. Every signed-in device subscribes to that row through
 // Supabase Realtime. The signal contains no business data: it only tells this
-// client to pull the authoritative dataset. A 5s one-row poll is the reconnect/
-// missed-websocket safety net; a 15s full refresh is used only if the sync-clock
-// migration/realtime subscription is unavailable.
+// client to pull the authoritative dataset. The missed-message safety check is
+// one small row each minute with a healthy connection, or every five seconds
+// while disconnected. Full fallback reads are bounded to once a minute and only
+// used when the clock itself cannot be read.
 // ============================================================
 let _realtimeSyncChannel=null;
 let _realtimeSyncUid=null;
@@ -4376,6 +4452,52 @@ let _syncClockTargetRevision=0;
 let _syncClockRefreshTimer=null;
 let _syncClockPollTimer=null;
 let _syncClockPollBusy=false;
+let _syncClockLastReadAt=0;
+let _syncClockLastSuccessAt=0;
+let _syncClockLastFailureAt=0;
+let _cloudFallbackAttemptAt=0;
+let _cloudFreshnessTimer=null;
+let _cloudFreshnessPromise=null;
+let _cloudFreshnessEpoch=0;
+
+async function _checkCloudFreshness(foreground){
+  if(_previewMode||!_currentUserId||_dbLoading||document.visibilityState==='hidden')return false;
+  if(_cloudFreshnessPromise)return _cloudFreshnessPromise;
+  if(_syncClockPollBusy)return false;
+  const now=Date.now(),interval=foreground?1500:(_realtimeSyncConnected?60000:5000);
+  if(_syncClockLastReadAt&&now-_syncClockLastReadAt<interval)return false;
+  const uid=_currentUserId,epoch=_cloudFreshnessEpoch;
+  const current=()=>uid===_currentUserId&&epoch===_cloudFreshnessEpoch&&document.visibilityState!=='hidden';
+  const task=(async()=>{
+    if(_outboxPendingCount()>0||_persistPromise){
+      await _waitForSync();
+      if(_outboxPendingCount()>0)return false;
+    }
+    if(!current()||_dbLoading||_syncClockPollBusy)return false;
+    const revision=await _readSyncClockRevision(false);
+    if(!current())return false;
+    if(revision!==null)return true;
+    // A closed websocket alone never justifies downloading every table. A
+    // failed/unavailable clock has a slower full-read fallback, including when
+    // the last attempt failed, so an outage cannot create a request loop.
+    if(_syncClockAvailable!==false&&(!_syncClockLastFailureAt||_syncClockLastFailureAt<_syncClockLastSuccessAt))return false;
+    const lastAttempt=Math.max(_cloudFallbackAttemptAt,_lastCloudRefreshAt);
+    if(lastAttempt&&Date.now()-lastAttempt<60000)return false;
+    _cloudFallbackAttemptAt=Date.now();
+    return _refreshCloudOnResume(false);
+  })().catch(function(e){console.warn('[RETRADE] foreground freshness check skipped:',e&&e.message);return false;});
+  _cloudFreshnessPromise=task;
+  try{return await task;}
+  finally{if(_cloudFreshnessPromise===task)_cloudFreshnessPromise=null;}
+}
+function _requestCloudFreshness(){
+  if(document.visibilityState==='hidden'||!_currentUserId||_cloudFreshnessTimer!==null)return;
+  const uid=_currentUserId;
+  _cloudFreshnessTimer=setTimeout(function(){
+    _cloudFreshnessTimer=null;
+    if(uid===_currentUserId)void _checkCloudFreshness(true);
+  },180);
+}
 
 function _syncClockSignalRevision(payload){
   try{
@@ -4407,30 +4529,36 @@ function _queueSyncClockRefresh(revision,reason){
 }
 async function _readSyncClockRevision(prime){
   if(!_currentUserId||_syncClockPollBusy)return null;
+  const uid=_currentUserId;
   _syncClockPollBusy=true;
+  _syncClockLastReadAt=Date.now();
   try{
-    const uid=_currentUserId;
     const res=await _sbCall(()=>_sb.from('retrade_sync_clock').select('revision,updated_at').eq('user_id',uid).maybeSingle());
+    if(uid!==_currentUserId)return null;
     if(res&&res.error){
       const msg=String(res.error.message||res.error);
       if(/retrade_sync_clock|does not exist|schema cache|PGRST205|42P01/i.test(msg))_syncClockAvailable=false;
+      _syncClockLastFailureAt=Date.now();
       return null;
     }
     _syncClockAvailable=true;
+    _syncClockLastSuccessAt=Date.now();
+    _syncClockLastFailureAt=0;
     const rev=Math.max(0,Number(res&&res.data&&res.data.revision)||0);
-    if(prime){
-      _syncClockAppliedRevision=rev;
-      _syncClockTargetRevision=rev;
-    }else if(rev>_syncClockAppliedRevision){
+    if(rev>_syncClockAppliedRevision){
       _queueSyncClockRefresh(rev,'poll');
     }
     return rev;
   }catch(e){
+    if(uid===_currentUserId)_syncClockLastFailureAt=Date.now();
     console.warn('[RETRADE] sync-clock poll failed:',e&&e.message);
     return null;
   }finally{_syncClockPollBusy=false;}
 }
-function _stopRealtimeSync(){
+function _stopRealtimeSync(preserveRevision){
+  ++_cloudFreshnessEpoch;
+  clearTimeout(_cloudFreshnessTimer);_cloudFreshnessTimer=null;
+  _cloudFreshnessPromise=null;
   clearTimeout(_syncClockRefreshTimer);_syncClockRefreshTimer=null;
   if(_syncClockPollTimer){clearInterval(_syncClockPollTimer);_syncClockPollTimer=null;}
   if(_realtimeSyncChannel){
@@ -4438,13 +4566,17 @@ function _stopRealtimeSync(){
         else if(typeof _realtimeSyncChannel.unsubscribe==='function')_realtimeSyncChannel.unsubscribe();}catch(e){}
   }
   _realtimeSyncChannel=null;_realtimeSyncUid=null;_realtimeSyncConnected=false;
-  _syncClockAvailable=null;_syncClockAppliedRevision=0;_syncClockTargetRevision=0;
+  if(!preserveRevision){
+    _syncClockAvailable=null;_syncClockAppliedRevision=0;_syncClockTargetRevision=0;
+    _syncClockLastReadAt=0;_syncClockLastSuccessAt=0;_syncClockLastFailureAt=0;
+    _cloudFallbackAttemptAt=0;
+  }
 }
 async function _startRealtimeSync(){
   if(_previewMode||!_currentUserId||typeof _sb.channel!=='function')return false;
   const uid=_currentUserId;
   if(_realtimeSyncChannel&&_realtimeSyncUid===uid)return true;
-  _stopRealtimeSync();
+  _stopRealtimeSync(!_realtimeSyncUid||_realtimeSyncUid===uid);
   _realtimeSyncUid=uid;
   await _readSyncClockRevision(false);
   if(_currentUserId!==uid)return false;
@@ -4466,7 +4598,7 @@ async function _startRealtimeSync(){
   // Lightweight safety net: one tiny row, only while visible. This catches a
   // websocket reconnect gap without repeatedly reloading every business table.
   _syncClockPollTimer=setInterval(function(){
-    if(document.visibilityState==='visible'&&_currentUserId===uid)_readSyncClockRevision(false);
+    if(_currentUserId===uid)void _checkCloudFreshness(false);
   },5000);
   return true;
 }
@@ -4474,23 +4606,22 @@ async function _startRealtimeSync(){
 console.info('[RETRADE] v1.4.4 rapid cross-device sync loaded');
 
 document.addEventListener('visibilitychange',function(){
-  if(document.visibilityState==='visible')setTimeout(function(){
-    _refreshCloudOnResume(true).then(function(ok){if(ok)_readSyncClockRevision(false);});
-  },250);
+  if(document.visibilityState==='visible')_requestCloudFreshness();
+  else{clearTimeout(_cloudFreshnessTimer);_cloudFreshnessTimer=null;}
 });
-window.addEventListener('focus',function(){setTimeout(function(){_refreshCloudOnResume(false);},150);});
-// Emergency fallback only. With the v1.4.4 migration, Realtime is normally
-// sub-second and the 5s clock poll catches missed websocket signals. If the
-// clock/table/publication is unavailable, keep legacy clients convergent anyway.
+window.addEventListener('focus',_requestCloudFreshness);
+window.addEventListener('pageshow',_requestCloudFreshness);
+// Environments without Realtime support still check the clock. A connected
+// client has its own interval; do not create a second polling owner.
 setInterval(function(){
-  if(document.visibilityState==='visible'&&(!_realtimeSyncConnected||_syncClockAvailable===false))_refreshCloudOnResume(false);
-},15000);
+  if(_syncClockPollTimer===null)void _checkCloudFreshness(false);
+},60000);
 
 // DATABASE (entry point — called on app init after auth confirmed)
 async function initDB(){
-  if(_dbLoading){ console.warn('initDB already in progress, skipping'); return; }
+  if(_dbLoading){ console.warn('initDB already in progress, skipping'); return false; }
   _dbLoading = true;
-  const owner=_currentUserId;
+  const owner=_currentUserId,epoch=_cloudFreshnessEpoch;
   try{
     // v2.19.18 -- 7B. Resolve the boot tab BEFORE the load so the real loading layout can be
     // the right page. Everything this reads (_SK.tab, _SK.lastActive) is
@@ -4501,14 +4632,11 @@ async function initDB(){
     // resolve differently from the loading page already on screen. Resolved ONCE and
     // reused below, the loading and hydrated page cannot disagree.
     const _freshSession = !_isSameSession();
-    /* v1.5.53 — every true cold boot lands on Dashboard, including a hard reload.
-       Warm in-app navigation still preserves the current destination. This keeps
-       launch choreography deterministic and prevents stale deep pages painting
-       underneath the branded cold-start surface. */
-    const _coldLaunch = !!(document.documentElement&&document.documentElement.classList.contains('rt-app-cold'));
-    const _lastTab = (() => { if(_coldLaunch||_freshSession) return 'summary';
+    // Process termination is not a request to leave the user's current page.
+    // Only safe top-level views are restored, scoped to the signed-in account.
+    const _lastTab = (() => { if(_freshSession) return 'summary';
       try{ return localStorage.getItem(_SK.tab) || 'summary'; }catch(e){ return 'summary'; } })();
-    const _safeTab = ['summary','monthly','stock','expenses','cash','returns','scrapped','tax','data','runs','activity'].includes(_lastTab) ? _lastTab : 'summary';
+    const _safeTab = _RESUME_TABS.includes(_lastTab) ? _lastTab : 'summary';
     // Sales entry always starts in the current month, before either loading
     // geometry or hydrated data can render. Explicit in-session month links
     // remain contextual through goToMonth().
@@ -4518,9 +4646,10 @@ async function initDB(){
     _loadUIState();
     _restoreBootMonthlyRoute();
     await window.__rtEnsureView(_safeTab);
+    if(owner!==_currentUserId||epoch!==_cloudFreshnessEpoch)return false;
     showRealLayoutLoading(_safeTab, 'Loading your data…');
-    await loadFromSupabase();
-    if(owner!==_currentUserId)return false;
+    await loadFromSupabase({allowCache:true});
+    if(owner!==_currentUserId||epoch!==_cloudFreshnessEpoch)return false;
     // Migrate any legacy bare keys ('APR') → year-suffixed ('APR-26')
     _migrateBareDBKeys();
     // v2.09.4 — Snapshot the pre-migration state so if _migrateItemStates
@@ -4607,14 +4736,18 @@ async function initDB(){
     if(typeof _syncFabVisibility==='function')_syncFabVisibility();
     // Destination is already the same real page; reveal live data in-place.
     finishRealLayoutLoading(_safeTab);
+    const restoreGeneration=_cloudLoadGeneration;
+    const restoreScroll=function(){if(owner===_currentUserId&&restoreGeneration===_cloudLoadGeneration)_restoreTabScroll(_safeTab);};
+    if(window.__rtLaunchSettled)restoreScroll();
+    else window.addEventListener('retrade:launch-settled',restoreScroll,{once:true});
     // Stamp this session active now so a quick reload (even with no navigation)
     // is recognised as the same session and the next save extends it.
-    try{localStorage.setItem(_SK.lastActive,String(Date.now()));}catch(e){}
+    _saveUIState();
     return true;
   }catch(e){
     console.error('initDB error:', e);
     // Keep the real page mounted. Load errors render inside that same layout.
-    if(owner===_currentUserId)_showLoadError(e.message);
+    if(owner===_currentUserId&&epoch===_cloudFreshnessEpoch)_showLoadError(e.message);
     return false;
   } finally {
     _dbLoading = false;
@@ -5451,66 +5584,83 @@ function platBadgeHTML(i){
 
 // NAVIGATION
 // ── UI State Persistence ──────────────────────────────────────────────────────
-const _SK={tab:'_rt_tab',stockF:'_rt_stk_f',stockSF:'_rt_stk_sf',stockSo:'_rt_stk_so',stockSoF:'_rt_stk_sof',stockGr:'_rt_stk_gr',stkCol:'_rt_stk_col',runsSort:'_rt_run_so',monthV:'_rt_mon_v',lastActive:'_rt_last_active'};
-// A gap longer than this between activity and the next launch counts as a NEW
-// session — on a fresh session we ignore the persisted page/filters and start
-// from clean defaults (Summary page, no stock filters), which feels more
-// natural than resuming wherever the user happened to leave off days ago.
-const _SESSION_FRESH_MS=4*60*60*1000; // 4 hours
+const _UI_STATE_KEYS={tab:'_rt_tab',stockF:'_rt_stk_f',stockSF:'_rt_stk_sf',stockSo:'_rt_stk_so',stockSoF:'_rt_stk_sof',stockGr:'_rt_stk_gr',stkCol:'_rt_stk_col',runsSort:'_rt_run_so',monthV:'_rt_mon_v',lastActive:'_rt_last_active',scroll:'_rt_scroll',monthSel:'_rt_mon_sel',monthFilter:'_rt_mon_filter',monthSort:'_rt_mon_sort',monthOrigin:'_rt_mon_origin'};
+// Resolve on use: auth has not necessarily settled when this script executes.
+const _SK={};
+Object.keys(_UI_STATE_KEYS).forEach(function(name){Object.defineProperty(_SK,name,{enumerable:true,get:function(){return _ownedPreferenceKey(_UI_STATE_KEYS[name]);}});});
+const _RESUME_TABS=['summary','monthly','stock','expenses','cash','returns','scrapped','tax','data','runs','activity'];
+// Keep a compact account-owned resume position for one week. Data freshness is
+// checked independently against Supabase; a saved route is never cached data.
+const _SESSION_FRESH_MS=7*24*60*60*1000;
 let STOCK_COLLAPSED=new Set(); // F7: collapsed month keys in grouped stock view
 const _scrollMap={};
-function _saveUIState(){try{localStorage.setItem(_SK.tab,(document.querySelector('.page.on')||{id:'p-summary'}).id.replace('p-',''));localStorage.setItem(_SK.stockF,STOCK_FILTER);localStorage.setItem(_SK.stockSF,STOCK_STATE_FILTER);localStorage.setItem(_SK.stockSo,STOCK_SORT);localStorage.setItem(_SK.stockSoF,STOCK_SOURCED_FILTER);localStorage.setItem(_SK.stockGr,STOCK_GROUPED?'1':'0');localStorage.setItem(_SK.stkCol,JSON.stringify([...STOCK_COLLAPSED]));localStorage.setItem(_SK.runsSort,window._RUNS_SORT||'newest');localStorage.setItem(_SK.monthV,MONTHLY_VIEW);localStorage.setItem(_SK.lastActive,String(Date.now()));}catch(e){}}
-// True if the last recorded activity is recent enough to be the SAME session.
-// Missing/old timestamp → treat as a new session (return false).
-function _isSameSession(){try{const t=parseInt(localStorage.getItem(_SK.lastActive),10);if(!t||isNaN(t))return false;return (Date.now()-t)<_SESSION_FRESH_MS;}catch(e){return false;}}
-function _loadUIState(){try{
-  // New session → keep the clean JS defaults (Summary, no stock filters) rather
-  // than resuming stale page/filter state. Collapsed-group state is harmless to
-  // restore either way, but we skip it too for a fully clean start.
-  if(!_isSameSession())return;
-  const sf=localStorage.getItem(_SK.stockF);const ssf=localStorage.getItem(_SK.stockSF);const sso=localStorage.getItem(_SK.stockSo);const ssof=localStorage.getItem(_SK.stockSoF);const sgr=localStorage.getItem(_SK.stockGr);const sc=localStorage.getItem(_SK.stkCol);const rs=localStorage.getItem(_SK.runsSort);if(sf)STOCK_FILTER=sf;if(ssf){const _ssf=(ssf==='removed'?'listed':ssf);STOCK_STATE_FILTER=['all','listed','sourced','returned'].includes(_ssf)?_ssf:'listed';}if(sso)STOCK_SORT=sso;if(ssof)STOCK_SOURCED_FILTER=ssof;if(sgr)STOCK_GROUPED=sgr==='1';if(sc){try{STOCK_COLLAPSED=new Set(JSON.parse(sc));}catch(e){}}if(rs)window._RUNS_SORT=rs;MONTHLY_VIEW='detail';}catch(e){}}
-// v1.4.23 — refresh-safe route + Sales subview persistence.
-// A hard refresh is continuation of the page the user is actively working on,
-// even if that page has been open longer than the four-hour fresh-session window.
-const _rtBaseIsSameSession=_isSameSession;
-function _isHardReload(){
+function _saveScrollState(){
+  if(!_currentUserId)return;
   try{
-    const entries=(window.performance&&performance.getEntriesByType)?performance.getEntriesByType('navigation'):[];
-    if(entries&&entries[0])return entries[0].type==='reload';
-    return !!(window.performance&&performance.navigation&&performance.navigation.type===1);
-  }catch(e){return false;}
+    const scroll={};
+    _RESUME_TABS.forEach(function(tab){const y=_scrollMap[tab];if(typeof y==='number'&&Number.isFinite(y)&&y>=0&&y<=10000000)scroll[tab]=y;});
+    localStorage.setItem(_SK.scroll,JSON.stringify(scroll));
+  }catch(_){}
 }
-_isSameSession=function(){return _isHardReload()||_rtBaseIsSameSession();};
-
-const _rtBaseSaveUIState=_saveUIState;
-_saveUIState=function(){
-  _rtBaseSaveUIState();
+function _saveUIState(){
+  if(!_currentUserId)return;
   try{
-    localStorage.setItem('_rt_mon_sel',SELECTED_MONTH||currentMonthKey());
-    localStorage.setItem('_rt_mon_filter',MONTH_FILTER||'all');
-    localStorage.setItem('_rt_mon_sort',MONTH_SORT||'date-sold');
-    localStorage.setItem('_rt_mon_origin',_monthOrigin||'calendar-top');
-  }catch(e){}
-};
-
-const _rtBaseLoadUIState=_loadUIState;
-_loadUIState=function(){
-  _rtBaseLoadUIState();
+    const tab=(document.querySelector('.page.on')||{id:'p-summary'}).id.replace('p-','');
+    // Detail/search/monitor pages need a live context. Keep the last safe main
+    // view rather than replacing it with a route that cannot cold-boot.
+    if(_RESUME_TABS.includes(tab))localStorage.setItem(_SK.tab,tab);
+    localStorage.setItem(_SK.stockF,STOCK_FILTER);localStorage.setItem(_SK.stockSF,STOCK_STATE_FILTER);
+    localStorage.setItem(_SK.stockSo,STOCK_SORT);localStorage.setItem(_SK.stockSoF,STOCK_SOURCED_FILTER);
+    localStorage.setItem(_SK.stockGr,STOCK_GROUPED?'1':'0');localStorage.setItem(_SK.stkCol,JSON.stringify([...STOCK_COLLAPSED]));
+    localStorage.setItem(_SK.runsSort,window._RUNS_SORT||'newest');
+    localStorage.setItem(_SK.monthV,MONTHLY_VIEW);localStorage.setItem(_SK.lastActive,String(Date.now()));
+    localStorage.setItem(_SK.monthSel,SELECTED_MONTH||currentMonthKey());
+    localStorage.setItem(_SK.monthFilter,MONTH_FILTER||'all');localStorage.setItem(_SK.monthSort,MONTH_SORT||'date-sold');
+    localStorage.setItem(_SK.monthOrigin,_monthOrigin||'calendar-top');
+    _saveScrollState();
+  }catch(_){}
+}
+function _isSameSession(){
+  if(!_currentUserId)return false;
+  try{const stamp=Number(localStorage.getItem(_SK.lastActive)),age=Date.now()-stamp;
+    return stamp>0&&Number.isFinite(age)&&age>=0&&age<_SESSION_FRESH_MS;
+  }catch(_){return false;}
+}
+function _loadUIState(){
+  Object.keys(_scrollMap).forEach(function(key){delete _scrollMap[key];});
   if(!_isSameSession())return;
   try{
-    const selected=localStorage.getItem('_rt_mon_sel');
-    const filter=localStorage.getItem('_rt_mon_filter');
-    const sort=localStorage.getItem('_rt_mon_sort');
-    const origin=localStorage.getItem('_rt_mon_origin');
+    const sf=localStorage.getItem(_SK.stockF),ssf=localStorage.getItem(_SK.stockSF),sso=localStorage.getItem(_SK.stockSo),
+      ssof=localStorage.getItem(_SK.stockSoF),sgr=localStorage.getItem(_SK.stockGr),sc=localStorage.getItem(_SK.stkCol),
+      rs=localStorage.getItem(_SK.runsSort);
+    if(sf)STOCK_FILTER=sf;
+    if(ssf){const value=ssf==='removed'?'listed':ssf;STOCK_STATE_FILTER=['all','listed','sourced','returned'].includes(value)?value:'listed';}
+    if(sso)STOCK_SORT=sso;if(ssof)STOCK_SOURCED_FILTER=ssof;if(sgr)STOCK_GROUPED=sgr==='1';
+    if(sc){try{const values=JSON.parse(sc);if(Array.isArray(values))STOCK_COLLAPSED=new Set(values.filter(function(value){return typeof value==='string';}).slice(0,500));}catch(_){}}
+    if(rs)window._RUNS_SORT=rs;MONTHLY_VIEW='detail';
+    const selected=localStorage.getItem(_SK.monthSel),filter=localStorage.getItem(_SK.monthFilter),
+      sort=localStorage.getItem(_SK.monthSort),origin=localStorage.getItem(_SK.monthOrigin);
     if(selected&&/^[A-Z]{3}-\d{2}$/.test(selected)&&MONTHS.includes(keyCode(selected)))SELECTED_MONTH=selected;
-    if(filter)MONTH_FILTER=filter;
-    if(sort)MONTH_SORT=sort;
-    if(origin)_monthOrigin=origin;
-  }catch(e){}
-};
-
-function _saveTabScroll(){const a=document.querySelector('.page.on');if(a)_scrollMap[a.id.replace('p-','')]=window.scrollY||window.pageYOffset||0;}
-function _restoreTabScroll(tab){const y=_scrollMap[tab];if(y)requestAnimationFrame(function(){requestAnimationFrame(function(){window.scrollTo(0,y);});});}
+    if(filter)MONTH_FILTER=filter;if(sort)MONTH_SORT=sort;if(origin)_monthOrigin=origin;
+    try{
+      const scroll=JSON.parse(localStorage.getItem(_SK.scroll)||'{}');
+      _RESUME_TABS.forEach(function(tab){const y=scroll&&scroll[tab];if(typeof y==='number'&&Number.isFinite(y)&&y>=0&&y<=10000000)_scrollMap[tab]=y;});
+    }catch(_){}
+  }catch(_){}
+}
+function _saveTabScroll(){
+  if(!_currentUserId)return;
+  const active=document.querySelector('.page.on');
+  if(active){_scrollMap[active.id.replace('p-','')]=window.scrollY||window.pageYOffset||0;_saveScrollState();}
+}
+function _restoreTabScroll(tab){
+  const y=_scrollMap[tab],owner=_currentUserId;
+  if(!owner||!Number.isFinite(y)||y<0||y>10000000)return;
+  requestAnimationFrame(function(){requestAnimationFrame(function(){
+    const active=document.querySelector('.page.on');
+    if(owner===_currentUserId&&active&&active.id==='p-'+tab)window.scrollTo(0,y);
+  });});
+}
 
 // v2.19.14 -- §8.1. The one place that takes .on off every page. Was ten
 // identical inline sweeps; it is a helper now because it has to do a second
@@ -21701,6 +21851,7 @@ if(_routedAuthPage())window.addEventListener('popstate',function(){
   let workspaceOwner=session?.user.id||null;
   function acceptWorkspace(uid){
     if(workspaceOwner&&workspaceOwner!==uid){
+      _clearWorkspaceReadCache();
       // Deferred views and open forms can retain the previous account. A fresh
       // document disposes their handlers before mounting the new user.
       _currentUserId=null;
@@ -21785,6 +21936,7 @@ if(_routedAuthPage())window.addEventListener('popstate',function(){
       // Silent token refresh — just update userId, no reload needed
       _currentUserId = sess.user.id;
     } else if(event === 'SIGNED_OUT' || (!sess && event !== 'INITIAL_SESSION')){
+      _clearWorkspaceReadCache();
       window.__rtSignedInSession=null;
       window.__rtSignInPending=false;
       clearTimeout(_saveTimer);
@@ -23820,17 +23972,29 @@ console.log('[RETRADE] v1.4.7 verified full-backup export/import loaded');
 
   async function _v148ClockRaw(){
     if(!_currentUserId)return null;
+    var uid=_currentUserId;
+    _syncClockLastReadAt=Date.now();
     try{
-      var uid=_currentUserId;
       var rr=await _sbCall(function(){return _sb.from('retrade_sync_clock').select('revision,updated_at').eq('user_id',uid).maybeSingle();});
+      if(uid!==_currentUserId)return null;
       if(rr&&rr.error){
         var msg=String(rr.error.message||rr.error);
-        if(/retrade_sync_clock|does not exist|schema cache|PGRST205|42P01/i.test(msg)){_syncClockAvailable=false;return null;}
+        if(['42P01','PGRST205'].includes(rr.error.code)||/does not exist|schema cache/i.test(msg)){
+          _syncClockAvailable=false;_syncClockLastFailureAt=Date.now();return null;
+        }
         throw rr.error;
       }
+      var value=rr&&rr.data!=null?rr.data.revision:0;
+      if(typeof value!=='number'&&!(typeof value==='string'&&/^\d+$/.test(value)))throw new Error('Invalid sync-clock revision');
+      var revision=Number(value);
+      if(!Number.isSafeInteger(revision)||revision<0)throw new Error('Invalid sync-clock revision');
       _syncClockAvailable=true;
-      return Math.max(0,Number(rr&&rr.data&&rr.data.revision)||0);
-    }catch(e){throw new Error('Sync-clock preflight failed: '+(e&&e.message?e.message:String(e)));}
+      _syncClockLastSuccessAt=Date.now();_syncClockLastFailureAt=0;
+      return revision;
+    }catch(e){
+      if(uid===_currentUserId)_syncClockLastFailureAt=Date.now();
+      throw new Error('Sync-clock preflight failed: '+(e&&e.message?e.message:String(e)));
+    }
   }
 
   // Never mark an unseen server revision as "already applied". The old prime
@@ -23838,9 +24002,11 @@ console.log('[RETRADE] v1.4.7 verified full-backup export/import loaded');
   // permanently miss the business changes represented by N.
   _readSyncClockRevision=async function(){
     if(!_currentUserId||_syncClockPollBusy)return null;
+    var uid=_currentUserId;
     _syncClockPollBusy=true;
     try{
       var rev=await _v148ClockRaw();
+      if(uid!==_currentUserId)return null;
       if(rev!=null&&rev>_syncClockAppliedRevision)_queueSyncClockRefresh(rev,'poll');
       return rev;
     }catch(e){console.warn('[RETRADE] sync-clock poll failed:',e&&e.message);return null;}
@@ -23853,16 +24019,22 @@ console.log('[RETRADE] v1.4.7 verified full-backup export/import loaded');
     if(_previewMode||!_currentUserId||typeof _sb.channel!=='function')return false;
     var uid=_currentUserId;
     if(_realtimeSyncChannel&&_realtimeSyncUid===uid)return true;
-    _stopRealtimeSync();
+    // initDB may have accepted a complete snapshot for this owner and its
+    // corresponding revision. Starting the socket must not erase that proof
+    // and immediately fetch the same dataset again.
+    _stopRealtimeSync(!_realtimeSyncUid||_realtimeSyncUid===uid);
     _realtimeSyncUid=uid;
+    var epoch=_cloudFreshnessEpoch;
     var readyResolve=null,ready=new Promise(function(resolve){readyResolve=resolve;});
     try{
       _realtimeSyncChannel=_sb.channel('retrade-sync-'+uid)
         .on('postgres_changes',{event:'*',schema:'public',table:'retrade_sync_clock',filter:'user_id=eq.'+uid},function(payload){
+          if(uid!==_currentUserId||epoch!==_cloudFreshnessEpoch)return;
           var rev=_syncClockSignalRevision(payload);
           if(rev>_syncClockAppliedRevision)_queueSyncClockRefresh(rev,'realtime');
         })
         .subscribe(function(status){
+          if(uid!==_currentUserId||epoch!==_cloudFreshnessEpoch)return;
           _realtimeSyncConnected=status==='SUBSCRIBED';
           if(status==='SUBSCRIBED'){
             console.info('[RETRADE] realtime cross-device sync connected');
@@ -23878,11 +24050,12 @@ console.log('[RETRADE] v1.4.7 verified full-backup export/import loaded');
       console.warn('[RETRADE] realtime sync start failed; poll fallback active:',e&&e.message);
     }
     await Promise.race([ready,_v148Delay(2500)]);
-    if(_currentUserId!==uid)return false;
+    if(_currentUserId!==uid||epoch!==_cloudFreshnessEpoch)return false;
     await _readSyncClockRevision(false);
+    if(_currentUserId!==uid||epoch!==_cloudFreshnessEpoch)return false;
     if(_syncClockPollTimer){clearInterval(_syncClockPollTimer);_syncClockPollTimer=null;}
     _syncClockPollTimer=setInterval(function(){
-      if(document.visibilityState==='visible'&&_currentUserId===uid)_readSyncClockRevision(false);
+      if(_currentUserId===uid&&epoch===_cloudFreshnessEpoch)void _checkCloudFreshness(false);
     },5000);
     return true;
   };

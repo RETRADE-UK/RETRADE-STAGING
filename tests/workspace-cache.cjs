@@ -1,0 +1,177 @@
+/* Exercise the real cloud-load owner with a synthetic, owner-filtered API.
+ * No Supabase project, network, storage or customer data is used. */
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const source=fs.readFileSync('src/core/application.js','utf8');
+const start=source.indexOf('function _resetBusinessStateForCloudLoad(){');
+const end=source.indexOf('async function _backfillDateSoldAtReturn(){',start);
+assert.ok(start>=0&&end>start,'Cloud-load owner exists');
+const logic=source.slice(start,end);
+const clone=value=>JSON.parse(JSON.stringify(value));
+const flush=async()=>{for(let i=0;i<8;i++)await new Promise(resolve=>setImmediate(resolve));};
+function deferred(){let resolve;const promise=new Promise(r=>{resolve=r;});return {promise,resolve};}
+const tables=['items','item_parts','item_returns','trips','expenses','sourcing_runs','accounts','cash_ledger','activity_log','job_lots','job_lot_items','sale_reconciliations'];
+
+function harness(disk={saved:null}){
+  const reads=[],cacheReads=[],cacheWrites=[],history={};
+  let revision=10,clockFailure=false,clockReads=0,cap=500,failure=null;
+  let clockHook=null,cacheHook=null,sessionOwner=null;
+  const c={
+    console:{info(){},warn(){}},setTimeout,clearTimeout,
+    _currentUserId:'one',_cloudLoadGeneration:0,_localWriteGeneration:0,
+    _syncClockAppliedRevision:0,_syncClockTargetRevision:0,_dbLoading:false,_schemaVerified:false,
+    RETRADE_SCHEMA_VERSION:'schema-test',SUPABASE_URL:'https://synthetic.invalid',
+    RT_ASSETS:{environment:'staging'},ALLOW_SCHEMA_FALLBACK:false,
+    DB:{'OCT-26':[{id:'previous',notes:'last complete workspace'}]},
+    _sourcingRuns:[],_activeSourcingRun:null,_accounts:[],_jobLots:[],_jobLotItems:[],_saleReconciliations:[],
+    _jobLotSchemaAvailable:true,_reconciliationSchemaAvailable:true,
+    _ensureSession:async()=>true,_verifySchemaVersion:async()=>{},
+    _ensureDBShape(){},_repairRunLinkedDates(){},_refreshNav(){},_initJobLotPrice(){},
+    _hydrateItemPhotoUrls:async()=>false,refreshActivePage(){},
+    _rowToItem:(row,parts=[],returns=[])=>({...row,parts,returns}),_rowToRun:r=>r,_rowToAccount:r=>r,
+    _sb:{supabaseUrl:'https://synthetic.invalid',auth:{getSession:async()=>({data:{session:{user:{id:sessionOwner||c._currentUserId}}}})}}
+  };
+  c.window=c;
+  c.RT_WORKSPACE_CACHE={
+    async read(identity,rev){
+      cacheReads.push({identity:clone(identity),revision:rev});
+      if(cacheHook)await cacheHook();
+      const saved=disk.saved;
+      return saved&&JSON.stringify(saved.identity)===JSON.stringify(identity)&&saved.revision===rev?clone(saved.collections):null;
+    },
+    async write(identity,rev,collections,stillCurrent){
+      if(stillCurrent&&!stillCurrent())return false;
+      const saved={identity:clone(identity),revision:rev,collections:clone(collections)};
+      disk.saved=saved;cacheWrites.push(saved);return true;
+    },async clear(){disk.saved=null;}
+  };
+  c._sb.from=table=>{
+    let uid,cursor=null,limit=Infinity,count=false;
+    const query={
+      select(fields,opts){assert.equal(fields,table==='retrade_sync_clock'?'revision':'*');count=opts?.count==='exact';return query;},
+      eq(key,value){assert.equal(key,'user_id');uid=value;return query;},
+      order(key){assert.equal(key,'id');return query;},
+      gt(key,value){assert.equal(key,'id');cursor=value;return query;},
+      limit(value){limit=value;return query;},
+      maybeSingle(){return query;},
+      then(resolve,reject){return (async()=>{
+        assert.ok(uid,'Every read is explicitly owner-filtered');
+        if(table==='retrade_sync_clock'){
+          const number=++clockReads;
+          if(clockHook)await clockHook(number);
+          return clockFailure?{data:null,error:{code:'PGRST205',message:'Clock unavailable'}}:{data:{revision},error:null};
+        }
+        reads.push({table,user:uid,cursor});
+        if(failure===table)return {data:null,error:{message:'Synthetic interrupted read'}};
+        const all=(history[table]||[]).filter(row=>row.user_id===uid).sort((a,b)=>String(a.id).localeCompare(String(b.id)));
+        const rows=all.filter(row=>cursor===null||row.id>cursor).slice(0,Math.min(limit,cap));
+        return {data:clone(rows),error:null,count:count?all.length:null};
+      })().then(resolve,reject);}
+    };
+    return query;
+  };
+  vm.createContext(c);vm.runInContext(logic,c);
+  return {c,disk,reads,history,cacheReads,cacheWrites,
+    get clocks(){return clockReads;},set revision(value){revision=value;},set clockFailure(value){clockFailure=value;},
+    set cap(value){cap=value;},set failure(value){failure=value;},set clockHook(value){clockHook=value;},
+    set cacheHook(value){cacheHook=value;},set sessionOwner(value){sessionOwner=value;}
+  };
+}
+function fill(h,owner='one'){
+  for(const table of tables)h.history[table]=[{id:table+'-row',user_id:owner}];
+  Object.assign(h.history.items[0],{month:'OCT-26',price:25,notes:'cloud baseline'});
+  Object.assign(h.history.item_parts[0],{item_id:'items-row',cost:4});
+  Object.assign(h.history.item_returns[0],{item_id:'items-row'});
+  Object.assign(h.history.expenses[0],{amount:3});
+  Object.assign(h.history.cash_ledger[0],{amount:7});
+}
+
+(async()=>{
+  let h=harness();fill(h);
+  await h.c.loadFromSupabase({allowCache:true});await flush();
+  assert.equal(h.reads.length,12,'A first load reads all twelve collections once');
+  assert.equal(h.clocks,2,'A new snapshot is bracketed by server revision reads');
+  assert.equal(h.cacheWrites.length,1);
+  assert.equal(h.disk.saved.collections.length,12);
+  assert.equal(h.c.DB['OCT-26'][0].parts.length,1);
+  assert.equal(h.c.DB.expenses[0].amount,3);
+  const disk=h.disk;
+
+  h=harness(disk);
+  await h.c.loadFromSupabase({allowCache:true});await flush();
+  assert.equal(h.clocks,1,'A restored workspace first verifies its live server revision');
+  assert.equal(h.reads.length,0,'Matching revision saves all twelve collection requests');
+  assert.equal(h.c.DB['OCT-26'][0].notes,'cloud baseline');
+  assert.equal(h.c.DB['OCT-26'][0].returns.length,1);
+  assert.equal(h.c.DB.cashLedger[0].amount,7);
+  assert.equal(h.c._accounts.length,1);assert.equal(h.c._jobLots.length,1);
+  assert.equal(h.cacheWrites.length,0,'Reopening does not extend the snapshot lifetime');
+
+  h=harness(disk);fill(h);h.revision=11;h.history.items[0].notes='changed on another device';
+  await h.c.loadFromSupabase({allowCache:true});await flush();
+  assert.equal(h.reads.length,12,'Changed server revision fetches a complete new workspace');
+  assert.equal(h.c.DB['OCT-26'][0].notes,'changed on another device');assert.equal(disk.saved.revision,11);
+
+  h=harness(disk);fill(h);h.clockFailure=true;
+  await h.c.loadFromSupabase({allowCache:true});await flush();
+  assert.equal(h.reads.length,12,'Unavailable revision never permits a cache hit');
+  assert.equal(h.cacheReads.length,0);assert.equal(h.cacheWrites.length,0);
+
+  h=harness(disk);fill(h,'two');h.c._currentUserId='two';
+  await h.c.loadFromSupabase({allowCache:true});await flush();
+  assert.equal(h.reads.length,12,'Switching account cannot reuse the earlier account snapshot');
+  assert.ok(h.reads.every(read=>read.user==='two'));assert.equal(h.c.DB['OCT-26'][0].user_id,'two');
+
+  h=harness();fill(h);h.failure='expenses';const complete=h.c.DB;
+  await assert.rejects(h.c.loadFromSupabase({allowCache:true}),/Expenses load failed/);await flush();
+  assert.equal(h.c.DB,complete,'An incomplete response cannot replace the previous complete view');
+  assert.equal(h.cacheWrites.length,0,'An interrupted collection never becomes a reusable snapshot');
+
+  h=harness();fill(h);h.cap=173;
+  h.history.items=Array.from({length:1201},(_,i)=>({id:String(i).padStart(4,'0'),user_id:'one',month:'OCT-26',price:i+1}));
+  h.history.items.push({id:'foreign',user_id:'two',month:'OCT-26',price:999999});
+  await h.c.loadFromSupabase({allowCache:true});await flush();
+  assert.equal(h.disk.saved.collections[0].data.length,1201,'Cache stores every page, including beyond the API row cap');
+  assert.equal(h.c.DB['OCT-26'].length,1201);assert.ok(h.reads.filter(read=>read.table==='items').length>1);
+  const large=harness(h.disk);await large.c.loadFromSupabase({allowCache:true});
+  assert.equal(large.reads.length,0);assert.equal(large.c.DB['OCT-26'].length,1201);
+  assert.equal(large.c.DB['OCT-26'].reduce((sum,row)=>sum+row.price,0),1201*1202/2);
+
+  h=harness();fill(h);h.clockHook=async n=>{if(n===2)h.revision=12;};
+  await h.c.loadFromSupabase({allowCache:true});await flush();
+  assert.equal(h.cacheWrites.length,0,'A revision change during the full read forbids caching a mixed snapshot');
+
+  h=harness();fill(h);
+  const laterClock=deferred(),clockStarted=deferred();
+  h.clockHook=async n=>{if(n===2){clockStarted.resolve();await laterClock.promise;}};
+  await h.c.loadFromSupabase({allowCache:true});await clockStarted.promise;
+  h.c.DB['OCT-26'][0].notes='unsaved local edit';h.c._localWriteGeneration++;
+  laterClock.resolve();await flush();
+  assert.equal(h.cacheWrites.length,0,'A local edit while a snapshot is being confirmed prevents persistence');
+
+  h=harness();fill(h);
+  h.c._rowToItem=(row,parts,returns)=>{row.notes='mapper edit';return {...row,parts,returns};};
+  await h.c.loadFromSupabase({allowCache:true});await flush();
+  assert.equal(h.c.DB['OCT-26'][0].notes,'mapper edit');
+  assert.equal(h.disk.saved.collections[0].data[0].notes,'cloud baseline','The snapshot is detached before editable mappings receive raw rows');
+
+  h=harness(disk);h.c._currentUserId='two';
+  const cacheRead=deferred(),cacheStarted=deferred();
+  h.cacheHook=async()=>{cacheStarted.resolve();await cacheRead.promise;};
+  const loading=h.c.loadFromSupabase({allowCache:true});await cacheStarted.promise;
+  h.c._currentUserId='three';cacheRead.resolve();
+  await assert.rejects(loading,/Workspace changed/);
+  assert.equal(h.c.DB['OCT-26'][0].id,'previous','A late account cache response cannot publish after account switch');
+
+  h=harness(disk);h.sessionOwner='different';
+  await assert.rejects(h.c.loadFromSupabase({allowCache:true}),/Session changed/);
+  assert.equal(h.cacheReads.length,0,'The auth session is checked before consulting any cached financial data');
+
+  h=harness(disk);h.c._currentUserId='two';
+  const retained=h.c.DB;
+  await assert.rejects(h.c.loadFromSupabase({allowCache:true,canCommit:()=>false}),/Local changes/);
+  assert.equal(h.c.DB,retained,'A cache hit must honor the same local-write commit fence as network data');
+
+  console.log('PASS workspace cache cloud contract: verified resume saves 12 reads; owner/session/revision fences; complete capped history; failed and changing reads; detached snapshot and local-write races');
+})().catch(error=>{console.error(error);process.exitCode=1;});

@@ -1,10 +1,11 @@
 /* Runtime asset contract. Ordered classic scripts: do not alphabetise.
  * Shared by the browser loader, service worker and validation tools. */
 globalThis.RT_ASSETS = Object.freeze({
-  "build": "20261206-alert-layout-staging",
+  "build": "20261207-mobile-resume-staging",
   "environment": "staging",
   "entry": [
     "src/platform/local-recovery.js",
+    "src/platform/workspace-cache.js",
     "src/domain/accounting-engine.js",
     "src/domain/report-engine.js",
     "src/platform/view-loader.js"

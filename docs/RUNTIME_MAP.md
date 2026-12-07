@@ -1,3 +1,37 @@
+# Mobile resume and bounded cloud reads — 7 December 2026
+
+`index.html` owns the before-paint, durable welcome-completion decision. Core
+owns authenticated startup and account-scoped safe route, filter and
+scroll preferences on the staging origin, with a seven-day restoration window. A successful cloud
+load is still required before revealing the workspace. `lifecycle.js` saves
+settled UI state on hidden/pagehide and requests persistent origin storage,
+when supported, for installed apps with a seven-day retry interval.
+
+`src/platform/workspace-cache.js` owns one replaceable IndexedDB read snapshot
+per origin: 4 MiB of serialized UTF-8 data and a 24-hour maximum age. Core
+validates the signed-in owner, project, schema and current server revision
+before reuse. Only complete, owner-validated, stable-revision cloud collections
+are persisted. Cache rows are detached from mutable UI data; local edit,
+session and read-generation fences prevent late publication. Signed image URLs
+and binary image payloads are excluded. This cache is separate from the existing
+pending-change recovery/outbox and never replaces its durability guarantees.
+
+Core's foreground owner coalesces focus/visibility/pageshow/online signals,
+checks the small sync clock first and reloads business collections only for a
+newer revision. Visible clock polling uses 60 seconds with healthy Realtime
+and five seconds while disconnected; hidden pages do not poll. The legacy full
+read fallback is bounded to once per minute when the clock cannot be read.
+Photo hydration reuses unexpired signed URLs and validates its account and
+workspace before installing asynchronous results.
+
+`sw.js` serves installed workspace HTML from its matching cached generation.
+Updates retain the existing explicit activation flow; open forms are not
+force-reloaded. Current and one previous asset generation are retained. APIs
+and third-party photo galleries remain outside the service-worker asset cache.
+The asset generation is `20261207-mobile-resume-staging`. See
+`docs/releases/MOBILE_RESUME_CAPACITY_2026-12-07.md` for the staging database
+compaction, capacity measurements, test evidence and physical-device limits.
+
 # Phone alert setup — 6 December 2026
 
 `src/features/monitors/page.js` prepares worker/subscription/public-key state
@@ -266,13 +300,10 @@ view-specific presentation beside its existing owner.
 
 # Current startup and account ownership — 12 November 2026
 
-The `20261112-startup-optimisation` generation supersedes earlier loading notes
-below (staging adds `-staging`). `index.html` decides whether to replay the intro
-before paint: a new tab/app session or a document restart after 30 minutes away
-uses the full welcome; a recent same-tab reload uses a quiet loading indicator.
+The 12 November account ownership work remains in place. Its 30-minute intro
+replay policy was superseded by the 7 December mobile-resume policy above:
+completed welcomes remain quiet across new documents and long absences.
 Normal foreground/focus and back-forward restoration preserve the actual page.
-The operating system may restore a closed tab's sessionStorage; the inactivity
-rule still applies, since browsers do not reliably expose a force-quit signal.
 
 Accounts directory: `operations-dashboard.js` is the only list renderer. Core
 uses a loading state until it is available. Account details build the current
