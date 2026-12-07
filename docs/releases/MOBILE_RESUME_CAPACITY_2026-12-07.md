@@ -6,6 +6,31 @@ This handover covers the mobile resume/cache release for staging and production,
 
 The database maintenance preserved customer records and retained scheduler history. There is no customer-data deletion, RLS change, paid subscription or additional Supabase project. The later staging runtime follow-up adds two nullable columns already present in production, as documented below; it does not backfill or rewrite business rows. The production database was inspected read-only.
 
+## Measured cold-reopen verification — 19:23 UTC
+
+The deployed `20261207-mobile-resume-staging-3` build was verified using the
+existing signed-in browser profile after the staging schema alignment. The
+two retained item changes recovered and the UI displayed **Synced** at
+19:23:02 UTC. Aggregate gateway logs confirmed two successful item PATCHes
+and no application API errors during recovery.
+
+| Fresh-document window (UTC) | Full reads across all 12 cached collections | Other cached-table reads | Clock checks | Schema checks | Mutations / API errors |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 19:23:16.070–19:23:31.429 | 0 | 0 | 2 | 1 | 0 / 0 |
+| 19:23:31.429–19:23:39.000 | 0 | 0 | 2 | 1 | 0 / 0 |
+
+Both reopenings restored Reports & Data and remained synced. All observed
+requests returned HTTP 200. This is direct evidence that the persistent
+workspace snapshot avoided full collection downloads after a fresh document,
+not an inference from the sync badge. It measures request counts, not response
+bytes, billing-period egress, or physical iPhone/Android startup time.
+
+The later allocation-reader guard leaves this cache implementation unchanged.
+Its final hosted checks, publication and Stock-screen observations remain
+separate release gates, recorded in
+[staging PR #124](https://github.com/RETRADE-UK/RETRADE-STAGING/pull/124) and
+[production PR #127](https://github.com/RETRADE-UK/RETRADE/pull/127).
+
 ## App behavior and ownership
 
 | Concern | Policy and owner |
