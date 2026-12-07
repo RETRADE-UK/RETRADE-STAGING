@@ -12,23 +12,35 @@ per origin: 4 MiB of serialized UTF-8 data and a 24-hour maximum age. Core
 validates the signed-in owner, project, schema and current server revision
 before reuse. Only complete, owner-validated, stable-revision cloud collections
 are persisted. Cache rows are detached from mutable UI data; local edit,
-session and read-generation fences prevent late publication. Signed image URLs
-and binary image payloads are excluded. This cache is separate from the existing
+session and read-generation fences prevent late publication. Format 2 rejects
+snapshots containing signed image URLs, binary image payloads or historical
+photo fields that would need lossy removal. Eligible historical JSON is kept
+exact; old Format 1 snapshots are invalidated because they may already have
+lost those fields. This cache is separate from the existing
 pending-change recovery/outbox and never replaces its durability guarantees.
 Core's `_workspaceCacheCanReuse` additionally requires the current owner's
 durable and volatile outboxes to be empty and readable, both before and after
 the asynchronous cache read. Pending recovery loads all server collections so
-exact historical baseline comparisons cannot be affected by disposable photo
-URL normalization. Malformed or unavailable queue storage fails closed for
+exact historical baseline comparisons use the full authoritative data.
+The lossless-only policy also protects edits first created after a cache hit.
+Malformed or unavailable queue storage fails closed for
 cache reuse; it is never cleared by this policy.
 
 The item revision owner now distinguishes a verified cloud revision of zero
 from unknown metadata. `_validRevision` accepts only nonnegative safe integers
 or their decimal digit strings; `knownRevisionFor` returns `null` for unknown.
 A verified zero uses the existing conditional update/delete at revision zero.
-New zero-base outbox entries carry owner, month and complete business-baseline
-proof. The outer stale-device guard requires that proof to match a fresh cloud
-baseline; legacy unmarked zero entries remain subject to quarantine. No row
+The revision owner captures immutable zero-row JSON and server month only
+during cloud hydration, before read-time and boot normalizers. Its proof map
+shares the revision map's clear, rollback and deletion lifecycle. New zero-base
+outbox entries carry that proof as `baseRevisionJson`, with owner and month;
+the existing `baseItemJson` still owns business merge semantics. Both `initDB`
+and `_v148RebasePendingIfNeeded` pass a one-use recovery context captured by
+their successful load's `onCommit`, fenced by owner, session, load generation
+and workspace identity. The outer stale-device guard compares that confirmed
+baseline, so counted and uncounted startup repairs cannot invalidate a valid
+pending edit. Missing or stale proof preserves the marked queue without
+replaying it. Legacy unmarked zero entries remain subject to quarantine. No row
 revision is bulk-renumbered, and existing SQL compare-and-swap guards remain in
 force.
 
@@ -44,7 +56,10 @@ workspace before installing asynchronous results.
 Updates retain the existing explicit activation flow; open forms are not
 force-reloaded. Current and one previous asset generation are retained. APIs
 and third-party photo galleries remain outside the service-worker asset cache.
-The asset generation is `20261207-mobile-resume-staging-2`. See
+The asset generation is `20261207-mobile-resume-staging-3`, pending its own
+PR checks and deployment. The preceding zero-revision follow-up
+[PR #122](https://github.com/RETRADE-UK/RETRADE-STAGING/pull/122) completed
+checks and Pages deployment. See
 `docs/releases/MOBILE_RESUME_CAPACITY_2026-12-07.md` for the staging database
 compaction, capacity measurements, test evidence and physical-device limits.
 

@@ -4,18 +4,35 @@
 
 The current resume/cache policy and measured Supabase allocation are recorded
 in [the mobile resume release handover](releases/MOBILE_RESUME_CAPACITY_2026-12-07.md).
-Staging generation `20261207-mobile-resume-staging-2` bypasses the disposable
-workspace snapshot whenever the current owner's durable or volatile outbox
-contains work, or its stored queue cannot be read safely. This check runs
-before and after the IndexedDB read. Recovery retains its exact full-server
-baseline and all existing stale-write guards; cache normalization cannot
-quarantine a valid historical edit solely because a signed photo URL differs.
-The same follow-up distinguishes a fetched item revision zero from missing
-metadata. Existing zero rows use their unchanged SQL CAS guard; only new
-outbox entries with matching owner, month and full baseline proof may recover
-from zero. Old unmarked zero entries and archived recovery records are not
-blindly replayed. The release handover records the read-only staging trace,
-revision aggregates and synthetic guard tests.
+[PR #122](https://github.com/RETRADE-UK/RETRADE-STAGING/pull/122) completed all
+checks and Pages deployment. It bypasses the disposable workspace snapshot
+when the current owner's durable or volatile outbox is nonempty or unreadable,
+and distinguishes a fetched revision zero from missing metadata for the
+existing SQL CAS guard.
+
+The new `20261207-mobile-resume-staging-3` follow-up is pending its own checks
+and deployment. The revision owner now captures immutable confirmed zero-row
+JSON and server month during hydration. Outbox `baseRevisionJson` carries this
+proof separately from the existing business merge baseline. Both production
+recovery owners use a one-use successful-load context captured before startup
+repairs, with owner, session, generation and workspace fences. Counted and
+uncounted normalizers retain their existing accounting and persistence rules;
+they no longer invalidate a legitimate zero-base edit. Unknown/stale proof
+preserves the queue, while changed server data and legacy unmarked entries
+retain the conservative stale-write guards.
+
+The read cache now uses lossless-only Format 2. A historical image value that
+would require removal makes the snapshot ineligible, and existing Format 1
+snapshots are invalidated. This protects edits created both before a cache
+read and after restoring one. Cache eviction never removes the durable outbox.
+Actual producer-to-cold-start and rebase regressions cover the complete recovery
+ordering, rather than only the comparison helper.
+
+Final staging core inventory is **1,425,552 raw bytes / 385,334 gzip bytes**.
+The approved transfer ceiling increases narrowly from 1,425,000 to 1,430,000
+raw bytes for the confirmed-baseline safety helpers; view ownership and all
+behavior assertions remain intact. The release handover retains the measured
+capacity findings, prior deployed release evidence and validation limits.
 
 The earlier optimisation baseline follows.
 

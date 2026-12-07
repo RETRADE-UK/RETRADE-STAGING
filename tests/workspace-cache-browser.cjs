@@ -68,6 +68,10 @@ const collections=()=>Array.from({length:12},(_,i)=>({data:[{id:'row-'+i,user_id
     await write();await patch({savedAt:Date.now()-24*60*60*1000-2000});assert.equal(await read(),null,'Expired snapshot misses');
     await write();await patch({savedAt:Date.now()+60*1000});assert.equal(await read(),null,'A future timestamp cannot bypass expiry');
     await write();await patch({format:999});assert.equal(await read(),null,'Unknown format is discarded');
+    await page.evaluate(()=>localStorage.setItem('retrade_outbox_v1_one','{"synthetic-pending":true}'));
+    await write();await patch({format:1});assert.equal(await read(),null,'Earlier potentially lossy snapshots are invalidated');
+    assert.equal(await raw(),null,'Format upgrades remove only the disposable snapshot');
+    assert.equal(await page.evaluate(()=>localStorage.getItem('retrade_outbox_v1_one')),'{"synthetic-pending":true}','Cache format invalidation never removes pending work');
     await write();await patch({json:'{broken',bytes:7});assert.equal(await read(),null,'Corrupt data cannot hydrate');
     await write();await patch({bytes:-1});assert.equal(await read(),null,'Invalid size metadata is rejected');
 
@@ -94,11 +98,11 @@ const collections=()=>Array.from({length:12},(_,i)=>({data:[{id:'row-'+i,user_id
     const withPhoto=collections();
     withPhoto[8].data[0].before_snapshot={item:{photoPath:'one/item/photo.webp',photo:'https://synthetic.invalid/storage/v1/object/sign/photos/test?token=synthetic',salePrice:120,notes:'keep'}};
     const originalPhoto=withPhoto[8].data[0].before_snapshot.item.photo;
-    assert.equal(await write(withPhoto),true,'A recoverable historical image does not disable workspace caching');
-    const photoRead=await read();
-    assert.deepEqual(photoRead[8].data[0].before_snapshot.item,{photoPath:'one/item/photo.webp',photo:null,salePrice:120,notes:'keep'});
+    await clear();
+    assert.equal(await write(withPhoto),false,'A durable image path cannot justify a lossy historical write baseline');
+    assert.equal(await read(),null);assert.equal(await raw(),null,'History needing photo removal is read from the server instead');
     assert.equal(withPhoto[8].data[0].before_snapshot.item.photo,originalPhoto,'The server response and live history stay untouched');
-    assert.equal((await raw()).json.includes('/storage/v1/object/sign/'),false,'No signed capability is persisted');
+    assert.equal(await write(),true);
     const forgedPhoto=JSON.stringify(withPhoto);await patch({json:forgedPhoto,bytes:Buffer.byteLength(forgedPhoto)});
     assert.equal(await read(),null,'Read validation rejects an unexpected stored signed URL even with a recoverable path');
     await clear();
