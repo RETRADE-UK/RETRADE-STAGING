@@ -25,7 +25,8 @@ async function select(page){
 (async()=>{
  const browser=await (isWebkit?webkit:chromium).launch({headless:true,...(!isWebkit&&process.env.CHROMIUM_EXECUTABLE?{executablePath:process.env.CHROMIUM_EXECUTABLE}:{}),args:isWebkit?[]:['--no-sandbox']});
  try{for(const width of [320,390,1440]){
-  const {page,context,errors}=await open(browser,{signedIn:true,mobile:width<600});await settled(page);await page.setViewportSize({width,height:900});await seed(page);
+  // Match the historical listing day while real maintenance timers keep running.
+  const {page,context,errors}=await open(browser,{signedIn:true,mobile:width<600,fixedTime:new Date('2026-10-16T12:00:00Z')});await settled(page);await page.setViewportSize({width,height:900});await seed(page);
   assert(await page.evaluate(()=>_bulkListSnapshot({id:'legacy'})===_bulkListSnapshot({id:'legacy',refreshHistory:[]})),'Empty legacy history initialisation is not a user edit');
   assert(await page.evaluate(()=>_bulkListSnapshot({id:'legacy'})!==_bulkListSnapshot({id:'legacy',refreshHistory:[{date:'2026-10-01',cost:5}]})),'Real history changes still cancel a review');
   const original=await page.evaluate(()=>JSON.stringify(DB));
