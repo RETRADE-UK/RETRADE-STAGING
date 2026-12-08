@@ -76,6 +76,15 @@ async function action(page,name){
    await action(page,'undo');await page.evaluate(()=>{DB['OCT-26'][0].salePrice=111;void runSelectionAction('month','undo');});
    await page.locator('#confirm-ok').click();await page.waitForFunction(()=>!_selectionActionPending);
    assert.equal(await page.evaluate(()=>DB['OCT-26'][0].state),'sold');assert.equal(await page.evaluate(()=>DB['OCT-26'][0].salePrice),111);
+   // The prior case deliberately leaves a stale sale event; isolate reconciliation eligibility.
+   await seed(page);await page.locator('#p-monthly .select-toggle').click();await row(page,'a').locator('input').check();
+   assert.deepEqual(await page.evaluate(()=>_selectedMonthEvents().map(e=>e.item.id)),['a'],'Reconciliation fixture selects only the fresh sale');
+   assert(!await page.locator('[data-month-action="undo"]').first().isDisabled(),'Fresh unrelated sale is eligible before adding reconciliation history');
+   const legacyHistory=await page.evaluate(()=>{_saleReconciliations=[{id:'legacy',targetSaleItemId:'other-a',attachedItemId:'other-b',priorAllocation:{},resultingAllocation:{}}];const before=JSON.stringify([DB,_saleReconciliations]);renderMonth();return before;});
+   assert(!await page.locator('[data-month-action="undo"]').first().isDisabled(),'Empty legacy allocation cannot block or crash an unrelated sale');
+   assert.equal(await page.evaluate(()=>JSON.stringify([DB,_saleReconciliations])),legacyHistory);
+   await page.evaluate(()=>{_saleReconciliations[0].resultingAllocation=[{itemId:'a',amount:0}];_refreshMonthSelection();});
+   assert(await page.locator('[data-month-action="undo"]').first().isDisabled(),'Canonical zero-share allocation still protects its sale member');
    await page.evaluate(()=>{_saleReconciliations=[{id:'reconciled',targetSaleItemId:'a',attachedItemId:'b'}];_refreshMonthSelection();});
    assert(await page.locator('[data-month-action="undo"]').first().isDisabled(),'Reconciled sales require individual review');
    // Copying multiple appearances of one item creates one fresh inventory record.

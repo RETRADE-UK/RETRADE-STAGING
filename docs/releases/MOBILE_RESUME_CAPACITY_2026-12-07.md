@@ -2,9 +2,34 @@
 
 ## Scope and release state
 
-This handover covers the mobile resume/cache release for staging and production, plus the completed **staging-only** database compaction. Final release status, exact-head checks and deployment evidence are recorded in [staging PR #123](https://github.com/RETRADE-UK/RETRADE-STAGING/pull/123) and [production PR #127](https://github.com/RETRADE-UK/RETRADE/pull/127). [Staging PR #121](https://github.com/RETRADE-UK/RETRADE-STAGING/pull/121) and the zero-revision follow-up [PR #122](https://github.com/RETRADE-UK/RETRADE-STAGING/pull/122) completed their required checks and Pages deployments. Staging generation `20261207-mobile-resume-staging-3` adds the confirmed-baseline recovery and lossless-cache corrections below. Earlier green results do not validate later source or workflow changes.
+This handover covers the mobile resume/cache release for staging and production, plus the completed **staging-only** database compaction. The verified staging-3 baseline, exact-head checks and deployment evidence are recorded in [staging PR #123](https://github.com/RETRADE-UK/RETRADE-STAGING/pull/123); production work is recorded in [PR #127](https://github.com/RETRADE-UK/RETRADE/pull/127). [Staging PR #121](https://github.com/RETRADE-UK/RETRADE-STAGING/pull/121) and the zero-revision follow-up [PR #122](https://github.com/RETRADE-UK/RETRADE-STAGING/pull/122) also completed their required checks and Pages deployments. The staging-4 runtime follow-up below handles a separately exposed legacy reconciliation shape. Each later source or workflow change requires its own checks and deployment.
 
-The database maintenance preserved customer records and retained scheduler history. This release introduces no customer-data deletion, schema migration, RLS change, paid subscription, or additional Supabase project. The production database was inspected read-only.
+The database maintenance preserved customer records and retained scheduler history. There is no customer-data deletion, RLS change, paid subscription or additional Supabase project. The later staging runtime follow-up adds two nullable columns already present in production, as documented below; it does not backfill or rewrite business rows. The production database was inspected read-only.
+
+## Measured cold-reopen verification — 19:23 UTC
+
+The deployed `20261207-mobile-resume-staging-3` build was verified using the
+existing signed-in browser profile after the staging schema alignment. The
+two retained item changes recovered and the UI displayed **Synced** at
+19:23:02 UTC. Aggregate gateway logs confirmed two successful item PATCHes
+and no application API errors during recovery.
+
+| Fresh-document window (UTC) | Full reads across all 12 cached collections | Other cached-table reads | Clock checks | Schema checks | Mutations / API errors |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 19:23:16.070–19:23:31.429 | 0 | 0 | 2 | 1 | 0 / 0 |
+| 19:23:31.429–19:23:39.000 | 0 | 0 | 2 | 1 | 0 / 0 |
+
+Both reopenings restored Reports & Data and remained synced. All observed
+requests returned HTTP 200. This is direct evidence that the persistent
+workspace snapshot avoided full collection downloads after a fresh document,
+not an inference from the sync badge. It measures request counts, not response
+bytes, billing-period egress, or physical iPhone/Android startup time.
+
+The later allocation-reader guard leaves this cache implementation unchanged.
+Its final hosted checks, publication and Stock-screen observations remain
+separate release gates, recorded in
+[staging PR #124](https://github.com/RETRADE-UK/RETRADE-STAGING/pull/124) and
+[production PR #127](https://github.com/RETRADE-UK/RETRADE/pull/127).
 
 ## App behavior and ownership
 
@@ -130,6 +155,53 @@ the image version together. This staging-only workflow correction requires
 a fresh complete CI run on its own head and the normal post-merge verification
 and Pages deployment; use PR #123 for those final results. Production source
 and its successful CI are unchanged by this setup repair.
+
+### Staging-4 runtime follow-up: legacy reconciliation allocation
+
+PR #123 merged as `3a7c9ad0b8b3c478dfd9d9dd1f7bd0d1c97d7c77`. Its required
+post-merge workflow `47894291389` passed safety, Chromium and WebKit verification,
+then completed the actual Pages deployment. Runtime verification at 19:13:52 UTC
+confirmed staging-3. Opening Stock then exposed an existing consumer mismatch:
+two guards called `.some()` on `resultingAllocation`, but the staging seed
+`20261016160315_staging_rolling_test_account.sql` writes `{}` for both prior and
+resulting allocations. Aggregate-only inspection confirmed all 26 staging
+reconciliation rows used that empty-object shape. The cloud loader preserved
+the data correctly; this is not a cache serialization change.
+
+One shared read-only `_saleReconciliationReason(itemId)` now serves Stock
+purchase splitting and bulk sale changes. An empty object is the documented
+legacy no-extra-allocation value; current arrays of item/amount entries retain
+their meaning. Attached items, target sale items and allocation members remain
+protected, including zero-share members. Unsupported nonempty shapes and
+malformed members return a review reason instead of throwing or treating the
+record as absent. Raw reconciliation JSON, amounts, mappers and pending edits
+are unchanged. No migration or cleanup of these allocation records is needed.
+
+The actual-owner Node regression first reproduced the exact runtime TypeError
+and now passes. It also executes the real reconciliation producer, verifies
+unrelated stock/sales remain usable, blocks unsafe members/unknown shapes, and
+checks financial JSON and mapping preservation. Existing Stock and sale-selection
+browser suites include the legacy object fixture. The generation is
+`20261207-mobile-resume-staging-4`; core measures **1,426,585 raw bytes /
+385,642 gzip bytes**, below the unchanged 1,430,000-byte ceiling.
+
+The same runtime observation separately found two item PATCH requests returning
+`PGRST204`: staging lacked the already-written nullable
+`arrangement_model_override` and `partner_agreed_amount` fields that exist in
+production. The staging-only alignment was applied at **19:21:32 UTC** and is
+recorded in
+[`20261207192132_staging_item_partner_columns.sql`](../../supabase/migrations/20261207192132_staging_item_partner_columns.sql).
+It adds nullable text/numeric columns and the same arrangement-model constraint
+as production, with no defaults or backfill. Verification at **19:21:40 UTC**
+confirmed their definitions and unchanged counts of **3,153 items, 364 parts,
+728 returns and 26 reconciliations**. Item RLS, policy definitions and trigger
+signatures remained unchanged. Production was not modified.
+
+The application guard does not remove financial fields from write payloads,
+clear the outbox or replay archived work. The reload made the twelve full
+collection reads once and did not repeat the former revision/item/parts/returns
+conflict-read loop. Final browser and server-log verification must distinguish
+the shape fix from the separately completed schema alignment.
 
 ## Supabase findings and completed intervention
 

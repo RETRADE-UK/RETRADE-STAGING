@@ -14204,6 +14204,30 @@ function _monthEventKey(ev){
 function _monthEventSelected(ev){return !!(ev&&ev.item&&(SELECTED_ITEMS.has(_monthEventKey(ev))||SELECTED_ITEMS.has(ev.item.id)));}
 function _selectedMonthEvents(){return (window.__monthItems||[]).filter(_monthEventSelected);}
 function _saleBulkUndoReason(ev){return _saleChangeReason(ev,'undo');}
+function _saleReconciliationReason(itemId){
+  const review='A saved sale reconciliation needs review before changing sale or purchase history.';
+  const linked='Reconciled sales must be reviewed on the item or order page.';
+  const records=typeof _saleReconciliations==='undefined'?[]:_saleReconciliations;
+  if(records==null)return '';
+  if(!Array.isArray(records))return review;
+  for(const r of records){
+    if(!r||typeof r!=='object'||Array.isArray(r))return review;
+    if(r.attachedItemId===itemId||r.targetSaleItemId===itemId)return linked;
+    const allocation=r.resultingAllocation;
+    if(allocation==null)continue;
+    // The staging seed stores {} for no extra allocations. Preserve that raw
+    // history; only the reader accepts it alongside the UI producer's array.
+    if(!Array.isArray(allocation)){
+      if(Object.prototype.toString.call(allocation)==='[object Object]'&&!Object.keys(allocation).length)continue;
+      return review;
+    }
+    for(const a of allocation){
+      if(!a||typeof a!=='object'||Array.isArray(a)||typeof a.itemId!=='string'||!a.itemId.trim())return review;
+      if(a.itemId===itemId)return linked;
+    }
+  }
+  return '';
+}
 function _saleChangeReason(ev,action,allowedBundle){
   if(!ev||ev.isReturnAdjustment)return 'Refunds and returns must be reviewed on the item page.';
   const rec=_findItemRecordById(ev.item.id),i=rec&&rec.item,n=Number(ev.sale)||1;
@@ -14211,7 +14235,7 @@ function _saleChangeReason(ev,action,allowedBundle){
   const cycle=_saleCycleSnapshot(i,n);
   if(_activeJobLotMembership(i.id)||(action==='undo'?_itemHasGroupedSale(i):cycle&&cycle.bundleId&&cycle.bundleId!==allowedBundle))return 'Manage grouped sales from their order page.';
   if(action!=='undo'&&(i.refreshHistory||[]).some(h=>Number(h.saleNo||1)===n&&(h.type==='verified_sale_fees'||(h.type==='verified_cash_events'&&h.mode==='replace'&&h.status==='active'))))return 'This sale is linked to a verified marketplace statement.';
-  if((_saleReconciliations||[]).some(function(r){return r.attachedItemId===i.id||r.targetSaleItemId===i.id||(r.resultingAllocation||[]).some(function(a){return a.itemId===i.id;});}))return 'Reconciled sales must be reviewed on the item or order page.';
+  const reconciliationReason=_saleReconciliationReason(i.id);if(reconciliationReason)return reconciliationReason;
   if((action==='undo'||_fixedAccountAmount(i)==null)&&(i.accountSettled||_hasSettlementHistoryForItem(i.id)))return 'Review the recorded partner allocation or payment on the item page first.';
   if(i.scrappedAt||i.isReturned)return 'Returned or archived items must be reviewed on the item page.';
   const current=i.resaleSalePrice&&i.resaleDateSold?_currentResaleSaleNo(i):i.dateSold?1:0;
