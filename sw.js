@@ -1,4 +1,5 @@
 /* Versioned static cache. Business and API requests use the network directly. */
+/* Monitor feed pagination release: 20261209-monitor-batches-staging-1. */
 importScripts('./config/assets.js');
 const ASSETS=self.RT_ASSETS;
 const BUILD=ASSETS.build;
