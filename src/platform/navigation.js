@@ -59,7 +59,17 @@
     '#p-search .rt-results-search input{flex:1 1 0;width:0;min-width:0;min-height:44px;box-sizing:border-box;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text);font:inherit;font-size:16px;line-height:1.4;-webkit-appearance:none;appearance:none}',
     '#p-search .rt-results-search input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}',
     '#p-search .rt-results-search button{flex:0 0 auto;min-height:44px;box-sizing:border-box;padding:10px 14px;font-size:14px;white-space:nowrap}',
-    '#p-search .rt-results-search-empty{padding:20px 24px 0}'
+    '#p-search .rt-results-search-empty{padding:20px 24px 0}',
+    '#p-search .rt-search-tools{display:flex;align-items:end;flex-wrap:wrap;gap:10px;margin:0 0 16px;min-width:0}',
+    '#p-search .rt-search-tools label{display:flex;flex:1 1 145px;max-width:240px;min-width:0;flex-direction:column;gap:5px;font-size:12px;font-weight:600;color:var(--muted)}',
+    '#p-search .rt-search-tools select{width:100%;min-width:0;min-height:44px;box-sizing:border-box;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text);padding:9px 10px;font:inherit;font-size:16px}',
+    '#p-search .rt-search-tools select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}',
+    '#p-search .rt-search-matchcount{margin-left:auto;font-size:12px;color:var(--muted);padding:0 0 10px}',
+    '#p-search .rt-search-filter-empty{padding:40px 20px;text-align:center;color:var(--muted);font-size:14px}',
+    '#p-search .rt-search-filter-empty button{display:block;margin:12px auto 0;min-height:42px}',
+    '.rt .search-group-link{display:inline-flex;align-items:center;max-width:100%;width:auto;box-sizing:border-box;white-space:normal;line-height:1.3;text-align:left;cursor:pointer;border:1px solid var(--border);font-size:11px}',
+    '.rt .search-group-link:focus-visible{outline:2px solid var(--accent);outline-offset:2px}',
+    '@media(max-width:480px){#p-search .rt-search-tools{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}#p-search .rt-search-tools label{width:100%;max-width:none}#p-search .rt-search-matchcount{grid-column:1/-1;margin:0;padding:0}}'
   ].join('\n');
   document.head.appendChild(style);
 
