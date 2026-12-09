@@ -5,6 +5,7 @@ const useWebkit = process.argv.includes('--webkit');
 const { open, settled } = require("../startup-browser.cjs");
 const checkFreshness = require("./freshness-browser.cjs");
 const checkDemo = require("./demo-browser.cjs");
+const checkBatches = require("./batch-browser.cjs");
 (async () => {
   const { preset } = await import(
     "../../worker/monitors/src/service-validation.mjs"
@@ -490,6 +491,7 @@ const checkDemo = require("./demo-browser.cjs");
       await context.close();
       await checkFreshness(browser, mobile);
       await checkDemo(browser, mobile);
+      await checkBatches(browser, mobile);
       console.log(
         "Monitor browser " +
           (mobile ? "mobile" : "desktop") +
