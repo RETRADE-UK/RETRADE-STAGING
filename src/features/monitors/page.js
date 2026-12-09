@@ -100,6 +100,13 @@
     var resaleStorageKey = "retrade:monitor-resale-scenario:v1:" + (window.RT_ASSETS && window.RT_ASSETS.environment || "staging") + ":" + ctx.userId;
     var resaleScenario = "standard";
     try { if (localStorage.getItem(resaleStorageKey) === "feeFree") resaleScenario = "feeFree"; } catch (_) { /* Estimates work without device storage. */ }
+    // A per-device preference only; it never changes monitoring cadence or server storage.
+    var batchStorageKey = "retrade:monitor-batch-size:v1:" + (window.RT_ASSETS && window.RT_ASSETS.environment || "staging") + ":" + ctx.userId;
+    var batchSize = 20;
+    try {
+      var storedBatchSize = Number(localStorage.getItem(batchStorageKey));
+      if ([20, 40, 60].includes(storedBatchSize)) batchSize = storedBatchSize;
+    } catch (_) { /* A missing storage permission must not block browsing. */ }
     var root = ctx.root,
       api = RT_MONITOR_CLOUD.create(ctx.client, ctx.userId),
       alive = true,
@@ -115,6 +122,7 @@
       lastFeed = null,
       preview = false,
       historyRows = [], historyCursor = null, historyExpanded = false, historyFilter = "all", historyQuery = "", historyToken = 0,
+      visibleLimit = batchSize,
       newFindsAvailable = false, historyHeadRows = [],
       feedModeApplied = null,
       sharedAlertSerial = 0, sharedDeviceSerial = 0, sharedAlertsBusy = false,
@@ -261,6 +269,13 @@
     filterSummary.after(resaleControls);
     resaleControls.querySelector('select').value = resaleScenario;
     finds.prepend(toolbar);
+    var feedMeta = document.createElement("div"); feedMeta.className = "monitor-feed-meta";
+    $(".monitor-feed-note").before(feedMeta);
+    feedMeta.appendChild($(".monitor-feed-note"));
+    var batchControl = document.createElement("label"); batchControl.className = "monitor-batch-control";
+    batchControl.innerHTML = 'Listings per batch <select class="monitor-batch-size" aria-label="Listings per batch"><option value="20">20</option><option value="40">40</option><option value="60">60</option></select>';
+    batchControl.querySelector("select").value = String(batchSize);
+    feedMeta.appendChild(batchControl);
     var sharedAlerts = document.createElement("section");
     sharedAlerts.className = "monitor-card monitor-shared-alerts"; sharedAlerts.hidden = true;
     sharedAlerts.setAttribute("aria-label", "Shared listing alerts");
@@ -336,6 +351,7 @@
     }
     function applyViewFilters(next, updateDraft) {
       viewFilters = next;
+      visibleLimit = batchSize;
       try { localStorage.setItem(viewStorageKey, JSON.stringify(viewFilters)); } catch (_) { /* Filters still work for this visit. */ }
       preview = false; $('[data-action="preview"]').textContent = 'Preview example cards';
       syncViewControls(updateDraft === undefined ? true : updateDraft); updateNewFindsForView(); renderHistory();
@@ -344,12 +360,29 @@
     $(".monitor-feed").setAttribute("tabindex", "-1");
     var retention = document.createElement("p"); retention.className = "monitor-meta";
     retention.textContent = "Listings kept for 7 days.";
-    $(".monitor-feed-note").after(retention);
+    feedMeta.after(retention);
     var tools = document.createElement("details"); tools.className = "monitor-tools";
     tools.innerHTML = "<summary>Examples &amp; Discord comparison</summary><p>Testing tools only. These do not connect a listing source.</p>";
     tools.appendChild(finds.querySelector(".monitor-section-title")); tools.querySelector("h2").remove();
     tools.appendChild($(".monitor-comparison")); connection.appendChild(tools);
-    var more = document.createElement("button"); more.className = "btn btn-secondary monitor-load-more"; more.dataset.action = "more"; more.textContent = "Load older finds"; more.hidden = true; finds.appendChild(more);
+    var more = document.createElement("button"); more.className = "btn btn-secondary monitor-load-more";
+    more.dataset.action = "more"; more.textContent = "Load older finds"; more.hidden = true;
+    $(".monitor-feed").after(more);
+    // Intersection-based loading keeps DOM/render work bounded. Never scan Vinted
+    // or request older saved pages simply because the feed was opened.
+    var autoMoreBusy = false;
+    var moreObserver = typeof window.IntersectionObserver === "function" ? new IntersectionObserver(function(entries) {
+      if (!entries.some(function(entry) { return entry.isIntersecting; }) || autoMoreBusy ||
+          !alive || !data || preview || document.hidden || finds.hidden || more.hidden || historyRequests) return;
+      // Short, heavily filtered lists must not trigger a chain of empty pages.
+      if (viewFilter.apply(historyRows, viewFilters, Date.now()).length < Math.min(batchSize, 20)) return;
+      autoMoreBusy = true; more.disabled = true;
+      showMoreFinds().catch(function(error) { if (alive) message(error.message, true); }).finally(function() {
+        autoMoreBusy = false;
+        if (alive) more.disabled = false;
+      });
+    }, {rootMargin:"0px 0px 320px 0px"}) : null;
+    if (moreObserver) moreObserver.observe(more);
     function isDemoFeed() {
       return !!(data && data.anonymous === true && data.demoFeed && data.demoFeed.enabled === true && data.demoFeed.readOnly === true);
     }
@@ -541,7 +574,7 @@
     }
     function clearFeed() {
       ++feedToken; ++historyToken;
-      historyRows = []; historyCursor = null; historyExpanded = false;
+      historyRows = []; historyCursor = null; historyExpanded = false; visibleLimit = batchSize;
       historyHeadRows = [];
       setNewFindsAvailable(false);
       lastFeed = null;
@@ -915,23 +948,48 @@
       if (!alive || token !== historyToken || id !== selected || preview) return null;
       var matches = result.rows.filter(function(row) { return row.result && row.result.status === "match"; });
       historyRows = more ? historyRows.concat(matches) : matches;
-      historyExpanded = !!more;
+      if (!more) visibleLimit = batchSize;
+      historyExpanded = !!more || visibleLimit > batchSize;
       if (!more) { historyHeadRows = []; setNewFindsAvailable(false); }
       historyCursor = result.nextCursor;
       historyRows.forEach(function(row) { if(row.listing.captureMode === "session_check" && (!sampleObservedAt || Date.parse(row.observed_at) > Date.parse(sampleObservedAt))) sampleObservedAt = row.observed_at; });
       controls();
       updateNewFindsForView(); renderHistory();
+      // The 60-card preference can require a second existing 50-row history page.
+      // This is a read of saved finds, not a new marketplace scan.
+      if (!more && batchSize === 60 && historyRows.length < batchSize && historyCursor) return loadHistory(true);
       return token;
+    }
+    async function showMoreFinds() {
+      if (!alive || !data || !selected || preview || historyRequests) return;
+      var matching = viewFilter.apply(historyRows, viewFilters, Date.now());
+      if (matching.length <= visibleLimit && !historyCursor) return;
+      var oldLimit = visibleLimit;
+      visibleLimit += batchSize;
+      historyExpanded = true;
+      if (matching.length < visibleLimit && historyCursor) {
+        more.disabled = true;
+        more.textContent = 'Loading older finds…';
+        try { await loadHistory(true); }
+        catch (error) { visibleLimit = oldLimit; renderHistory(); throw error; }
+        finally { if (alive) more.disabled = false; }
+      } else {
+        renderHistory();
+      }
     }
     function renderHistory() {
       if (!alive || preview || !data) return;
-      var now = Date.now(), visibleRows = viewFilter.apply(historyRows, viewFilters, now);
+      var now = Date.now(), matchingRows = viewFilter.apply(historyRows, viewFilters, now);
+      var visibleRows = matchingRows.slice(0, visibleLimit);
       syncViewControls(false);
       $(".monitor-feed-note").textContent = 'Showing ' + visibleRows.length + ' of ' + historyRows.length + ' loaded finds' +
         (historyQuery ? ' for “' + historyQuery + '”' : '') +
-        (historyCursor ? '. Load older finds to include more listings in these filters.' : '.') +
+        (matchingRows.length > visibleLimit ? '. More matching finds are ready below.' :
+          historyCursor ? '. Scroll or load older finds to check more listings.' : '.') +
         (isDemoFeed() ? ' Shared staging preview.' : ' Current monitor rules.');
-      $('[data-action="more"]').hidden = !historyCursor;
+      var hasLocalMore = matchingRows.length > visibleLimit;
+      more.hidden = !hasLocalMore && !historyCursor;
+      more.textContent = hasLocalMore ? 'Show ' + Math.min(batchSize, matchingRows.length - visibleLimit) + ' more finds' : 'Load older finds';
       var signature = JSON.stringify([selected, historyFilter, viewFilters, resaleScenario, visibleRows,
         visibleRows.map(function(row) { return resaleGuideIsStale(row.resaleGuide, now); }), !!historyCursor, historyRows.length]);
       if (signature === lastFeed) return;
@@ -1666,7 +1724,7 @@
           applyViewFilters(viewFilter.defaults());
           if (reloadHistory) { clearFeed(); await loadHistory(false); }
         }
-        if (action === "more") await loadHistory(true);
+        if (action === "more") await showMoreFinds();
         if (action === "new-finds") {
           var findsMonitor = selected;
           var committedHistory = await loadHistory(false);
@@ -1679,8 +1737,15 @@
             await api.request("itemState", {id:selected,listingId:item.listing.id,
               saved:action === "save-item" ? !item.saved : undefined,
               read:action === "save-item" ? undefined : action === "view-item" ? true : !item.read_at});
-            await loadHistory(false);
-            if (actionNumber === actionSerial) message(action === "save-item" ? (item.saved ? "Removed from your RETRADE saved list." : "Saved in RETRADE. Vinted favourites are unchanged.") : "Read status updated.");
+            // Keep the expanded feed and scroll position when saving or reading.
+            // The server write succeeded; avoid discarding older loaded pages.
+            var wasSaved = !!item.saved;
+            if (action === "save-item") item.saved = !wasSaved;
+            else item.read_at = (action === "view-item" || !item.read_at) ? new Date().toISOString() : null;
+            if ((historyFilter === "saved" && !item.saved) || (historyFilter === "new" && item.read_at))
+              historyRows = historyRows.filter(function(row) { return row !== item; });
+            updateNewFindsForView(); renderHistory();
+            if (actionNumber === actionSerial) message(action === "save-item" ? (wasSaved ? "Removed from your RETRADE saved list." : "Saved in RETRADE. Vinted favourites are unchanged.") : "Read status updated.");
           }
         }
         if (action === "preview") { showSection("finds"); await examples(); }
@@ -1730,6 +1795,19 @@
       if (!data || isDemoFeed()) return;
       select(event.target.value); controls(); connectionControls();
       try {await loadHistory(false);} catch(e) {message(e.message,true);}
+    };
+    $('.monitor-batch-size').onchange = async function() {
+      if (!alive) return;
+      var next = Number(this.value);
+      if (![20, 40, 60].includes(next)) return;
+      batchSize = next; visibleLimit = next;
+      try { localStorage.setItem(batchStorageKey, String(next)); } catch (_) { /* This visit still uses the selected size. */ }
+      if (data && !preview) {
+        renderHistory();
+        if (batchSize === 60 && historyRows.length < batchSize && historyCursor && !historyRequests) {
+          try { await loadHistory(true); } catch (error) { if (alive) message(error.message, true); }
+        }
+      }
     };
     $('.monitor-brand-picker').onchange = function(event) {
       if (!data || !alive) return;
@@ -1802,6 +1880,7 @@
       ++sharedAlertSerial; ++sharedDeviceSerial;
       ++personalPushSerial; ++personalDeviceSerial;
       api.close();
+      if (moreObserver) moreObserver.disconnect();
       clearInterval(timer);
       clearInterval(connectionTimer);
       document.removeEventListener("visibilitychange", refreshWhenVisible);
