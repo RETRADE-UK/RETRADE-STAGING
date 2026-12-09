@@ -89,6 +89,11 @@ module.exports = async function checkBatches(browser, mobile) {
     assert.equal(count(),2);
     assert.equal(await root.locator('.monitor-listing').first().getAttribute('data-listing'),'990000');
 
+    // The button stays available for users with auto-loading disabled.
+    await root.locator('[data-action="more"]').click();
+    await page.waitForFunction(()=>document.querySelectorAll('#p-monitors .monitor-listing').length===80);
+    assert.equal(count(),2,'Manual Show more uses already-loaded finds before asking the server');
+
     // Choosing 40 is immediate, saved on this device and still paginates.
     await root.locator('.monitor-batch-size').selectOption('40');
     assert.equal(await listings.count(),40);
