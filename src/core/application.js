@@ -6498,34 +6498,7 @@ function showSearchHistoryDropdown(){
   dd.classList.add('open');
 }
 
-function searchAllItems(q){
-  const terms=q.toLowerCase().trim().split(/\s+/).filter(Boolean);
-  if(!terms.length)return[];
-  const results=[];
-  allDBKeys().forEach(k=>{
-    (DB[k]||[]).forEach(i=>{
-      const haystack=[
-        (i.item||'').toLowerCase(),
-        (i.category||'').toLowerCase(),
-        (i.gid||'').toLowerCase(),
-        (i.source||'').toLowerCase(),
-        (i.notes||'').toLowerCase()
-      ].join(' ');
-      if(terms.every(t=>haystack.includes(t))){
-        results.push({...i,month:k});
-      }
-    });
-  });
-  // Sort: active first, then sold, then returned
-  const order={listed:0,sold:1,returned:2};
-  results.sort((a,b)=>{
-    const sa=a.isReturned?'returned':a.resaleSalePrice?'resold':a.dateSold?'sold':'listed';
-    const sb=b.isReturned?'returned':b.resaleSalePrice?'resold':b.dateSold?'sold':'listed';
-    return (order[sa]??1)-(order[sb]??1);
-  });
-  return results;
-}
-
+// Search ranking and display-only status resolution live in the critical navigation layer.
 function highlightMatch(text,q){
   if(!text||!q.trim())return esc(text||'');
   const terms=q.trim().split(/\s+/).filter(Boolean);
@@ -6562,9 +6535,9 @@ function showSearchDropdown(q){
     return;
   }
   const rows=shown.map((i,idx)=>{
-    const status=i.scrappedAt?(i.scrapReason==='donated'?'donated':'scrapped'):i.isReturned?'returned':i.resaleSalePrice?'resold':i.dateSold?'sold':i.condition==='spares'?'spares':'active';
+    const status=_searchBadgeClass(i);
     const catGlyph=catIcon(i.category,18);
-    const price=i.salePrice?fmt(i.salePrice):'—';
+    const price=i._searchLot?'—':i.salePrice?fmt(i.salePrice):'—';
     return`<div class="search-result" data-idx="${idx}" onclick="selectSearchResult(${idx})" onmouseenter="setSearchActive(${idx})">
       <div class="sr-icon">${catGlyph}</div>
       <div class="sr-body">
@@ -6572,7 +6545,7 @@ function showSearchDropdown(q){
         <div class="sr-meta">
           ${i.category?`<span class="sr-cat">${esc(i.category)}</span>`:''}
           <span class="sr-month">${i.month}</span>
-          <span class="sr-status ${status}">${status}</span>
+          <span class="sr-status ${status}">${_searchStatusLabel(i)}</span>${_searchGroupBadge(i)}
         </div>
       </div>
       <div class="sr-price">${price}</div>
@@ -6641,13 +6614,14 @@ function handleMobileSearchInput(q){
   // Delegated click — avoids inline quoting issues with dynamic data
   _mobileSearchItems=results;
   resultsEl.innerHTML=results.map(function(item,idx){
-    const status=item.scrappedAt?(item.scrapReason==='donated'?'donated':'scrapped'):item.isReturned?'returned':item.resaleSalePrice?'resold':item.dateSold?'sold':item.state==='sourced'?'sourced':'listed';
+    const status=_searchBadgeClass(item),label=_searchStatusLabel(item);
+    const groupText=item._searchLot?' · '+esc(item._searchLot.name||'Job Lot'):(item._searchBundleId?' · Bundle sale':'');
     return '<div data-mob-idx="'+idx+'" style="display:flex;align-items:center;gap:10px;padding:11px 16px;'+(idx>0?'border-top:1px solid var(--border)':'')+';cursor:pointer;background:var(--surface);">'+
       '<div style="flex:1;min-width:0;">'+
         '<div style="font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+esc(item.item)+'</div>'+
-        '<div style="font-size:11px;color:var(--muted);">'+status+(item.salePrice?' · '+fmt(item.salePrice):'')+'</div>'+
+        '<div style="font-size:11px;color:var(--muted);">'+label+groupText+(!item._searchLot&&item.salePrice?' · '+fmt(item.salePrice):'')+'</div>'+
       '</div>'+
-      '<span class="item-badge '+status+'" style="flex-shrink:0">'+status+'</span>'+
+      '<span class="item-badge '+status+'" style="flex-shrink:0">'+label+'</span>'+
     '</div>';
   }).join('');
   resultsEl.onclick=function(e){
@@ -6790,17 +6764,24 @@ function openSearchPage(q){
 function renderSearchResults(q){
   // q may be passed directly or read from the input
   if(q===undefined)q=document.getElementById('global-search').value.trim();
+  if(q!==_searchCurrentQuery){_searchCurrentQuery=q;_searchResultsStatus='all';_searchResultsSort='relevance';}
   if(q)_lastSearchQuery=q; // persist so back-nav can restore
   const page=document.getElementById('p-search');
   if(!q){page.innerHTML='<div style="padding:40px;text-align:center;color:var(--muted)">No search query</div>';return;}
-  const results=searchAllItems(q);
+  const allResults=searchAllItems(q,{sort:_searchResultsSort});
+  const results=allResults.filter(function(i){return _searchMatchesStatus(i,_searchResultsStatus);});
   const total=results.length;
+  const statuses=[['all','All statuses'],['listed','Listed'],['sourced','Unlisted'],['sold','Sold'],['returned','Returned'],['bundle','In a bundle'],['disposed','Disposed']];
+  const statusOptions=statuses.map(function(o){
+    const n=allResults.filter(function(i){return _searchMatchesStatus(i,o[0]);}).length;
+    return '<option value="'+o[0]+'"'+(o[0]===_searchResultsStatus?' selected':'')+'>'+o[1]+' ('+n+')</option>';
+  }).join('');
   const soldItems=results.filter(i=>(i.dateSold||i.resaleSalePrice)&&!i.isReturned);
   const totalRevenue=soldItems.reduce((s,i)=>s+calcItemRevenue(i),0);
   const totalProfit=soldItems.reduce((s,i)=>s+calcGrossProfit(i),0);
 
   const rows=results.map(i=>{
-    const status=i.scrappedAt?(i.scrapReason==='donated'?'donated':'scrapped'):i.isReturned?'returned':i.resaleSalePrice?'resold':i.dateSold?'sold':i.condition==='spares'?'spares':'listed';
+    const status=_searchBadgeClass(i);
     const profit=(i.dateSold||i.resaleSalePrice)&&!i.isReturned?calcGrossProfit(i):null;
     const margin=calcMargin(i);
     const catGlyph=catIcon(i.category,16);
@@ -6808,17 +6789,18 @@ function renderSearchResults(q){
       <div class="item-main">
         <div class="item-header">
           <div class="item-name">${catGlyph} ${esc(i.item)}</div>
-          <div class="item-badge ${status}">${status}</div>
+          <div class="item-badge ${status}">${_searchStatusLabel(i)}</div>
+          ${_searchGroupBadge(i)}
           ${i.gid?`<div style="font-size:12px;color:var(--muted);font-family:monospace">${i.gid}</div>`:''}
         </div>
         <div class="item-meta">
-          <div class="item-meta-item">${icon('calendar',12)} ${i.dateListed||'—'}</div>
+          <div class="item-meta-item">${icon('calendar',12)} ${(i._searchLot?(i._searchLot.dateListed||i._searchLot.dateCreated):(status==='sourced'?i.dateSourced:i.dateListed))||'—'}</div>
           ${i.dateSold?`<div class="item-meta-item" style="color:var(--green)"><svg width="14" height="14" viewBox="0 0 15 15" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M8.5 1.5h4a1 1 0 011 1v4a.5.5 0 01-.15.35l-6 6a1 1 0 01-1.41 0l-4-4a1 1 0 010-1.41l6-6A.5.5 0 018.5 1.5z" stroke="var(--green)" stroke-width="1.3" stroke-linejoin="round"/><circle cx="11" cy="4" r="0.8" fill="var(--green)"/></svg> ${i.dateSold}</div>`:''}
           <div class="item-meta-item">${icon('calendar',12)} ${i.month}</div>
           ${i.category?`<div class="item-meta-item">${catIcon(i.category,12)} ${esc(i.category)}</div>`:''}
         </div>
         <div class="item-meta">
-          <div class="item-meta-item">£${fmt(i.salePrice).replace("£","")}</div>
+          <div class="item-meta-item">${i._searchLot?'Included in '+fmt(_jobLotAskingPrice(i._searchLot))+' job lot':fmt(i.salePrice)}</div>
           ${profit!==null?`<div class="item-meta-item" style="color:var(--green);font-weight:600">Profit: ${fmt(profit)}</div>`:''}
           ${margin!==null?`<div class="item-meta-item" style="color:var(--muted);font-size:12px">Margin: ${margin.toFixed(1)}%</div>`:''}
         </div>
@@ -6845,10 +6827,29 @@ function renderSearchResults(q){
         <strong style="color:var(--text)">${total}</strong> item${total!==1?'s':''} matching <strong style="color:var(--accent)">"${esc(q)}"</strong>
         ${soldItems.length>0?` · <strong style="color:var(--green)">${soldItems.length} sold</strong> · Total revenue: <strong data-testid="search-total-revenue" style="color:var(--text)">${fmt(totalRevenue)}</strong> · Total profit: <strong style="color:var(--green)">${fmt(totalProfit)}</strong>`:''}
       </div>
+      <div class="rt-search-tools" data-testid="search-results-controls">
+        <label for="search-status-filter">Status
+          <select id="search-status-filter" aria-label="Filter search by status" onchange="setSearchResultsOption('status',this.value)">${statusOptions}</select>
+        </label>
+        <label for="search-sort">Sort
+          <select id="search-sort" aria-label="Sort search results" onchange="setSearchResultsOption('sort',this.value)">
+            <option value="relevance"${_searchResultsSort==='relevance'?' selected':''}>Most relevant</option>
+            <option value="recent"${_searchResultsSort==='recent'?' selected':''}>Newest first</option>
+          </select>
+        </label>
+        <span class="rt-search-matchcount">${total===allResults.length?total+' results':total+' of '+allResults.length+' results'}</span>
+      </div>
     </div>
     <div style="border-top:1px solid var(--border)">
-      ${total>0?rows:noResults}
+      ${total>0?rows:(allResults.length?'<div class="rt-search-filter-empty">No items with this status. <button class="btn btn-secondary" onclick="setSearchResultsOption(\'status\',\'all\')">Show all results</button></div>':noResults)}
     </div>`;
+}
+
+function setSearchResultsOption(kind,value){
+  if(kind==='status'&&['all','listed','sourced','sold','returned','bundle','disposed'].includes(value))_searchResultsStatus=value;
+  else if(kind==='sort'&&['relevance','recent'].includes(value))_searchResultsSort=value;
+  else return;
+  renderSearchResults(_searchCurrentQuery||_lastSearchQuery);
 }
 
 function exitSearchPage(){
