@@ -12,7 +12,7 @@ Search-only UI correction, staged in PR #126. No data migration, mutation, synch
 - Desktop dropdown and mobile quick search share the status resolver. Results remain display-only copies. Matched item details and existing Job Lot/order screens remain the destination.
 
 ## Runtime/caching
-Changed `src/core/application.js` and `src/platform/navigation.js`, both versioned under `RT_ASSETS.build`. The build identifier in `config/assets.js` was advanced to `20261209-search-joblot-staging-1` so installed PWAs fetch the corrected core and navigation layer as one generation. `sw.js` continues to retain one previous cache generation while allowing already-open tabs to finish.
+Core result rendering remains in `src/core/application.js`; the shared search index/status resolver and lightweight controls live in the existing critical `src/platform/navigation.js`, keeping the core under its transfer-size budget. Both files are versioned under `RT_ASSETS.build`. The build identifier in `config/assets.js` was advanced to `20261209-search-joblot-staging-1` so installed PWAs fetch the corrected core and navigation layer as one generation. `sw.js` continues to retain one previous cache generation while allowing already-open tabs to finish.
 
 ## Verification
 Synthetic `tests/search-revenue-browser.cjs` covers sourced children inside a listed Job Lot, parent links, sold sale bundles, status filters, ranking, newest ordering, mobile quick results and 320/390/1440 px viewport overflow. Run the repository CI (check, build, browser and compatibility jobs) before merging to staging. Verify the Pages deployment and installed-app reload, then promote to production through a separate reviewed release.
