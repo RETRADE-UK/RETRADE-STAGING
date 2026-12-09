@@ -57,8 +57,13 @@ module.exports = async function checkBatches(browser, mobile) {
       // Trigger intersection explicitly: browser test does not rely on scroll
       // position, which differs between mobile and desktop test runners.
       window.IntersectionObserver=class {
-        constructor(callback){this.callback=callback;window.__batchObserver=this;}
-        observe(target){this.target=target;}
+        constructor(callback){this.callback=callback;}
+        observe(target){
+          this.target=target;
+          if(target.matches && target.matches('.monitor-load-more'))window.__batchObserver=this;
+        }
+        unobserve() {}
+        takeRecords(){return [];}
         disconnect(){this.disconnected=true;}
         trigger(){this.callback([{isIntersecting:true,target:this.target}]);}
       };
