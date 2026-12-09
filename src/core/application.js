@@ -6950,7 +6950,7 @@ function renderSearchResults(q){
       </div>
     </div>
     <div style="border-top:1px solid var(--border)">
-      ${total>0?rows:(allResults.length?'<div class="rt-search-filter-empty">No items with this status. <button class="btn btn-secondary" onclick="setSearchResultsOption(\\'status\\',\\'all\\')">Show all results</button></div>':noResults)}
+      ${total>0?rows:(allResults.length?'<div class="rt-search-filter-empty">No items with this status. <button class="btn btn-secondary" onclick="setSearchResultsOption(\'status\',\'all\')">Show all results</button></div>':noResults)}
     </div>`;
 }
 
