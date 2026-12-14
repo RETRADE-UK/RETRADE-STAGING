@@ -52,3 +52,25 @@ FROM pg_constraint
 WHERE conrelid = 'public.items'::regclass
   AND conname = 'items_arrangement_model_override_check';
 ```
+
+## Partner account terms on staging
+
+`20261214193610_staging_account_partner_columns.sql` adds the nullable
+account terms without inferring payments or changing prior records. The
+production fields already exist. Do not replay this staging migration on live.
+Rollback the client independently, keeping the fields and any new values.
+
+Run `node tests/db/account-terms.cjs` for the isolated policy and DDL test.
+For hosted verification, check that both rules are validated and the fields
+are nullable text without defaults.
+
+```sql
+SELECT column_name, data_type, is_nullable, column_default
+FROM information_schema.columns
+WHERE table_schema = 'public' AND table_name = 'accounts'
+  AND column_name IN ('arrangement_model','payment_timing');
+
+SELECT conname, convalidated, pg_get_constraintdef(oid)
+FROM pg_constraint WHERE conrelid = 'public.accounts'::regclass
+  AND conname IN ('accounts_arrangement_model_check','accounts_payment_timing_check');
+```
