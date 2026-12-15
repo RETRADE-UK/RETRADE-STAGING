@@ -301,7 +301,7 @@ window.__rtRegisterView("sales", {
     const chevronRot=isCollapsed?'-90deg':'0deg';
     const borderCol='var(--border)';
     const labelCol=isCurrentFY?'var(--accent)':'var(--text)';
-    const currentBadge=isCurrentFY?'<span class="fy-current-badge" style="font-size:10px;font-weight:700;background:var(--accent);color:#000;border-radius:4px;padding:2px 7px;letter-spacing:0.5px;flex-shrink:0;">CURRENT</span>':'';
+    const currentBadge=isCurrentFY?'<span class="fy-current-badge" style="font-size:10px;font-weight:700;background:var(--brand-fill);color:var(--on-brand);border-radius:4px;padding:2px 7px;letter-spacing:0.5px;flex-shrink:0;">CURRENT</span>':'';
     const netMarginSpan=fyNetMargin!==null?'<span data-fy-net-margin style="color:var(--text-secondary)" title="Net profit divided by net revenue, after refunds and all costs">'+fyNetMargin.toFixed(1)+'% net margin</span>':'';
 
     let gridHTML='';

@@ -1,7 +1,7 @@
 /* Runtime asset contract. Ordered classic scripts: do not alphabetise.
  * Shared by the browser loader, service worker and validation tools. */
 globalThis.RT_ASSETS = Object.freeze({
-  "build": "20261215-auth-home-staging-1",
+  "build": "20261215-unified-brand-1-staging",
   "environment": "staging",
   "entry": [
     "src/platform/local-recovery.js",
@@ -77,6 +77,7 @@ globalThis.RT_ASSETS = Object.freeze({
   "bindings": [
     "src/platform/staging-binding.js"
   ],
+  "fonts": ["assets/brand/inter-latin-400-normal.woff2", "assets/brand/inter-latin-600-normal.woff2", "assets/brand/inter-latin-700-normal.woff2", "assets/brand/inter-latin-800-normal.woff2", "assets/brand/inter-latin-900-normal.woff2", "assets/brand/Inter-OFL.txt"],
   "styles": [
     "assets/styles/application.css",
     "assets/styles/loading.css",
@@ -86,7 +87,8 @@ globalThis.RT_ASSETS = Object.freeze({
     "assets/styles/sales.css",
     "assets/styles/responsive.css",
     "assets/styles/workspaces.css",
-    "assets/styles/monitors.css"
+    "assets/styles/monitors.css",
+    "assets/styles/brand.css"
   ],
   "reportLibraries": {
     "excel": "assets/vendor/sheetjs-0.20.3/xlsx.full.min.js",

@@ -41,7 +41,11 @@ const pages = {
   }
 };
 const routes = Object.keys(pages);
-const siteAssets = `<link rel="stylesheet" href="/assets/landing/site.css?v=20261203-brand-logo">
+const { assets } = require('../../scripts/assets.cjs');
+const siteAssets = `<link rel="preload" href="/assets/brand/inter-latin-900-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/assets/styles/brand.css?v=${assets.build}">
+  <link rel="stylesheet" href="/assets/landing/open.css?v=${assets.build}">
+  <link rel="stylesheet" href="/assets/landing/site.css?v=${assets.build}">
   <script defer src="/assets/landing/site-nav.js?v=20261126"></script>`;
 const homepage = '/';
 const primary = [
@@ -50,13 +54,15 @@ const primary = [
   ['Help', '/help/']
 ];
 
+// Read the app's actual shield once at build time, without shipping the shell.
+const shell = fs.readFileSync(path.resolve(__dirname, '../../index.html'), 'utf8');
+const mark = shell.match(/<symbol id="rt-mark" viewBox="([^"]+)">([\s\S]+?)<\/symbol>/);
+if (!mark) throw new Error('Missing RETRADE app shield');
+
 function brand() {
-  // Two clipped views of the original artwork retain the exact shield and
-  // lettering. The title crop stops above the tagline; no font redraw is used.
-  const artwork = '<image href="/assets/brand/pdf-logo-dark-v1.png" width="6118" height="1795" />';
   return `<a class="logo" href="/" aria-label="RETRADE homepage">
-    <svg class="brand-symbol" viewBox="0 0 1650 1795" width="1650" height="1795" overflow="hidden" aria-hidden="true" focusable="false">${artwork}</svg>
-    <svg class="brand-wordmark" viewBox="1650 300 4468 750" width="4468" height="750" overflow="hidden" aria-hidden="true" focusable="false">${artwork}</svg>
+    <svg class="rt-brand-shield" width="24" height="27" viewBox="${mark[1]}" aria-hidden="true" focusable="false">${mark[2]}</svg>
+    <span class="rt-brand-word">RE<span class="rt-word-accent">TRADE</span></span>
   </a>`;
 }
 
@@ -70,7 +76,7 @@ function header(current) {
     <div class="nav-inner wrap">
       ${brand()}
       <nav class="site-primary" aria-label="Main navigation">${menu}</nav>
-      <div class="header-links site-account"><a href="/login/">Log in</a><a class="header-cta" href="/signup/">Sign up free</a></div>
+      <div class="header-links site-account"><a href="/login/">Log in</a><a class="header-cta" href="/signup/" aria-label="Sign up free"><span>Sign up<span class="signup-detail"> free</span></span></a></div>
       <details class="compact-menu">
         <summary aria-label="Site menu"><span class="menu-icon" aria-hidden="true"></span></summary>
         <nav aria-label="Site menu">${menu}<a href="/contact/"${current === '/contact/' ? ' aria-current="page"' : ''}>Contact</a></nav>
@@ -146,17 +152,16 @@ function renderPage(route, production) {
   const origin = siteOrigin(production);
   const canonical = origin + url;
   const robots = production ? `<link rel="canonical" href="${canonical}">` : '<meta name="robots" content="noindex,nofollow">';
-  const extraCss = page.style ? `<link rel="stylesheet" href="/assets/landing/${page.style}.css?v=20261203-brand">` : '';
+  const extraCss = page.style ? `<link rel="stylesheet" href="/assets/landing/${page.style}.css?v=${assets.build}">` : '';
   return `<!doctype html>
 <html lang="en-GB">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#0b111c">
+  <meta name="theme-color" content="#0C1220">
   ${robots}
   ${pageMetadata(page, url, origin)}
   <link rel="icon" href="/assets/icons/app-32.png">
-  <link rel="stylesheet" href="/assets/landing/open.css?v=20261203-brand-logo">
   ${siteAssets}
   ${extraCss}
 </head>
@@ -170,4 +175,4 @@ function renderPage(route, production) {
 `;
 }
 
-module.exports = { routes, renderLanding, renderPage, siteOrigin };
+module.exports = { routes, renderLanding, renderPage, siteOrigin, brand };

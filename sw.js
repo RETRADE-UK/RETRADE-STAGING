@@ -1,5 +1,5 @@
 /* Versioned static cache. Business and API requests use the network directly. */
-/* Signed-out navigation release: 20261215-auth-home-staging-1. */
+/* Shared RETRADE brand release: 20261215-unified-brand-1-staging. */
 importScripts('./config/assets.js');
 const ASSETS=self.RT_ASSETS;
 const BUILD=ASSETS.build;
@@ -7,7 +7,7 @@ const CACHE_PREFIX='retrade-static-';
 const CACHE_NAME=CACHE_PREFIX+BUILD;
 const SCRIPTS=['app.js','config/assets.js'].concat(ASSETS.entry,ASSETS.bindings,[ASSETS.launch,ASSETS.core],ASSETS.critical,ASSETS.deferred,ASSETS.lazy);
 const SHELL=['index.html','dashboard/index.html','manifest.webmanifest'].concat(ASSETS.styles,ASSETS.icons);
-const STATIC_SET=new Set(SCRIPTS.concat(SHELL,ASSETS.launchImages,ASSETS.images||[],Object.values(ASSETS.reportLibraries||{})));
+const STATIC_SET=new Set(SCRIPTS.concat(SHELL,ASSETS.fonts,ASSETS.launchImages,ASSETS.images||[],Object.values(ASSETS.reportLibraries||{})));
 const VERSIONED_SET=new Set(SCRIPTS.concat(ASSETS.styles));
 const PUBLIC_PAGES=new Set(ASSETS.publicPages.concat('landing1'));
 const PUBLIC_ASSETS=new Set(ASSETS.landing);

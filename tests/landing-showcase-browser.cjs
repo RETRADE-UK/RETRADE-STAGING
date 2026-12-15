@@ -16,7 +16,7 @@ const engineName = isWebKit ? 'webkit' : 'chromium';
 const pageNames = ['Dashboard', 'Sales', 'Stock', 'Expenses'];
 const types = {
   '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css',
-  '.webp': 'image/webp', '.svg': 'image/svg+xml', '.png': 'image/png'
+  '.woff2': 'font/woff2', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.png': 'image/png'
 };
 
 async function withPage(browser, options, check) {
@@ -130,7 +130,25 @@ async function checkPresentation(page, requests, width) {
   assert.match(await heading.innerText(), /We track the margins/);
   assert.equal(await page.locator('a[href*="/landing2/"]').count(), 0);
   assert.doesNotMatch(await page.locator('body').innerText(), /interactive tour|track your flips across|try the dashboard|from the first haul to the books/i);
-  await waitForExample(page, 'Dashboard');
+  const dashboardFrame = await waitForExample(page, 'Dashboard');
+  for (const surface of [page, dashboardFrame]) {
+    const result = await surface.evaluate(async () => {
+      const [inter] = await document.fonts.load('800 17px Inter', '£123');
+      const probe = document.createElement('span');
+      probe.style.color = 'var(--brand)';
+      document.body.append(probe);
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return [inter?.status, color];
+    });
+    assert.deepEqual(result, ['loaded', 'rgb(242, 179, 61)'], 'The example must share the actual website font and gold');
+  }
+  const colors = await page.evaluate(() => [
+    getComputedStyle(document.querySelector('.hero h1 em')).color,
+    getComputedStyle(document.querySelector('.hero .cta')).backgroundColor,
+    getComputedStyle(document.querySelector('.workspace-nav [aria-selected="true"]')).color
+  ]);
+  assert.deepEqual(colors, Array(3).fill('rgb(242, 179, 61)'));
   const demo = page.getByRole('region', { name: 'Interactive demo with sample data' });
   assert.doesNotMatch(await demo.innerText(), /interactive demo|sample data/i);
   const tabs = demo.getByRole('tablist', { name: 'Demo pages' }).getByRole('tab');

@@ -1,0 +1,114 @@
+/* RETRADE website, examples and workspace. Keep presentation roles shared.
+   Inter Latin, @fontsource/inter 5.3.2 (SIL OFL 1.1). Use explicit weights
+   so browsers without variable glyph rendering keep the same wordmark. */
+@font-face {
+  font-family: Inter;
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../brand/inter-latin-400-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: Inter;
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("../brand/inter-latin-600-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: Inter;
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("../brand/inter-latin-700-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: Inter;
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url("../brand/inter-latin-800-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: Inter;
+  font-style: normal;
+  font-weight: 900;
+  font-display: swap;
+  src: url("../brand/inter-latin-900-normal.woff2") format("woff2");
+}
+:root {
+  --font-body: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: var(--font-body);
+  --font-mono: var(--font-body); /* Money uses tabular figures, without a slashed zero. */
+
+  --brand-fill: #F2B33D;
+  --brand-hover: #F8C254;
+  --brand-press: #DDA022;
+  --brand-navy: #0C1220;
+  --on-brand: var(--brand-navy);
+  --brand-rule: color-mix(in srgb, var(--brand-fill) 42%, transparent);
+  --brand-radius: 10px;
+  --brand-gap: 9px;
+  --brand-type: 900 17px/1 var(--font-body);
+  --brand-skew: skewX(-10.7deg);
+}
+
+/* The public site and authentication stay dark even if the workspace is light. */
+:root, #auth-overlay {
+  --brand: var(--brand-fill);
+  --surface-0: var(--brand-navy);
+  --surface-1: #131A2A;
+  --surface-2: #1A2236;
+  --text-primary: #F2F2EE;
+  --text-secondary: #B5BFD0;
+  --text-tertiary: #99A9BF;
+  --border: #232B40;
+  --border-strong: #36405A;
+}
+:root[data-theme="light"], .rt[data-theme="light"] {
+  --brand: var(--brand-navy);
+  --text-tertiary: #585C56;
+}
+
+/* Alias the earlier controls to the same roles as current components. */
+:root, :root[data-theme], .rt[data-theme], #auth-overlay {
+  --warn: var(--brand);
+  --accent: var(--brand);
+  --border2: var(--border-strong);
+  --accent-hover: var(--brand-hover);
+  --accent-dim: color-mix(in srgb, var(--brand-fill) 12%, transparent);
+  --bg: var(--surface-0);
+  --surface: var(--surface-1);
+  --surface2: var(--surface-2);
+  --text: var(--text-primary);
+  --muted: var(--text-tertiary);
+}
+body, button, input, select, textarea { font-family: var(--font-body); }
+body { -webkit-font-smoothing: antialiased; font-feature-settings: "cv11" 1, "ss01" 1; }
+/* The artwork stays gold in both themes. Only the R and RE follow the text. */
+.rt-word-accent { color: var(--brand-fill); }
+.rt-brand-shield { --brand: var(--brand-fill); }
+:root[data-theme="light"] .rt .bnt.on::before {
+  content: ""; position: absolute; top: 0; left: 50%; transform: translateX(-50%);
+  width: 26px; height: 3px; border-radius: 0 0 3px 3px; background: var(--brand-fill);
+}
+
+/* Same horizontal lockup in public navigation, footer and all three app headers. */
+.rt-brand-word {
+  display: inline-block;
+  font: var(--brand-type);
+  letter-spacing: -.01em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--text-primary);
+  transform: var(--brand-skew);
+}
+.rt-brand-shield { display: block; width: 24px; height: 27px; flex: none; }
+.rt .btn-primary, #auth-overlay button[type="submit"] {
+  background: var(--brand-fill);
+  color: var(--on-brand);
+  border-radius: var(--brand-radius);
+  font-weight: 700;
+}
+.rt .btn-primary:hover, #auth-overlay button[type="submit"]:hover { background: var(--brand-hover); }
+.rt .btn-primary:active, #auth-overlay button[type="submit"]:active { background: var(--brand-press); }
