@@ -84,7 +84,7 @@ window.__rtRegisterView("accounts", {
   };
   const _selCheckbox=function(isSel){
     return '<div style="flex-shrink:0;width:20px;height:20px;border-radius:4px;border:1.5px solid '
-      +(isSel?'var(--accent)':'var(--border)')+';background:'+(isSel?'var(--accent)':'transparent')
+      +(isSel?'var(--brand-fill)':'var(--border)')+';background:'+(isSel?'var(--brand-fill)':'transparent')
       +';display:flex;align-items:center;justify-content:center;margin-right:8px;">'
       +(isSel?'<svg width="12" height="12" viewBox="0 0 12 12"><path d="M2 6l3 3 5-5" stroke="#000" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg>':'')
       +'</div>';

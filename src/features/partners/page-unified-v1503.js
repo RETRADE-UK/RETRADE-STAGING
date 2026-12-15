@@ -38,7 +38,7 @@
       #p-item .rt-partner-v1503-settings{width:38px;height:38px;padding:0!important;display:inline-flex!important;align-items:center;justify-content:center;flex:0 0 38px;}\
       #p-item .rt-partner-v1503-actions{display:flex;align-items:center;gap:9px;margin:0 0 14px;}\
       #p-item .rt-partner-v1503-actions .btn{min-height:42px;padding:0 15px;font-size:12.5px;font-weight:750;}\
-      #p-item .rt-partner-v1503-actions .rt-partner-v1503-add{background:var(--accent);border-color:var(--accent);color:var(--accent-text,#17130a);}\
+      #p-item .rt-partner-v1503-actions .rt-partner-v1503-add{background:var(--brand-fill);border-color:var(--brand-fill);color:var(--on-brand);}\
       #p-item .rt-partner-v1503-hidden-action{display:none!important;}\
       .rt-partner-v1503-choice{display:flex;width:100%;align-items:center;gap:11px;padding:12px;border:1px solid var(--border);border-radius:11px;background:var(--surface);color:var(--text);text-align:left;cursor:pointer;margin:0 0 8px;}\
       .rt-partner-v1503-choice:hover{background:var(--surface2);}\

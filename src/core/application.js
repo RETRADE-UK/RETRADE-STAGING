@@ -10680,7 +10680,7 @@ function withdrawToSourced(m, id){
         <div style="display:flex;gap:10px;justify-content:flex-end">
           <button class="btn btn-secondary" onclick="closeWithdrawModal()" style="min-width:80px">Cancel</button>
           <button class="btn btn-primary" onclick="confirmWithdrawToSourced('${srcMonth}','${id}')"
-                  style="min-width:80px;background:var(--accent)">Unlist</button>
+                  style="min-width:80px">Unlist</button>
         </div>
       </div>
     </div>`;
@@ -10829,7 +10829,7 @@ function formHTML(){
       <div id="qa-mode-toggle" style="display:flex;gap:8px;margin-bottom:10px">
         <button type="button" id="qa-mode-simple"
           onclick="qaSetDeliveryMode('simple')"
-          style="flex:1;padding:8px 12px;font-size:13px;font-weight:600;border:1px solid var(--accent);border-radius:8px;cursor:pointer;background:var(--accent);color:#000;transition:all 0.15s">
+          style="flex:1;padding:8px 12px;font-size:13px;font-weight:600;border:1px solid var(--brand-fill);border-radius:8px;cursor:pointer;background:var(--brand-fill);color:var(--on-brand);transition:all 0.15s">
           Simple Delivery
         </button>
         <button type="button" id="qa-mode-custom"
@@ -10977,13 +10977,13 @@ function _refreshQuickAddDelivery(){
     // eBay Biz: always custom, never show Simple Delivery
     if(simplePanel)simplePanel.style.display='none';
     if(simpleBtn){simpleBtn.style.background='var(--surface2)';simpleBtn.style.color='var(--text-secondary)';simpleBtn.style.borderColor='var(--border)';}
-    if(customBtn){customBtn.style.background='var(--accent)';customBtn.style.color='#000';customBtn.style.borderColor='var(--accent)';}
+    if(customBtn){customBtn.style.background='var(--brand-fill)';customBtn.style.color='var(--on-brand)';customBtn.style.borderColor='var(--brand-fill)';}
     if(customPanel)customPanel.style.display='';
   } else {
     // Non-eBay: always use custom delivery fields (no Simple Delivery option).
     if(simplePanel)simplePanel.style.display='none';
     if(simpleBtn){simpleBtn.style.background='var(--surface2)';simpleBtn.style.color='var(--text-secondary)';simpleBtn.style.borderColor='var(--border)';}
-    if(customBtn){customBtn.style.background='var(--accent)';customBtn.style.color='#000';customBtn.style.borderColor='var(--accent)';}
+    if(customBtn){customBtn.style.background='var(--brand-fill)';customBtn.style.color='var(--on-brand)';customBtn.style.borderColor='var(--brand-fill)';}
     // Vinted: buyer pays postage, hide custom shipping fields entirely
     if(customPanel)customPanel.style.display=isVinted?'none':'';
   }
@@ -11053,12 +11053,12 @@ function qaSetDeliveryMode(mode){
   const packagingGroup=document.getElementById('qa-packaging-group');
   if(!simpleBtn)return;
   const isSimple=mode==='simple';
-  simpleBtn.style.background=isSimple?'var(--accent)':'var(--surface2)';
-  simpleBtn.style.color=isSimple?'#000':'var(--text-secondary)';
-  simpleBtn.style.borderColor=isSimple?'var(--accent)':'var(--border)';
-  customBtn.style.background=isSimple?'var(--surface2)':'var(--accent)';
-  customBtn.style.color=isSimple?'var(--text-secondary)':'#000';
-  customBtn.style.borderColor=isSimple?'var(--border)':'var(--accent)';
+  simpleBtn.style.background=isSimple?'var(--brand-fill)':'var(--surface2)';
+  simpleBtn.style.color=isSimple?'var(--on-brand)':'var(--text-secondary)';
+  simpleBtn.style.borderColor=isSimple?'var(--brand-fill)':'var(--border)';
+  customBtn.style.background=isSimple?'var(--surface2)':'var(--brand-fill)';
+  customBtn.style.color=isSimple?'var(--text-secondary)':'var(--on-brand)';
+  customBtn.style.borderColor=isSimple?'var(--border)':'var(--brand-fill)';
   simplePanel.style.display=isSimple?'':'none';
   customPanel.style.display=isSimple?'none':'';
   // Packaging cost is not applicable for Simple Delivery (covered by eBay's service)
@@ -18086,7 +18086,7 @@ function runIntegrityCheck(){
       s+='</div>';
       item.issues.forEach(function(f){
         s+='<div style="display:flex;gap:8px;align-items:flex-start;margin-bottom:6px;padding:8px 10px;background:var(--surface);border-radius:7px;border:1px solid var(--border);">';
-        s+='<span style="font-size:11px;font-weight:700;padding:2px 6px;border-radius:4px;background:'+(severity==='error'?'var(--red)':'var(--accent)')+';color:#fff;flex-shrink:0;margin-top:1px;">'+(severity==='error'?'ERR':'WARN')+'</span>';
+        s+='<span style="font-size:11px;font-weight:700;padding:2px 6px;border-radius:4px;background:'+(severity==='error'?'var(--red)':'var(--brand-fill)')+';color:'+(severity==='error'?'#fff':'var(--on-brand)')+';flex-shrink:0;margin-top:1px;">'+(severity==='error'?'ERR':'WARN')+'</span>';
         s+='<div><div style="font-size:13px;font-weight:600;color:var(--text);margin-bottom:2px;">'+f.label+'</div>';
         s+='<div style="font-size:12px;color:var(--text-secondary);line-height:1.5;">'+f.desc+'</div></div>';
         s+='</div>';
@@ -19106,11 +19106,11 @@ function editItem(m,id){
       <label>Delivery</label>
       <div id="edit-mode-toggle" style="display:${_editPlatForMode==='ebay'?'flex':'none'};gap:8px;margin-bottom:10px">
         <button type="button" id="edit-mode-simple" onclick="_editSetDelivery('simple')"
-          style="flex:1;padding:8px 12px;font-size:13px;font-weight:600;border-radius:8px;cursor:pointer;transition:all 0.15s;${_editPostMode==='simple'?'background:var(--accent);color:#000;border:1px solid var(--accent)':'background:var(--surface2);color:var(--text-secondary);border:1px solid var(--border)'}">
+          style="flex:1;padding:8px 12px;font-size:13px;font-weight:600;border-radius:8px;cursor:pointer;transition:all 0.15s;${_editPostMode==='simple'?'background:var(--brand-fill);color:var(--on-brand);border:1px solid var(--brand-fill)':'background:var(--surface2);color:var(--text-secondary);border:1px solid var(--border)'}">
           Simple Delivery
         </button>
         <button type="button" id="edit-mode-custom" onclick="_editSetDelivery('custom')"
-          style="flex:1;padding:8px 12px;font-size:13px;font-weight:600;border-radius:8px;cursor:pointer;transition:all 0.15s;${_editPostMode==='custom'?'background:var(--accent);color:#000;border:1px solid var(--accent)':'background:var(--surface2);color:var(--text-secondary);border:1px solid var(--border)'}">
+          style="flex:1;padding:8px 12px;font-size:13px;font-weight:600;border-radius:8px;cursor:pointer;transition:all 0.15s;${_editPostMode==='custom'?'background:var(--brand-fill);color:var(--on-brand);border:1px solid var(--brand-fill)':'background:var(--surface2);color:var(--text-secondary);border:1px solid var(--border)'}">
           Custom
         </button>
       </div>
@@ -19192,8 +19192,8 @@ function _editSetDelivery(mode){
   const cb=document.getElementById('edit-mode-custom');
   if(s)s.style.display=isSimple?'block':'none';
   if(c)c.style.display=isSimple?'none':'block';
-  if(sb){sb.style.background=isSimple?'var(--accent)':'var(--surface2)';sb.style.color=isSimple?'#000':'var(--text-secondary)';sb.style.borderColor=isSimple?'var(--accent)':'var(--border)';}
-  if(cb){cb.style.background=isSimple?'var(--surface2)':'var(--accent)';cb.style.color=isSimple?'var(--text-secondary)':'#000';cb.style.borderColor=isSimple?'var(--border)':'var(--accent)';}
+  if(sb){sb.style.background=isSimple?'var(--brand-fill)':'var(--surface2)';sb.style.color=isSimple?'var(--on-brand)':'var(--text-secondary)';sb.style.borderColor=isSimple?'var(--brand-fill)':'var(--border)';}
+  if(cb){cb.style.background=isSimple?'var(--surface2)':'var(--brand-fill)';cb.style.color=isSimple?'var(--text-secondary)':'var(--on-brand)';cb.style.borderColor=isSimple?'var(--border)':'var(--brand-fill)';}
 }
 
 function saveEdit(m,id){
@@ -19939,27 +19939,27 @@ function openRelist(m,id){
       <div style="font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:0.08em;margin-bottom:8px">Postage</div>
       <div style="display:flex;gap:6px;margin-bottom:10px">
         <button id="relist-post-simple" onclick="
-          document.getElementById('relist-post-simple').style.background='var(--accent)';
-          document.getElementById('relist-post-simple').style.color='#000';
-          document.getElementById('relist-post-simple').style.borderColor='var(--accent)';
+          document.getElementById('relist-post-simple').style.background='var(--brand-fill)';
+          document.getElementById('relist-post-simple').style.color='var(--on-brand)';
+          document.getElementById('relist-post-simple').style.borderColor='var(--brand-fill)';
           document.getElementById('relist-post-custom').style.background='var(--surface2)';
           document.getElementById('relist-post-custom').style.color='var(--text)';
           document.getElementById('relist-post-custom').style.borderColor='var(--border)';
           document.getElementById('relist-post-simple-fields').style.display='block';
           document.getElementById('relist-post-custom-fields').style.display='none';
           window._relistPostMode='simple';
-        " style="padding:7px 14px;border-radius:6px;border:2px solid ${postageMode==='simple'?'var(--accent)':'var(--border)'};background:${postageMode==='simple'?'var(--accent)':'var(--surface2)'};color:${postageMode==='simple'?'#000':'var(--text)'};font-weight:600;font-size:12px;cursor:pointer">Simple Delivery</button>
+        " style="padding:7px 14px;border-radius:6px;border:2px solid ${postageMode==='simple'?'var(--brand-fill)':'var(--border)'};background:${postageMode==='simple'?'var(--brand-fill)':'var(--surface2)'};color:${postageMode==='simple'?'var(--on-brand)':'var(--text)'};font-weight:600;font-size:12px;cursor:pointer">Simple Delivery</button>
         <button id="relist-post-custom" onclick="
-          document.getElementById('relist-post-custom').style.background='var(--accent)';
-          document.getElementById('relist-post-custom').style.color='#000';
-          document.getElementById('relist-post-custom').style.borderColor='var(--accent)';
+          document.getElementById('relist-post-custom').style.background='var(--brand-fill)';
+          document.getElementById('relist-post-custom').style.color='var(--on-brand)';
+          document.getElementById('relist-post-custom').style.borderColor='var(--brand-fill)';
           document.getElementById('relist-post-simple').style.background='var(--surface2)';
           document.getElementById('relist-post-simple').style.color='var(--text)';
           document.getElementById('relist-post-simple').style.borderColor='var(--border)';
           document.getElementById('relist-post-simple-fields').style.display='none';
           document.getElementById('relist-post-custom-fields').style.display='block';
           window._relistPostMode='custom';
-        " style="padding:7px 14px;border-radius:6px;border:2px solid ${postageMode==='custom'?'var(--accent)':'var(--border)'};background:${postageMode==='custom'?'var(--accent)':'var(--surface2)'};color:${postageMode==='custom'?'#000':'var(--text)'};font-weight:600;font-size:12px;cursor:pointer">Custom</button>
+        " style="padding:7px 14px;border-radius:6px;border:2px solid ${postageMode==='custom'?'var(--brand-fill)':'var(--border)'};background:${postageMode==='custom'?'var(--brand-fill)':'var(--surface2)'};color:${postageMode==='custom'?'var(--on-brand)':'var(--text)'};font-weight:600;font-size:12px;cursor:pointer">Custom</button>
       </div>
       <div id="relist-post-simple-fields" style="display:${postageMode==='simple'?'block':'none'};margin-bottom:16px">
         <div class="fg" style="margin-bottom:8px">

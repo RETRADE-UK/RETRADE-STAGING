@@ -521,7 +521,7 @@ nav:not(#bottom-nav){position:sticky;top:env(safe-area-inset-top,0px);z-index:20
 .qa-platform-row{display:flex;flex-wrap:wrap;gap:6px;}
 .qa-platform-pill{flex:0 0 auto;padding:7px 12px;border-radius:8px;border:1px solid var(--border);background:var(--surface2);color:var(--text-secondary);font-family:var(--font-body);font-size:12px;font-weight:600;cursor:pointer;transition:all 0.15s;letter-spacing:0;}
 .qa-platform-pill:hover{border-color:var(--accent);color:var(--text);}
-.qa-platform-pill.active{background:var(--brand-fill);color:var(--on-brand);border-color:var(--accent);}
+.qa-platform-pill.active{background:var(--brand-fill);color:var(--on-brand);border-color:var(--brand-fill);}
 /* D1.6 — coming-soon pills are now CLICKABLE (preview mode) but visually
    muted so the live default (eBay) reads as the recommended choice. When
    selected, the pill goes muted-active rather than full accent. */
@@ -573,7 +573,7 @@ select.bulk-ctrl{padding-right:26px;-webkit-appearance:none;appearance:none;back
 .ddwrap{position:relative;}
 .item-checkbox{display:flex;align-items:center;padding:0 6px;}
 .ddbtn{padding:8px 12px;background:var(--surface2);border:1px solid var(--border);border-radius:8px;cursor:pointer;font-size:14px;color:var(--text);transition:all 0.15s;display:flex;align-items:center;gap:6px;}
-.ddbtn:hover{border-color:var(--accent);background:var(--brand-fill);color:var(--on-brand);}
+.ddbtn:hover{border-color:var(--brand-fill);background:var(--brand-fill);color:var(--on-brand);}
 .ddmenu{display:none;position:absolute;top:calc(100% + 4px);right:0;min-width:180px;background:var(--surface);border:1px solid var(--border);border-radius:8px;box-shadow:0 4px 20px var(--shadow-md);z-index:400;overflow:hidden;}
 .ddwrap.open .ddmenu{display:none;}/* portal handles rendering */
 .ddmenu.up{top:auto;bottom:calc(100% + 4px);box-shadow:0 -4px 20px var(--shadow-md);}
@@ -646,7 +646,7 @@ select.bulk-ctrl{padding-right:26px;-webkit-appearance:none;appearance:none;back
 .return-type-btns,.rtype-btn{display:flex;gap:8px;flex-wrap:wrap;}
 .rtype-btn{padding:10px 16px;background:var(--surface2);border:1px solid var(--border);border-radius:8px;cursor:pointer;font-size:13px;font-weight:500;color:var(--text);transition:all 0.15s;}
 .rtype-btn:hover{border-color:var(--accent);}
-.rtype-btn.on{background:var(--brand-fill);color:var(--on-brand);border-color:var(--accent);}
+.rtype-btn.on{background:var(--brand-fill);color:var(--on-brand);border-color:var(--brand-fill);}
 .return-fields{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
 .return-log{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:14px;margin-top:12px;font-size:13px;line-height:1.6;}
 .return-log div{margin-bottom:8px;}

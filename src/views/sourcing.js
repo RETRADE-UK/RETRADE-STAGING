@@ -108,7 +108,7 @@ window.__rtRegisterView("sourcing", {
   const _runToolbar=runItems.length===0?'':(!RUN_SELECTION_MODE?'':(
     '<div class="list-toolbar" style="display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;">'
     +'<button class="sel-check" onclick="selectAllRunItems()" style="display:flex;align-items:center;gap:8px;background:none;border:none;cursor:pointer;padding:6px 8px;color:var(--text);">'
-      +'<span class="sel-check-box '+(RUN_SELECTED.size===runItems.length?'all':RUN_SELECTED.size>0?'some':'')+'" style="width:18px;height:18px;border:1.5px solid var(--border-strong);border-radius:4px;display:inline-flex;align-items:center;justify-content:center;background:'+(RUN_SELECTED.size===runItems.length?'var(--brand)':'transparent')+';color:'+(RUN_SELECTED.size===runItems.length?'#1a1205':'transparent')+';font-size:12px;font-weight:700;">'
+      +'<span class="sel-check-box '+(RUN_SELECTED.size===runItems.length?'all':RUN_SELECTED.size>0?'some':'')+'" style="width:18px;height:18px;border:1.5px solid var(--border-strong);border-radius:4px;display:inline-flex;align-items:center;justify-content:center;background:'+(RUN_SELECTED.size===runItems.length?'var(--brand-fill)':'transparent')+';color:'+(RUN_SELECTED.size===runItems.length?'var(--on-brand)':'transparent')+';font-size:12px;font-weight:700;">'
         +(RUN_SELECTED.size===runItems.length?'\u2713':RUN_SELECTED.size>0?'\u2212':'')
       +'</span>'
       +'<span style="color:'+(RUN_SELECTED.size>0?'var(--text)':'var(--text-secondary)')+';font-weight:600;font-size:13px;">'
@@ -358,7 +358,7 @@ window.__rtRegisterView("sourcing", {
         ?'toggleRunSelect(\''+qid+'\')'
         :'_openItemFromRun(\''+qm+'\',\''+qid+'\',\''+run.id+'\')';
       const _rdBox=RUN_SELECTION_MODE
-        ?'<span style="width:18px;height:18px;flex-shrink:0;border:1.5px solid '+(_rdSel?'var(--brand)':'var(--border-strong)')+';border-radius:4px;display:inline-flex;align-items:center;justify-content:center;background:'+(_rdSel?'var(--brand)':'transparent')+';color:'+(_rdSel?'#1a1205':'transparent')+';font-size:12px;font-weight:700;">\u2713</span>'
+        ?'<span style="width:18px;height:18px;flex-shrink:0;border:1.5px solid '+(_rdSel?'var(--brand-fill)':'var(--border-strong)')+';border-radius:4px;display:inline-flex;align-items:center;justify-content:center;background:'+(_rdSel?'var(--brand-fill)':'transparent')+';color:'+(_rdSel?'var(--on-brand)':'transparent')+';font-size:12px;font-weight:700;">\u2713</span>'
         :'';
       itemsHTML+='<div style="display:flex;align-items:center;gap:8px;padding:10px 14px;cursor:pointer;'+(_rdSel?'background:var(--accent-dim);':'')+(idx>0?'border-top:1px solid var(--border)':'')+'" onclick="'+_rdClick+'">'
         +_rdBox
@@ -380,7 +380,7 @@ window.__rtRegisterView("sourcing", {
   const _rdToolbar=(items.length===0||!RUN_SELECTION_MODE)?'':(
     '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;padding:8px 10px;background:var(--surface2);border:1px solid var(--border);border-radius:10px;">'
     +'<button onclick="selectAllRunItems()" style="display:flex;align-items:center;gap:8px;background:none;border:none;cursor:pointer;padding:4px 6px;color:var(--text);">'
-      +'<span style="width:18px;height:18px;border:1.5px solid var(--border-strong);border-radius:4px;display:inline-flex;align-items:center;justify-content:center;background:'+(_rdSelCount===items.length?'var(--brand)':'transparent')+';color:'+(_rdSelCount===items.length?'#1a1205':'transparent')+';font-size:12px;font-weight:700;">'
+      +'<span style="width:18px;height:18px;border:1.5px solid var(--border-strong);border-radius:4px;display:inline-flex;align-items:center;justify-content:center;background:'+(_rdSelCount===items.length?'var(--brand-fill)':'transparent')+';color:'+(_rdSelCount===items.length?'var(--on-brand)':'transparent')+';font-size:12px;font-weight:700;">'
         +(_rdSelCount===items.length?'\u2713':_rdSelCount>0?'\u2212':'')
       +'</span>'
       +'<span style="color:'+(_rdSelCount>0?'var(--text)':'var(--text-secondary)')+';font-weight:600;font-size:13px;">'
