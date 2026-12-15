@@ -185,7 +185,7 @@ function installFixture(fixture) {
   window.__landingCaptureFixture = fixture;
   window.__landingCaptureLocalSaves = 0;
   SUMMARY_PERIOD = '30d';
-  loadFromSupabase = async function () {
+  loadFromSupabase = async function (options = {}) {
     DB = JSON.parse(JSON.stringify(fixture.db));
     DB._userOwned = true;
     _previewMode = true;
@@ -195,6 +195,8 @@ function installFixture(fixture) {
     _jobLots = [];
     _jobLotItems = [];
     _saleReconciliations = [];
+    // Match the app's startup handshake after the synthetic workspace is ready.
+    if (options.onCommit) options.onCommit();
   };
   _hydrateUserSettings = async function () {};
   _startRealtimeSync = async function () {};

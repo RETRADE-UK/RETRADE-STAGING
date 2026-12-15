@@ -719,7 +719,7 @@ select[id^="edit-shipping-policy"]{text-align:center;text-align-last:center;}
 .page-header>div:first-child{min-width:0;flex:1;}
 .page-header .page-title{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 /* Fluid page title — scales smoothly from 20px (320px viewport) to 34px (desktop). */
-.page-title{font-family:var(--font-body);font-size:clamp(20px,5.5vw,34px);font-weight:800;letter-spacing:-0.04em;line-height:1.1;}
+.page-title{font-family:var(--font-body);font-size:clamp(20px,5.5vw,34px);font-weight:800;letter-spacing:-0.04em;line-height:1.2;}
 /* Subtitle fades out on very narrow viewports where it would push content down.
    Smooth opacity + height transition means it disappears without layout jump. */
 .page-subtitle{color:var(--text-secondary);font-size:clamp(12px,3vw,14px);margin-top:3px;line-height:1.4;
@@ -1723,7 +1723,7 @@ nav:not(#bottom-nav){background:color-mix(in srgb,var(--surface) 88%, transparen
 .summary-header-text{min-width:0;flex:1;}
 .summary-title{
   font-family:var(--font-body);font-size:clamp(20px,5.5vw,34px);font-weight:800;
-  letter-spacing:-.04em;line-height:1.1;
+  letter-spacing:-.04em;line-height:1.2;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 }
 .summary-subtitle{
