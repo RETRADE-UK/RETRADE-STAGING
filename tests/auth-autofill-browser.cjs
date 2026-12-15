@@ -17,8 +17,14 @@ const engine=process.argv.includes('--webkit')?'webkit':'chromium';
    assert.equal(await page.locator('#auth-screen-login button[aria-label="Show password"]').count(),1);
    assert(await page.locator('#auth-email').evaluate(e=>parseFloat(getComputedStyle(e).fontSize)>=16));
    assert(await page.locator('#signup-pass').isDisabled());
+   const back=page.locator('#auth-screen-login a.auth-home');
+   assert.equal(await back.getAttribute('href'),'/');
    await page.keyboard.press('Tab');
-   assert(await page.locator('#auth-email').evaluate(input=>input===document.activeElement),'First tab stays inside the sign-in form');
+   // WebKit may skip links in its default keyboard navigation mode.
+   const onBack=await back.evaluate(link=>link===document.activeElement);
+   if(engine==='chromium')assert(onBack,'First Tab reaches Back to website inside the login form');
+   if(onBack)await page.keyboard.press('Tab');
+   assert(await page.locator('#auth-email').evaluate(input=>input===document.activeElement),'Email remains the first credential field in the form');
    await page.locator('#auth-pass').focus();
    await page.keyboard.press('Tab');
    const reveal=page.getByRole('button',{name:'Show password',exact:true});
