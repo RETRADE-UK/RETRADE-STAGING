@@ -123,16 +123,18 @@ const types = {'.html':'text/html', '.js':'text/javascript', '.css':'text/css', 
     await page.waitForURL('**/dashboard/');
     await page.locator('#p-summary.on').waitFor({state:'visible'});
     await page.locator('.mtb-brand').waitFor({state:'visible'});
-    async function checkTheme(theme, expected) {
+    async function checkTheme(theme, expectedInk) {
       await page.evaluate(value => setThemePref(value), theme);
-      await page.waitForFunction(color =>
-        getComputedStyle(document.querySelector('.mtb-brand .rt-word-accent')).color === color,
-        expected, {timeout: 3000});
+      await page.waitForFunction(({theme, expectedInk}) =>
+        document.documentElement.dataset.theme === theme &&
+        getComputedStyle(document.querySelector('.mtb-brand .rt-brand-word')).color === expectedInk,
+        {theme, expectedInk}, {timeout: 3000});
+      assert.equal(await page.locator('.mtb-brand .rt-brand-shield').evaluate(el =>
+        getComputedStyle(el).getPropertyValue('--brand').trim().toLowerCase()), '#f2b33d');
+      assert.deepEqual(await readBrand('.mtb-brand'), publicBrand, 'Website and app keep the same gold in ' + theme);
     }
-    await checkTheme('dark', publicBrand.accent);
-    assert.deepEqual(await readBrand('.mtb-brand'), publicBrand, 'Website and app use the same header');
-    await checkTheme('light', 'rgb(121, 82, 8)');
-    assert.equal((await readBrand('.mtb-brand')).accent, 'rgb(121, 82, 8)');
+    await checkTheme('dark', 'rgb(242, 242, 238)');
+    await checkTheme('light', 'rgb(26, 29, 36)');
     await page.evaluate(() => setThemePref('system'));
     const period = page.getByRole('combobox', {name:'Dashboard period'});
     await period.waitFor();

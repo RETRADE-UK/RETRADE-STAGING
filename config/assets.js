@@ -77,7 +77,7 @@ globalThis.RT_ASSETS = Object.freeze({
   "bindings": [
     "src/platform/staging-binding.js"
   ],
-  "fonts": ["assets/brand/inter-latin-wght-normal.woff2", "assets/brand/Inter-OFL.txt"],
+  "fonts": ["assets/brand/inter-latin-400-normal.woff2", "assets/brand/inter-latin-600-normal.woff2", "assets/brand/inter-latin-700-normal.woff2", "assets/brand/inter-latin-800-normal.woff2", "assets/brand/inter-latin-900-normal.woff2", "assets/brand/Inter-OFL.txt"],
   "styles": [
     "assets/styles/application.css",
     "assets/styles/loading.css",

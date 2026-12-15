@@ -42,7 +42,7 @@ const pages = {
 };
 const routes = Object.keys(pages);
 const { assets } = require('../../scripts/assets.cjs');
-const siteAssets = `<link rel="preload" href="/assets/brand/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+const siteAssets = `<link rel="preload" href="/assets/brand/inter-latin-900-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/styles/brand.css?v=${assets.build}">
   <link rel="stylesheet" href="/assets/landing/open.css?v=${assets.build}">
   <link rel="stylesheet" href="/assets/landing/site.css?v=${assets.build}">

@@ -58,14 +58,16 @@ module.exports = function buildPreviews(out) {
     read('src/domain/relist-fees.js'), read('marketing/landing/preview-start.js')
   ].join('\n;\n'));
   const styles = assets.styles.filter(file => !['assets/styles/monitors.css', 'assets/styles/tax.css'].includes(file));
-  // The example has an opaque origin. Embed the same Latin font in its one
-  // shared, content-hashed sheet so it never needs network access to fonts.
-  const font = assets.fonts.find(file => file.endsWith('.woff2'));
-  const fontURL = path.posix.relative('assets/styles', font);
-  const stylesheet = [...styles.map(read), read('marketing/landing/preview.css')].join('\n');
-  if (!stylesheet.includes(fontURL)) throw new Error('Missing RETRADE preview font');
-  const css = asset('workspace', 'css', stylesheet.replace(fontURL,
-    'data:font/woff2;base64,' + fs.readFileSync(path.join(root, font)).toString('base64')));
+  // The example runs on an opaque origin. Inline Inter once in the shared,
+  // hashed sheet for all four views, with no cross-origin font requests.
+  let stylesheet = [...styles.map(read), read('marketing/landing/preview.css')].join('\n');
+  for (const font of assets.fonts.filter(file => file.endsWith('.woff2'))) {
+    const fontURL = path.posix.relative('assets/styles', font);
+    if (!stylesheet.includes(fontURL)) throw new Error('Missing RETRADE preview font ' + font);
+    stylesheet = stylesheet.replace(fontURL, 'data:font/woff2;base64,' +
+      fs.readFileSync(path.join(root, font)).toString('base64'));
+  }
+  const css = asset('workspace', 'css', stylesheet);
   const shell = read('index.html');
   const panels = between(shell, '<div class="panel-overlay"', '<!-- ====') +
     between(shell, '<div id="toast">', '<!-- ── AUTH OVERLAY');
