@@ -48,7 +48,7 @@
   text-wrap: balance;
 }
 .guide-workflow h2 { max-width: 14ch; }
-.guide-flow-list { border-left: 2px solid #544831; padding-left: clamp(1.15rem, 2.8vw, 2.5rem); }
+.guide-flow-list { border-left: 2px solid var(--brand-rule); padding-left: clamp(1.15rem, 2.8vw, 2.5rem); }
 .guide-flow-list article + article { margin-top: 1.6rem; }
 .guide-page h3 { margin: 0 0 .4rem; font-size: 1.22rem; line-height: 1.25; letter-spacing: -.025em; }
 .guide-flow-list p,
@@ -61,7 +61,7 @@
   gap: clamp(1.25rem, 3.4vw, 3rem);
   margin-top: clamp(1.55rem, 3vw, 2.75rem);
 }
-.guide-business-grid article { border-top: 2px solid #836c42; padding-top: 1.1rem; }
+.guide-business-grid article { border-top: 2px solid var(--brand-rule); padding-top: 1.1rem; }
 .guide-next {
   display: flex;
   align-items: center;

@@ -8,7 +8,7 @@ const {mockAuth, fixture} = require('./startup-browser.cjs');
 const root = path.resolve(__dirname, '..');
 const site = path.join(root, '_site');
 const origin = 'http://retrade.test';
-const types = {'.html':'text/html', '.js':'text/javascript', '.css':'text/css', '.webp':'image/webp', '.png':'image/png', '.svg':'image/svg+xml', '.webmanifest':'application/manifest+json'};
+const types = {'.html':'text/html', '.js':'text/javascript', '.css':'text/css', '.webp':'image/webp', '.png':'image/png', '.svg':'image/svg+xml', '.woff2':'font/woff2', '.webmanifest':'application/manifest+json'};
 
 (async function () {
   execFileSync(process.execPath, ['scripts/build-site.cjs'], {cwd: root});
@@ -39,6 +39,26 @@ const types = {'.html':'text/html', '.js':'text/javascript', '.css':'text/css', 
     const page = await context.newPage();
     page.on('pageerror', error => console.error('Page error:', error.message));
     await page.goto(origin + '/');
+    async function readBrand(selector) {
+      return page.locator(selector).evaluate(async logo => {
+        await document.fonts.ready;
+        const shield = logo.querySelector('.rt-brand-shield');
+        const word = logo.querySelector('.rt-brand-word');
+        const type = getComputedStyle(word);
+        const bounds = shield.getBoundingClientRect();
+        return {
+          shield: [bounds.width, bounds.height], gap: getComputedStyle(logo).columnGap,
+          family: type.fontFamily, size: type.fontSize, weight: type.fontWeight,
+          skew: type.transform, accent: getComputedStyle(word.querySelector('span')).color
+        };
+      });
+    }
+    const publicBrand = await readBrand('.site-header .logo');
+    assert.deepEqual(publicBrand.shield, [24, 27]);
+    assert.equal(publicBrand.size, '17px');
+    assert.equal(publicBrand.weight, '900');
+    assert.equal(publicBrand.accent, 'rgb(242, 179, 61)');
+    assert.deepEqual(await readBrand('.site-footer .logo'), publicBrand);
     const mainNav = page.getByRole('navigation', {name: 'Main navigation', exact: true});
     await mainNav.getByRole('link', {name: 'Our story'}).click();
     await page.waitForURL('**/about/');
@@ -95,11 +115,25 @@ const types = {'.html':'text/html', '.js':'text/javascript', '.css':'text/css', 
     await page.goto(origin+'/dashboard/');
     await page.waitForURL('**/login/');
     await page.evaluate(() => { localStorage.setItem('_rt_last_active', String(Date.now())); localStorage.setItem('_rt_sum_p', '90d'); });
+    await page.locator('#auth-btn').waitFor({state:'visible'});
+    assert.equal(await page.locator('#auth-btn').evaluate(el => getComputedStyle(el).backgroundColor), publicBrand.accent);
     await page.locator('#auth-email').fill('ui@example.test');
     await page.locator('#auth-pass').fill('test-password');
     await page.locator('#auth-btn').click();
     await page.waitForURL('**/dashboard/');
     await page.locator('#p-summary.on').waitFor({state:'visible'});
+    await page.locator('.mtb-brand').waitFor({state:'visible'});
+    async function checkTheme(theme, expected) {
+      await page.evaluate(value => setThemePref(value), theme);
+      await page.waitForFunction(color =>
+        getComputedStyle(document.querySelector('.mtb-brand .rt-word-accent')).color === color,
+        expected, {timeout: 3000});
+    }
+    await checkTheme('dark', publicBrand.accent);
+    assert.deepEqual(await readBrand('.mtb-brand'), publicBrand, 'Website and app use the same header');
+    await checkTheme('light', 'rgb(121, 82, 8)');
+    assert.equal((await readBrand('.mtb-brand')).accent, 'rgb(121, 82, 8)');
+    await page.evaluate(() => setThemePref('system'));
     const period = page.getByRole('combobox', {name:'Dashboard period'});
     await period.waitFor();
     assert.equal(await period.inputValue(), '7d', 'Signing in resets a previous dashboard range');

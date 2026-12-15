@@ -58,11 +58,18 @@ module.exports = function buildPreviews(out) {
     read('src/domain/relist-fees.js'), read('marketing/landing/preview-start.js')
   ].join('\n;\n'));
   const styles = assets.styles.filter(file => !['assets/styles/monitors.css', 'assets/styles/tax.css'].includes(file));
-  const css = asset('workspace', 'css', [...styles.map(read), read('marketing/landing/preview.css')].join('\n'));
+  // The example has an opaque origin. Embed the same Latin font in its one
+  // shared, content-hashed sheet so it never needs network access to fonts.
+  const font = assets.fonts.find(file => file.endsWith('.woff2'));
+  const fontURL = path.posix.relative('assets/styles', font);
+  const stylesheet = [...styles.map(read), read('marketing/landing/preview.css')].join('\n');
+  if (!stylesheet.includes(fontURL)) throw new Error('Missing RETRADE preview font');
+  const css = asset('workspace', 'css', stylesheet.replace(fontURL,
+    'data:font/woff2;base64,' + fs.readFileSync(path.join(root, font)).toString('base64')));
   const shell = read('index.html');
   const panels = between(shell, '<div class="panel-overlay"', '<!-- ====') +
     between(shell, '<div id="toast">', '<!-- ── AUTH OVERLAY');
-  const policy = "default-src 'none'; script-src 'self'; script-src-attr 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; worker-src 'none'";
+  const policy = "default-src 'none'; script-src 'self'; script-src-attr 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; worker-src 'none'";
   for (const [page, route] of Object.entries({ dashboard: 'summary', sales: 'monthly', stock: 'stock', expenses: 'expenses' })) {
     const target = path.join(dir, page);
     fs.mkdirSync(target, { recursive: true });
