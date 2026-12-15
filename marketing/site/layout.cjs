@@ -175,4 +175,4 @@ function renderPage(route, production) {
 `;
 }
 
-module.exports = { routes, renderLanding, renderPage, siteOrigin };
+module.exports = { routes, renderLanding, renderPage, siteOrigin, brand };
