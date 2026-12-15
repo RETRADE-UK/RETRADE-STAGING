@@ -1017,6 +1017,8 @@ c-230 453 -565 1105 -674 1315 -63 120 -114 221 -114 225 0 4 47 19 104 34
 <style>
 html[data-workspace-routes] #auth-overlay{overflow-y:auto;overscroll-behavior:contain}
 html[data-workspace-routes] #auth-overlay>form{flex-shrink:0;margin-block:auto}
+#auth-screen-login .auth-home{display:flex;align-items:center;gap:7px;width:fit-content;min-height:44px;margin:-32px 0 6px -8px;padding-inline:8px;border-radius:6px;color:var(--text-secondary);font-size:14px;font-weight:600;line-height:1.3;text-decoration:none}
+#auth-screen-login .auth-home:is(:hover,:focus-visible){color:var(--accent);text-decoration:underline;text-underline-offset:3px}
 html[data-workspace-routes] #auth-screen-signup .auth-home{display:block;text-align:center;margin-top:15px;font-size:13px;color:var(--text-secondary)}
 .privacy-contact{display:inline-flex;align-items:center;min-height:44px;max-width:100%;color:var(--text-secondary);font-size:13px;line-height:1.4;text-decoration:underline;text-underline-offset:.18em;overflow-wrap:anywhere}
 .privacy-contact:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:3px}
@@ -1035,6 +1037,10 @@ html[data-workspace-routes] #auth-screen-signup .auth-home{display:block;text-al
          were V1 flourish: three decorative gradients doing the job the mark now
          does properly. V2 is flat, and the logo does not need underlining. -->
     <div style="text-align:center;margin-bottom:30px;padding-top:4px;">
+      <a class="auth-home" href="/" referrerpolicy="no-referrer">
+        <svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
+        Back to website
+      </a>
       <h1 class="rt-auth-brand" id="auth-title-login" aria-label="Sign in to RETRADE">
         <svg width="66" height="77" viewBox="0 0 811 946" aria-hidden="true" focusable="false" style="display:block;">
           <use href="#rt-mark"/>

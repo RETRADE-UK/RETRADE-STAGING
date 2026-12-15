@@ -150,6 +150,24 @@ const types = {'.html':'text/html', '.js':'text/javascript', '.css':'text/css', 
     await reports.getByRole('button',{name:'Download backup',exact:true}).waitFor({state:'visible'});
     await checkContact(reports);
     assert.equal(await reports.getByRole('link', {name:'Privacy notice', exact:true}).getAttribute('href'), '/privacy/');
+    // Sign out with the local auth fixture. History may point back to the workspace.
+    await page.evaluate(async () => {
+      _previewMode = false;
+      _sb.auth.signOut = async () => { window.__fixtureSession = null; return {error:null}; };
+      await doSignOut();
+    });
+    const home = page.getByRole('link', {name:'Back to website',exact:true});
+    await home.waitFor({state:'visible'});
+    assert.equal(await home.getAttribute('href'), '/');
+    const bounds = await home.boundingBox();
+    assert(bounds.y >= 0 && bounds.height >= 44 && bounds.y + bounds.height <= 568);
+    await home.click();
+    await page.waitForURL(origin+'/');
+    await page.setViewportSize({width:1280,height:800});
+    await page.goto(origin+'/login/');
+    await home.focus();
+    await page.keyboard.press('Enter');
+    await page.waitForURL(origin+'/');
     await page.goto(origin+'/?code=synthetic-callback');
     await page.waitForURL('**/login/?code=synthetic-callback');
     await page.goto(origin+'/landing2/?code=retired-path-callback');
