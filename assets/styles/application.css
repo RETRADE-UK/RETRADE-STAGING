@@ -4135,20 +4135,27 @@ svg.cat-donut-draw circle.donut-seg-last{
   :root{
     --m-top-bar-h:56px;
     --m-top-bar-pad:16px;
+    --m-top-inset:env(safe-area-inset-top,0px);
   }
+  /* Keep the phone header and content offset in step, including the native inset once. */
+  html[data-apple-installed="true"]{
+    --m-top-bar-h:52px;
+    scroll-padding-top:calc(var(--m-top-bar-h) + var(--m-top-inset));
+  }
+  html[data-apple-installed="true"] .mtb-brand{min-height:44px;}
   #mobile-top-bar{
     position:fixed;top:0;left:0;right:0;
     z-index:200;
     display:flex;align-items:center;justify-content:space-between;gap:12px;
-    height:calc(var(--m-top-bar-h) + env(safe-area-inset-top,0px));
-    padding:env(safe-area-inset-top,0px) var(--m-top-bar-pad) 0;
+    height:calc(var(--m-top-bar-h) + var(--m-top-inset));
+    padding:var(--m-top-inset) var(--m-top-bar-pad) 0;
     background:var(--surface-0);
     border-bottom:1px solid var(--border);
     box-shadow:none;
   }
   /* Page content sits below the top bar — mirror of the body.rt padding-bottom
      pattern that accommodates the bottom nav. */
-  body.rt{padding-top:calc(var(--m-top-bar-h) + env(safe-area-inset-top,0px))!important;}
+  body.rt{padding-top:calc(var(--m-top-bar-h) + var(--m-top-inset))!important;}
 
   /* Brand mark — R-shield + RETRADE wordmark */
   .mtb-brand{

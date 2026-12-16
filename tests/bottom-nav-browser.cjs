@@ -60,6 +60,33 @@ async function check(browser) {
       side.style.display = previous;
       return hidden;
     }), true);
+    // The saved iPhone app reserves the device inset once, while retaining full touch targets.
+    const header = page.locator('#mobile-top-bar');
+    const measure = () => header.evaluate(bar => {
+      const bounds = bar.getBoundingClientRect();
+      const inset = parseFloat(getComputedStyle(bar).paddingTop);
+      const buttons = [...bar.querySelectorAll('button')].map(button => {
+        const r = button.getBoundingClientRect();
+        return r.width >= 44 && r.height >= 44 && r.top >= inset && r.bottom <= bounds.bottom &&
+          button.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+      });
+      return {inset, row:bounds.height - inset, content:parseFloat(getComputedStyle(document.body).paddingTop),
+        height:bounds.height, buttons};
+    });
+    const ordinary = await measure();
+    assert.equal(ordinary.row, 56, 'Browser header stays unchanged');
+    await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', {value:true, configurable:true}));
+    await page.reload({waitUntil:'domcontentloaded'});
+    await settled(page);
+    const installed = await measure();
+    assert.equal(installed.inset, ordinary.inset, 'No extra buffer above the system inset');
+    assert.equal(installed.row, 52, 'Compact installed header');
+    assert.equal(await page.locator('meta[name="apple-mobile-web-app-status-bar-style"]').getAttribute('content'), 'default');
+    await page.evaluate(() => document.documentElement.style.setProperty('--m-top-inset', '47px'));
+    await page.waitForFunction(() => document.getElementById('mobile-top-bar').offsetHeight === 99);
+    assert.deepEqual(await measure(), {inset:47, row:52, content:99, height:99, buttons:[true,true,true]});
+    await header.getByRole('button', {name:'Search items'}).tap();
+    await page.locator('#nav-search-expand.open').waitFor({state:'visible'});
     assert.deepEqual(errors, []);
     assert.deepEqual(missingAssets, []);
     console.log('PASS single bottom navigation indicator', browser.browserType().name());
