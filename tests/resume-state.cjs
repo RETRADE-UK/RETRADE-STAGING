@@ -32,7 +32,7 @@ function harness({local=new Map(),owner='one',project='https://synthetic.invalid
     showRealLayoutLoading(tab){active=tab;},finishRealLayoutLoading(){},_showLoadError(message){c.error=message;},
     _migrateBareDBKeys(){},_migrateItemStates:()=>0,_migrateSaleNoTags:()=>0,_backfillSystemCashEvents:()=>0,
     _dbFingerprint:()=>({}),_recoverOutbox:()=>0,_initActivityShadow(){},_prepareSalesEntry(){},_markLoadingRegions(){},_disableLoadingControls(){},
-    _deactivatePages(){},handleNavResize(){},addEventListener(){},setTimeout(){},
+    _deactivatePages(){},_syncBottomNav(tab){c.navSection=tab;},handleNavResize(){},addEventListener(){},setTimeout(){},
   };
   Object.defineProperty(c,'scrollY',{get:()=>y,set:value=>y=value});
   for(const name of ['Summary','MonthlyPage','Stock','RunsPage','Expenses','Cash','Returns','Scrapped','Activity','Tax','Data'])c['render'+name]=()=>renders.push(name);
@@ -53,6 +53,7 @@ function harness({local=new Map(),owner='one',project='https://synthetic.invalid
   for(const tab of ['item','search','accounts','monitors']){h.active=tab;h.c._saveUIState();assert.equal(local.get(key),'stock','Context-dependent pages keep the last resumable top-level view');}
   h=harness({local});h.c.STOCK_FILTER='all';h.c.SUMMARY_PERIOD='30d';
   assert.equal(await h.c.initDB(),true);
+  assert.equal(h.c.navSection,'stock','The bottom bar follows the restored section');
   assert.deepEqual(h.renders,['Stock'],'A cold process restart restores Stock rather than forcing Dashboard');
   assert.equal(h.loads[0].allowCache,true,'Only boot explicitly requests a server-confirmed disk snapshot');
   assert.equal(h.c.STOCK_FILTER,'ebay');assert.equal(h.c.SUMMARY_PERIOD,'30d','Resume does not replace staging’s Dashboard range policy');
@@ -61,6 +62,7 @@ function harness({local=new Map(),owner='one',project='https://synthetic.invalid
   const other=harness({local,owner:'two'});assert.notEqual(other.key('tab'),key);
   assert.equal(other.c._isSameSession(),false,'Another account never inherits this account’s recent route');
   assert.equal(await other.c.initDB(),true);assert.deepEqual(other.renders,['Summary']);
+  assert.equal(other.c.navSection,'summary','A new owner starts on Home');
   other.flushFrames();assert.deepEqual(other.scrolls,[]);
 
   for(const stamp of [NOW-8*24*60*60*1000,NOW+1000,'corrupt']){
