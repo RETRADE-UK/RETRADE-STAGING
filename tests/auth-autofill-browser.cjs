@@ -17,12 +17,12 @@ const engine=process.argv.includes('--webkit')?'webkit':'chromium';
    assert.equal(await page.locator('#auth-screen-login button[aria-label="Show password"]').count(),1);
    assert(await page.locator('#auth-email').evaluate(e=>parseFloat(getComputedStyle(e).fontSize)>=16));
    assert(await page.locator('#signup-pass').isDisabled());
-   const back=page.locator('#auth-screen-login a.auth-home');
+   const back=page.locator('#auth-overlay > a.auth-home');
    assert.equal(await back.getAttribute('href'),'/');
    await page.keyboard.press('Tab');
    // WebKit may skip links in its default keyboard navigation mode.
    const onBack=await back.evaluate(link=>link===document.activeElement);
-   if(engine==='chromium')assert(onBack,'First Tab reaches Back to website inside the login form');
+   if(engine==='chromium')assert(onBack,'First Tab reaches Back to website before the login form');
    if(onBack)await page.keyboard.press('Tab');
    assert(await page.locator('#auth-email').evaluate(input=>input===document.activeElement),'Email remains the first credential field in the form');
    await page.locator('#auth-pass').focus();
@@ -37,7 +37,14 @@ const engine=process.argv.includes('--webkit')?'webkit':'chromium';
     const viewport=page.viewportSize();
     await page.setViewportSize({width:320,height:568});
     const form=page.locator('#auth-screen-login');
+    const create=form.getByRole('button',{name:'Create one',exact:true});
+    // Staging also includes the populated test account controls.
     assert(await form.evaluate(f=>f.scrollHeight>f.clientHeight && getComputedStyle(f).overflowY==='auto'),'A short phone can scroll to Create one');
+    await create.scrollIntoViewIfNeeded();
+    const card=await form.boundingBox(), action=await create.boundingBox();
+    assert(action.y+action.height<=card.y+card.height,'Create one is reachable on a short phone');
+    await page.setViewportSize({width:568,height:320});
+    assert(await form.evaluate(f=>f.scrollHeight>f.clientHeight && getComputedStyle(f).overflowY==='auto'),'A landscape phone can scroll to Create one');
     await page.setViewportSize(viewport);
    }
    await page.locator('#auth-email').fill('ui@example.test');

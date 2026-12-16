@@ -1,5 +1,5 @@
 /* Versioned static cache. Business and API requests use the network directly. */
-/* Shared RETRADE brand release: 20261215-unified-brand-1-staging. */
+/* Login navigation release: 20261215-login-corner-1-staging. */
 importScripts('./config/assets.js');
 const ASSETS=self.RT_ASSETS;
 const BUILD=ASSETS.build;

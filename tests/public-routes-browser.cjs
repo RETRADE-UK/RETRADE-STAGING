@@ -84,6 +84,7 @@ const types = {'.html':'text/html', '.js':'text/javascript', '.css':'text/css', 
     await page.waitForURL('**/signup/');
     const signup=page.locator('#auth-screen-signup');
     await signup.waitFor({state:'visible'});
+    assert(await page.locator('#auth-overlay > .auth-home').isHidden());
     await page.reload();
     await signup.waitFor({state:'visible'});
     await page.setViewportSize({width:320,height:568});
@@ -159,12 +160,19 @@ const types = {'.html':'text/html', '.js':'text/javascript', '.css':'text/css', 
     const home = page.getByRole('link', {name:'Back to website',exact:true});
     await home.waitFor({state:'visible'});
     assert.equal(await home.getAttribute('href'), '/');
-    const bounds = await home.boundingBox();
-    assert(bounds.y >= 0 && bounds.height >= 44 && bounds.y + bounds.height <= 568);
+    async function checkCorner() {
+      const bounds = await home.boundingBox();
+      const card = await page.locator('#auth-screen-login').boundingBox();
+      assert(bounds.x >= 0 && bounds.x <= 24 && bounds.y >= 0 && bounds.y <= 16);
+      assert(bounds.height >= 44 && bounds.y + bounds.height < card.y, 'Home link clears the login card');
+    }
+    await checkCorner();
     await home.click();
     await page.waitForURL(origin+'/');
     await page.setViewportSize({width:1280,height:800});
     await page.goto(origin+'/login/');
+    await home.waitFor({state:'visible'});
+    await checkCorner();
     await home.focus();
     await page.keyboard.press('Enter');
     await page.waitForURL(origin+'/');

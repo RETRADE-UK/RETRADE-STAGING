@@ -180,16 +180,16 @@ html.rt-auth-bridge #auth-screen-login .rt-auth-brand{visibility:hidden}
 <script>if(/^https?:$/.test(location.protocol)){document.getElementById('retrade-manifest').href='./manifest.webmanifest';}</script>
 <link rel="preload" href="./assets/brand/inter-latin-900-normal.woff2" as="font" type="font/woff2" crossorigin>
 <!-- V2 Session 4a: Chart.js removed — dashboard chart is hand-rolled SVG -->
-<link rel="stylesheet" href="./assets/styles/application.css?v=20261215-unified-brand-1-staging">
-<link rel="stylesheet" href="./assets/styles/tax.css?v=20261215-unified-brand-1-staging">
-<link rel="stylesheet" href="./assets/styles/item.css?v=20261215-unified-brand-1-staging">
-<link rel="stylesheet" href="./assets/styles/sales.css?v=20261215-unified-brand-1-staging">
-<link rel="stylesheet" href="./assets/styles/status.css?v=20261215-unified-brand-1-staging">
-<link rel="stylesheet" href="./assets/styles/responsive.css?v=20261215-unified-brand-1-staging">
-<link rel="stylesheet" href="./assets/styles/workspaces.css?v=20261215-unified-brand-1-staging">
-<link rel="stylesheet" href="./assets/styles/monitors.css?v=20261215-unified-brand-1-staging">
-<link id="rt-skeleton-motion-polish-1512" rel="stylesheet" href="./assets/styles/loading.css?v=20261215-unified-brand-1-staging">
-<link rel="stylesheet" href="./assets/styles/brand.css?v=20261215-unified-brand-1-staging">
+<link rel="stylesheet" href="./assets/styles/application.css?v=20261215-login-corner-1-staging">
+<link rel="stylesheet" href="./assets/styles/tax.css?v=20261215-login-corner-1-staging">
+<link rel="stylesheet" href="./assets/styles/item.css?v=20261215-login-corner-1-staging">
+<link rel="stylesheet" href="./assets/styles/sales.css?v=20261215-login-corner-1-staging">
+<link rel="stylesheet" href="./assets/styles/status.css?v=20261215-login-corner-1-staging">
+<link rel="stylesheet" href="./assets/styles/responsive.css?v=20261215-login-corner-1-staging">
+<link rel="stylesheet" href="./assets/styles/workspaces.css?v=20261215-login-corner-1-staging">
+<link rel="stylesheet" href="./assets/styles/monitors.css?v=20261215-login-corner-1-staging">
+<link id="rt-skeleton-motion-polish-1512" rel="stylesheet" href="./assets/styles/loading.css?v=20261215-login-corner-1-staging">
+<link rel="stylesheet" href="./assets/styles/brand.css?v=20261215-login-corner-1-staging">
 
 
 
@@ -1017,8 +1017,26 @@ c-230 453 -565 1105 -674 1315 -63 120 -114 221 -114 225 0 4 47 19 104 34
 <style>
 html[data-workspace-routes] #auth-overlay{overflow-y:auto;overscroll-behavior:contain}
 html[data-workspace-routes] #auth-overlay>form{flex-shrink:0;margin-block:auto}
-#auth-screen-login .auth-home{display:flex;align-items:center;gap:7px;width:fit-content;min-height:44px;margin:-32px 0 6px -8px;padding-inline:8px;border-radius:6px;color:var(--text-secondary);font-size:14px;font-weight:600;line-height:1.3;text-decoration:none}
-#auth-screen-login .auth-home:is(:hover,:focus-visible){color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+#auth-overlay>.auth-home{
+  display:none;position:absolute;top:calc(env(safe-area-inset-top,0px) + clamp(6px,1.5vw,14px));
+  left:calc(env(safe-area-inset-left,0px) + clamp(8px,1.8vw,24px));
+  align-items:center;gap:7px;min-height:44px;padding-inline:8px;
+  color:var(--text-secondary);font-size:14px;font-weight:600;line-height:1.3;text-decoration:none;
+}
+#auth-overlay>.auth-home:has(+ #auth-screen-login:not([inert])){display:flex}
+#auth-overlay>.auth-home:is(:hover,:focus-visible){color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+#auth-overlay:has(> #auth-screen-login:not([inert])){
+  --login-top:calc(env(safe-area-inset-top,0px) + clamp(6px,1.5vw,14px) + 54px);
+  --login-bottom:max(var(--login-top),env(safe-area-inset-bottom,0px));
+  padding-block:var(--login-top) var(--login-bottom)!important;
+}
+@media(max-height:700px){
+  #auth-overlay:has(> #auth-screen-login:not([inert])){--login-bottom:max(14px,env(safe-area-inset-bottom,0px))}
+}
+@media(max-height:630px){
+  #auth-overlay>#auth-screen-login{padding:16px 20px!important}
+}
+#auth-overlay>#auth-screen-login{max-height:calc(100dvh - var(--login-top) - var(--login-bottom))}
 html[data-workspace-routes] #auth-screen-signup .auth-home{display:block;text-align:center;margin-top:15px;font-size:13px;color:var(--text-secondary)}
 .privacy-contact{display:inline-flex;align-items:center;min-height:44px;max-width:100%;color:var(--text-secondary);font-size:13px;line-height:1.4;text-decoration:underline;text-underline-offset:.18em;overflow-wrap:anywhere}
 .privacy-contact:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:3px}
@@ -1030,6 +1048,10 @@ html[data-workspace-routes] #auth-screen-signup .auth-home{display:block;text-al
 <div id="auth-overlay" style="display:none;position:fixed;inset:0;z-index:9999;align-items:center;justify-content:center;padding:24px;" data-theme="dark">
 
   <!-- SIGN IN SCREEN -->
+  <a class="auth-home" href="/" referrerpolicy="no-referrer">
+    <svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
+    Back to website
+  </a>
   <form id="auth-screen-login" aria-labelledby="auth-title-login" name="retrade-login" method="post" autocomplete="on" onsubmit="event.preventDefault();doSignIn();" style="background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:36px 32px;width:100%;max-width:380px;box-shadow:0 8px 40px var(--shadow-md);position:relative;">
     <!-- v2.19.20 — the two absolutely-positioned accent hairlines that used to
          sit here (a 1px vertical + a 40px horizontal crossing at the card's top
@@ -1037,10 +1059,6 @@ html[data-workspace-routes] #auth-screen-signup .auth-home{display:block;text-al
          were V1 flourish: three decorative gradients doing the job the mark now
          does properly. V2 is flat, and the logo does not need underlining. -->
     <div style="text-align:center;margin-bottom:30px;padding-top:4px;">
-      <a class="auth-home" href="/" referrerpolicy="no-referrer">
-        <svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
-        Back to website
-      </a>
       <h1 class="rt-auth-brand" id="auth-title-login" aria-label="Sign in to RETRADE">
         <svg width="66" height="77" viewBox="0 0 811 946" aria-hidden="true" focusable="false" style="display:block;">
           <use href="#rt-mark"/>
@@ -1162,14 +1180,14 @@ html[data-workspace-routes] #auth-screen-signup .auth-home{display:block;text-al
 
 </div>
 
-<script src="./config/assets.js?v=20261215-unified-brand-1-staging"></script>
-<script src="./src/platform/local-recovery.js?v=20261215-unified-brand-1-staging"></script>
-<script src="./src/platform/workspace-cache.js?v=20261215-unified-brand-1-staging"></script>
-<script src="./src/domain/accounting-engine.js?v=20261215-unified-brand-1-staging"></script>
-<script src="./src/domain/report-engine.js?v=20261215-unified-brand-1-staging"></script>
-<script src="./src/platform/view-loader.js?v=20261215-unified-brand-1-staging"></script>
+<script src="./config/assets.js?v=20261215-login-corner-1-staging"></script>
+<script src="./src/platform/local-recovery.js?v=20261215-login-corner-1-staging"></script>
+<script src="./src/platform/workspace-cache.js?v=20261215-login-corner-1-staging"></script>
+<script src="./src/domain/accounting-engine.js?v=20261215-login-corner-1-staging"></script>
+<script src="./src/domain/report-engine.js?v=20261215-login-corner-1-staging"></script>
+<script src="./src/platform/view-loader.js?v=20261215-login-corner-1-staging"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.2/dist/umd/supabase.js" integrity="sha384-OUpie84zd1LdwNlK9uJJQRwab0BLqo3eKYKFh7hSVL58FSk7wPp2l0kfUMIIoaQd" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-<script src="./app.js?v=20261215-unified-brand-1-staging"></script>
+<script src="./app.js?v=20261215-login-corner-1-staging"></script>
 
 <!-- RETRADE dashboard spacing cleanup: mobile/tablet/narrow-desktop rhythm v3 - 2026-06-29 -->
 <section id="rt-sync-details" aria-label="Cloud sync details" tabindex="-1" hidden>
