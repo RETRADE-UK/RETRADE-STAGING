@@ -1406,6 +1406,31 @@ function closeAllDropdowns(){
   closeSearchDropdown();
 }
 
+// The sheet temporarily owns the marker. Remember the section underneath
+// so dismissing it never needs to navigate, re-render or reset a filter.
+function _syncBottomNav(section){
+  const nav=document.getElementById('bottom-nav');
+  if(!nav)return;
+  if(section)nav.dataset.section=section;
+  const current=nav.dataset.section||'summary';
+  const expanded=!!document.getElementById('more-sheet')?._msOpen;
+  const more=document.getElementById('bnt-more');
+  more.setAttribute('aria-expanded',String(expanded));
+  let secondary=false;
+  document.querySelectorAll('[data-sheet-tab]').forEach(row=>{
+    const selected=row.dataset.sheetTab===current;
+    if(selected)secondary=true;
+    row.classList.toggle('active-row',selected);
+    if(selected)row.setAttribute('aria-current','page');
+    else row.removeAttribute('aria-current');
+  });
+  nav.querySelectorAll('.bnt').forEach(button=>{
+    const selected=button===more ? expanded||secondary : !expanded&&button.dataset.tab===current;
+    button.classList.toggle('on',selected);
+    if(selected&&!expanded)button.setAttribute('aria-current',button===more?'true':'page');
+    else button.removeAttribute('aria-current');
+  });
+}
 function toggleMoreSheet(){
   const sheet=document.getElementById('more-sheet');
   const overlay=document.getElementById('more-sheet-overlay');
@@ -1419,22 +1444,19 @@ function toggleMoreSheet(){
   if(lbl)lbl.textContent=theme==='dark'?'Light mode':'Dark mode';
   refreshMoreSheetPlatformTrigger();
   refreshMoreSheetCountryTrigger();
-  const activePage=(document.querySelector('.page.on')||{id:''}).id.replace('p-','');
-  document.querySelectorAll('[data-sheet-tab]').forEach(r=>{
-    r.classList.toggle('active-row', r.dataset.sheetTab===activePage);
-  });
   sheet.style.display='block';
   overlay.style.display='block';
   overlay.style.pointerEvents='auto';   // reset: goToTab's safety-net may have set this to 'none'
   overlay.style.opacity='0';
   sheet._msOpen=true;
+  _syncBottomNav();
   sheet.inert=false;
   requestAnimationFrame(function(){
+    if(!sheet._msOpen)return;
     sheet.style.transform='translateY(0)';
     overlay.style.transition='opacity .22s ease';
     overlay.style.opacity='1';
   });
-  document.getElementById('bnt-more').classList.add('on');
   // E34 fix — the FAB (.fab-dial, z-index:330) sits ABOVE the More-sheet
   // overlay (z-index:320), and its .fab-main button has pointer-events:auto
   // even while the dial wrapper itself is pointer-events:none. Without
@@ -1615,7 +1637,9 @@ function closeMoreSheet(){
   // openItemPage/goToTab to dismiss the sheet, and a null here previously threw
   // and aborted the caller (blank item page).
   if(sheet){
+    const wasOpen=sheet._msOpen;
     sheet._msOpen=false;
+    if(wasOpen)_syncBottomNav();
     sheet.inert=true;
     // v2.17.1 — clear the inline transform so the CSS rest state applies. That
     // state clears the sheet's own height PLUS its 62px bottom offset, so it
@@ -1632,8 +1656,6 @@ function closeMoreSheet(){
   setTimeout(function(){
     if(sheet&&!sheet._msOpen){sheet.style.display='none';if(overlay)overlay.style.display='none';}
   },300);   // v2.17.1 — was 260ms, which clipped the tail of the .28s slide.
-  const _bm=document.getElementById('bnt-more');
-  if(_bm)_bm.classList.remove('on');
   if(typeof moreSheetShowMain==='function')moreSheetShowMain();
   // E34 fix — restore the FAB, hidden in toggleMoreSheet while the sheet was open.
   const _fabDialMS=document.getElementById('fab-dial');
@@ -4743,7 +4765,6 @@ async function initDB(){
 
     _deactivatePages();
     document.querySelectorAll('.tab').forEach(t=>t.classList.remove('on'));
-    document.querySelectorAll('.bnt').forEach(b=>b.classList.remove('on'));
     // v2.19.14 -- §8.1. Suppress pageFade on the boot reveal, deterministically
     // and for every tab. The class must land in the SAME task as .on: no style
     // recalc happens between them, so the browser only ever sees the end state
@@ -4752,7 +4773,7 @@ async function initDB(){
     const _pg=document.getElementById('p-'+_safeTab);
     if(_pg){_pg.classList.add('rt-boot-noanim');_pg.classList.add('on');}
     const _tb=document.querySelector('[data-tab="'+_safeTab+'"]');if(_tb)_tb.classList.add('on');
-    const _bn=document.querySelector('#bottom-nav .bnt[data-tab="'+_safeTab+'"]');if(_bn)_bn.classList.add('on');
+    _syncBottomNav(_safeTab);
     handleNavResize();
     if(typeof _syncFabVisibility==='function')_syncFabVisibility();
     // Destination is already the same real page; reveal live data in-place.
@@ -4838,9 +4859,10 @@ function _activateBootPage(tab){
   if(typeof _deactivatePages==='function')_deactivatePages();
   else document.querySelectorAll('.page').forEach(function(page){page.classList.remove('on','rt-boot-noanim');});
 
-  document.querySelectorAll('.tab,.bnt,.side-nav-item').forEach(function(el){el.classList.remove('on');});
+  document.querySelectorAll('.tab,.side-nav-item').forEach(function(el){el.classList.remove('on');});
   const page=document.getElementById('p-'+safe);
   if(page)page.classList.add('on','rt-boot-noanim');
+  _syncBottomNav(safe);
   document.querySelectorAll('[data-tab="'+safe+'"]').forEach(function(el){el.classList.add('on');});
 
   if(typeof handleNavResize==='function')handleNavResize();
@@ -5889,21 +5911,18 @@ function goToTab(name,sourceEl,entryOptions){
     if(b){b.style.display='none';b.style.pointerEvents='none';b.style.opacity='0';}
   });
   document.querySelectorAll('.tab').forEach(t=>t.classList.remove('on'));
-  document.querySelectorAll('.bnt').forEach(b=>b.classList.remove('on'));
   document.querySelectorAll('.side-nav-item').forEach(s=>s.classList.remove('on'));
   _deactivatePages();
   const activeTab=sourceEl||document.querySelector('[data-tab="'+name+'"]');
   if(activeTab)activeTab.classList.add('on');
   // Sync side-nav (may or may not have been the source element)
   document.querySelectorAll('.side-nav-item[data-tab="'+name+'"]').forEach(s=>s.classList.add('on'));
-  // Sync bottom nav
-  const bntMatch=document.querySelector('#bottom-nav .bnt[data-tab="'+name+'"]');
-  if(bntMatch)bntMatch.classList.add('on');
+  _syncBottomNav(name);
   document.getElementById('p-'+name).classList.add('on');
   SELECTION_MODE=false;SELECTED_ITEMS.clear();
   STOCK_SELECTION_MODE=false;STOCK_SELECTED.clear();
   RUN_SELECTION_MODE=false;RUN_SELECTED.clear();
-  // More button never highlights — it's a menu trigger, not a page
+  // The tablet More trigger only opens a dropdown.
   const moreTrigger=document.getElementById('nav-more-trigger');
   if(moreTrigger)moreTrigger.classList.remove('on');
   // Sync More menu items active state
@@ -6114,8 +6133,7 @@ function exitItemPage(){
       const _fbTab=document.querySelector('[data-tab="runs"]');
       if(_fbTab)_fbTab.classList.add('on');
       document.getElementById('p-runs').classList.add('on');
-      const _fbBnt=document.querySelector('#bottom-nav .bnt[data-tab="runs"]');
-      if(_fbBnt)_fbBnt.classList.add('on');
+      _syncBottomNav('runs');
       if(typeof renderRunsPage==='function')renderRunsPage();
     }
   }
@@ -7542,13 +7560,11 @@ function openActiveRunPage(){
   }
   _deactivatePages();
   document.querySelectorAll('.tab').forEach(function(t){t.classList.remove('on');});
-  document.querySelectorAll('.bnt').forEach(function(b){b.classList.remove('on');});
   const page=document.getElementById('p-active-run');
   if(page) page.classList.add('on');
   const _art=document.querySelector('[data-tab="runs"]');
   if(_art)_art.classList.add('on');
-  const _arb=document.querySelector('#bottom-nav .bnt[data-tab="runs"]');
-  if(_arb)_arb.classList.add('on');
+  _syncBottomNav('runs');
   _syncFabVisibility();
   renderActiveRunPage();
 }
@@ -8448,9 +8464,9 @@ function openAccountPage(accountId){
   const acct=_accounts.find(function(a){return a.id===accountId;});
   if(!acct){toast('Account not found','error');return;}
   _itemPageOrigin='p-accounts';
+  _syncBottomNav('accounts');
   _deactivatePages();
   document.querySelectorAll('.tab').forEach(function(t){t.classList.remove('on');});
-  document.querySelectorAll('.bnt').forEach(function(b){b.classList.remove('on');});
   document.getElementById('p-item').classList.add('on');
   _renderAccountPage(acct);
   _syncFabVisibility();
@@ -9565,12 +9581,10 @@ function openRunPageFromRuns(runId){
   _itemPageOrigin='p-runs';
   _deactivatePages();
   document.querySelectorAll('.tab').forEach(function(t){t.classList.remove('on');});
-  document.querySelectorAll('.bnt').forEach(function(b){b.classList.remove('on');});
   document.getElementById('p-item').classList.add('on');
   const _rt=document.querySelector('[data-tab="runs"]');
   if(_rt)_rt.classList.add('on');
-  const _rb=document.querySelector('#bottom-nav .bnt[data-tab="runs"]');
-  if(_rb)_rb.classList.add('on');
+  _syncBottomNav('runs');
   _syncFabVisibility();
   _renderRunPage(run);
 }

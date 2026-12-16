@@ -58,7 +58,7 @@ function harness({deleted=false,failRetry=false,serverRevision=2,localRevision=1
    Object.assign(context,{
     _dbLoading:false,_isSameSession:()=>false,_RESUME_TABS:['summary'],_SK:{},_prepareSalesEntry(){},_loadUIState(){},showRealLayoutLoading(){},
     _migrateBareDBKeys(){},_migrateSupplierSettledOnce:()=>0,_migrateSettlementKindsOnce:()=>0,_migrateSaleNoTags:()=>0,_backfillSystemCashEvents:()=>0,
-    _initActivityShadow(){},renderSummary(){},_deactivatePages(){},handleNavResize(){},finishRealLayoutLoading(){},_restoreTabScroll(){},_saveUIState(){},
+    _initActivityShadow(){},renderSummary(){},_deactivatePages(){},_syncBottomNav(){},handleNavResize(){},finishRealLayoutLoading(){},_restoreTabScroll(){},_saveUIState(){},
     _showLoadError(message){context.loadError=message;},saveDB(){},setTimeout:()=>0,
     document:{getElementById:()=>null,querySelectorAll:()=>[],querySelector:()=>null},__rtEnsureView:async()=>{},__rtLaunchSettled:true,
     _outboxPendingCount:()=>Object.keys(outbox).length,_suppressActivityCapture:false,
