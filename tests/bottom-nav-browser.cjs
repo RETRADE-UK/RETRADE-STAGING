@@ -51,6 +51,15 @@ async function check(browser) {
     await page.locator('#p-summary.on').waitFor();
     await expectTab('summary');
     assert.ok(parseFloat(await duration()) < 0.001, 'Reduced motion must settle in under 1ms');
+    // Simulate the desktop sidebar's inline style surviving until the resize event.
+    await page.setViewportSize({width:320,height:700});
+    assert.equal(await page.locator('#side-nav').evaluate(side => {
+      const previous = side.style.display;
+      side.style.display = 'flex';
+      const hidden = getComputedStyle(side).display === 'none';
+      side.style.display = previous;
+      return hidden;
+    }), true);
     assert.deepEqual(errors, []);
     assert.deepEqual(missingAssets, []);
     console.log('PASS single bottom navigation indicator', browser.browserType().name());

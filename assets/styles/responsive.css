@@ -1,6 +1,10 @@
 /* Shared mobile scale. Feature layouts and interaction layers retain ownership;
    these tokens keep page gutters, type hierarchy and control chrome consistent.
    Editable fields stay at 16px (application.css) to avoid iOS focus zoom. */
+/* A resize can paint before handleNavResize clears the desktop inline display. */
+@media (width < 1000px){
+  .rt #side-nav{display:none!important;}
+}
 @media(max-width:600px){
   .rt{--ui-page-title:22px;--ui-metric:22px;--ui-hero:32px;--ui-gutter:16px;}
   .rt .page{padding-left:var(--ui-gutter)!important;padding-right:var(--ui-gutter)!important;padding-top:16px;}
