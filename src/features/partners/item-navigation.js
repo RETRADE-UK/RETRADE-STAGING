@@ -70,7 +70,8 @@
 
     try{if(typeof window._resetNavScrollState==='function')window._resetNavScrollState();}catch(_){}
     try{if(typeof _deactivatePages==='function')_deactivatePages();}catch(_){}
-    document.querySelectorAll('.tab,.bnt').forEach(function(el){el.classList.remove('on');});
+    document.querySelectorAll('.tab').forEach(function(el){el.classList.remove('on');});
+    _syncBottomNav('accounts');
 
     // Restore the already-rendered nodes before the browser paints another frame.
     // Existing event listeners are preserved because the nodes were detached, not
@@ -353,7 +354,8 @@
           activeAccountId=acct.id;
           try{if(typeof window._resetNavScrollState==='function')window._resetNavScrollState();}catch(_){}
           try{if(typeof _deactivatePages==='function')_deactivatePages();}catch(_){}
-          document.querySelectorAll('.tab,.bnt').forEach(function(el){el.classList.remove('on');});
+          document.querySelectorAll('.tab').forEach(function(el){el.classList.remove('on');});
+          _syncBottomNav('accounts');
           var page=document.getElementById('p-item');
           if(page)page.classList.add('on');
           _itemPageOrigin='p-accounts';

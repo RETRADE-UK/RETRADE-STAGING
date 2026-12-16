@@ -223,6 +223,23 @@ nav:not(#bottom-nav){position:sticky;top:env(safe-area-inset-top,0px);z-index:20
   position:relative;
 }
 .bnt.on{color:var(--accent);}
+/* Slide one marker across the five equal slots, skipping the central Add button. */
+.bnt-indicator{
+  position:absolute;top:0;left:var(--nav-left,0px);
+  width:calc((100% - var(--nav-left,0px) - var(--nav-right,0px)) / 5);
+  display:none;pointer-events:none;
+}
+.bnt-indicator::before{
+  content:'';display:block;width:30px;height:3px;margin:auto;
+  background:var(--brand-fill);border-radius:0 0 3px 3px;
+}
+.bnt.on ~ .bnt-indicator{display:block;}
+.bnt.on[data-tab="monthly"] ~ .bnt-indicator{transform:translateX(100%);}
+.bnt.on[data-tab="stock"] ~ .bnt-indicator{transform:translateX(300%);}
+#bnt-more.on ~ .bnt-indicator{transform:translateX(400%);}
+@media(prefers-reduced-motion:no-preference){
+  .bnt-indicator{transition:transform 200ms ease-out;}
+}
 /* Expand tap area to fill the entire button cell — no dead zones */
 .bnt::after{content:'';position:absolute;inset:0;}
 .bnt svg{transition:transform 0.2s cubic-bezier(0.34,1.5,0.64,1);}
@@ -259,8 +276,9 @@ nav:not(#bottom-nav){position:sticky;top:env(safe-area-inset-top,0px);z-index:20
 .more-sheet-row{display:flex;align-items:center;gap:16px;width:100%;padding:14px 22px;background:none;border:none;text-align:left;cursor:pointer;font-size:15px;font-weight:500;color:var(--text);-webkit-tap-highlight-color:transparent;transition:background 0.12s;}
 .more-sheet-row:active{background:var(--surface2);}
 .more-sheet-row svg{flex-shrink:0;color:var(--text-secondary);}
-.more-sheet-row.active-row{color:var(--accent);font-weight:600;}
-.more-sheet-row.active-row svg{color:var(--accent);}
+#more-sheet .more-sheet-row.active-row{color:var(--text-primary);background:var(--accent-dim);font-weight:700;}
+#more-sheet .active-row > :is(svg,[aria-hidden="true"]){color:var(--brand-fill);}
+#bnt-more[aria-expanded="true"] .ms-open,#bnt-more[aria-expanded="false"] .ms-close{display:none;}
 .more-sheet-danger{color:var(--red)!important;}
 .more-sheet-danger svg{color:var(--red)!important;}
 
@@ -3975,10 +3993,9 @@ svg.cat-donut-draw circle.donut-seg-last{
     background:var(--surface-0);
     backdrop-filter:none;-webkit-backdrop-filter:none;
   }
-  /* Tab labels a touch tighter + clearer active state */
-  .rt .bnt{font-size:10.5px;font-weight:600;gap:3px;color:var(--text-tertiary);}
-  .rt .bnt.on{color:var(--brand);}
-  .rt .bnt.on svg{transform:scale(1.12);}
+  .rt .bnt{font-size:11.5px;font-weight:600;gap:3px;color:var(--text-secondary);}
+  .rt .bnt.on{font-weight:750;color:var(--text-primary);}
+  .rt .bnt.on svg{stroke-width:2.2;}
 
   /* ── Centre FAB slot ──
      Flex-column with the FAB label pinned to the bottom so the text sits on

@@ -88,10 +88,6 @@ body { -webkit-font-smoothing: antialiased; font-feature-settings: "cv11" 1, "ss
 /* The artwork stays gold in both themes. Only the R and RE follow the text. */
 .rt-word-accent { color: var(--brand-fill); }
 .rt-brand-shield { --brand: var(--brand-fill); }
-:root[data-theme="light"] .rt .bnt.on::before {
-  content: ""; position: absolute; top: 0; left: 50%; transform: translateX(-50%);
-  width: 26px; height: 3px; border-radius: 0 0 3px 3px; background: var(--brand-fill);
-}
 
 /* Same horizontal lockup in public navigation, footer and all three app headers. */
 .rt-brand-word {
