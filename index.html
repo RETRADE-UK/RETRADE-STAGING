@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="mobile-web-app-capable" content="yes">
 <!-- theme-color v2.19.25 — was #11111a / #f4f5f7, which are V1's --bg values and
      were never updated when V2 landed. V2 --bg is #0f1724 dark / #eef1f7 light.
@@ -37,6 +37,10 @@
 <script id="rt-theme-first-paint">
 (function(){
   var root=document.documentElement;
+  if(navigator.standalone===true ||
+     (/iPhone|iPad|iPod/.test(navigator.userAgent) && window.matchMedia?.('(display-mode: standalone)').matches)){
+    root.dataset.appleInstalled='true';
+  }
   // A completed welcome belongs to this installation/origin, not a browser
   // process or inactivity window. iOS may discard that process at any time.
   // Keep the recent-session fallback for existing visits, but only record a
@@ -180,16 +184,16 @@ html.rt-auth-bridge #auth-screen-login .rt-auth-brand{visibility:hidden}
 <script>if(/^https?:$/.test(location.protocol)){document.getElementById('retrade-manifest').href='./manifest.webmanifest';}</script>
 <link rel="preload" href="./assets/brand/inter-latin-900-normal.woff2" as="font" type="font/woff2" crossorigin>
 <!-- V2 Session 4a: Chart.js removed — dashboard chart is hand-rolled SVG -->
-<link rel="stylesheet" href="./assets/styles/application.css?v=20261216-more-nav-1-staging">
-<link rel="stylesheet" href="./assets/styles/tax.css?v=20261216-more-nav-1-staging">
-<link rel="stylesheet" href="./assets/styles/item.css?v=20261216-more-nav-1-staging">
-<link rel="stylesheet" href="./assets/styles/sales.css?v=20261216-more-nav-1-staging">
-<link rel="stylesheet" href="./assets/styles/status.css?v=20261216-more-nav-1-staging">
-<link rel="stylesheet" href="./assets/styles/responsive.css?v=20261216-more-nav-1-staging">
-<link rel="stylesheet" href="./assets/styles/workspaces.css?v=20261216-more-nav-1-staging">
-<link rel="stylesheet" href="./assets/styles/monitors.css?v=20261216-more-nav-1-staging">
-<link id="rt-skeleton-motion-polish-1512" rel="stylesheet" href="./assets/styles/loading.css?v=20261216-more-nav-1-staging">
-<link rel="stylesheet" href="./assets/styles/brand.css?v=20261216-more-nav-1-staging">
+<link rel="stylesheet" href="./assets/styles/application.css?v=20261216-ios-header-1-staging">
+<link rel="stylesheet" href="./assets/styles/tax.css?v=20261216-ios-header-1-staging">
+<link rel="stylesheet" href="./assets/styles/item.css?v=20261216-ios-header-1-staging">
+<link rel="stylesheet" href="./assets/styles/sales.css?v=20261216-ios-header-1-staging">
+<link rel="stylesheet" href="./assets/styles/status.css?v=20261216-ios-header-1-staging">
+<link rel="stylesheet" href="./assets/styles/responsive.css?v=20261216-ios-header-1-staging">
+<link rel="stylesheet" href="./assets/styles/workspaces.css?v=20261216-ios-header-1-staging">
+<link rel="stylesheet" href="./assets/styles/monitors.css?v=20261216-ios-header-1-staging">
+<link id="rt-skeleton-motion-polish-1512" rel="stylesheet" href="./assets/styles/loading.css?v=20261216-ios-header-1-staging">
+<link rel="stylesheet" href="./assets/styles/brand.css?v=20261216-ios-header-1-staging">
 
 
 
@@ -1184,14 +1188,14 @@ html[data-workspace-routes] #auth-screen-signup .auth-home{display:block;text-al
 
 </div>
 
-<script src="./config/assets.js?v=20261216-more-nav-1-staging"></script>
-<script src="./src/platform/local-recovery.js?v=20261216-more-nav-1-staging"></script>
-<script src="./src/platform/workspace-cache.js?v=20261216-more-nav-1-staging"></script>
-<script src="./src/domain/accounting-engine.js?v=20261216-more-nav-1-staging"></script>
-<script src="./src/domain/report-engine.js?v=20261216-more-nav-1-staging"></script>
-<script src="./src/platform/view-loader.js?v=20261216-more-nav-1-staging"></script>
+<script src="./config/assets.js?v=20261216-ios-header-1-staging"></script>
+<script src="./src/platform/local-recovery.js?v=20261216-ios-header-1-staging"></script>
+<script src="./src/platform/workspace-cache.js?v=20261216-ios-header-1-staging"></script>
+<script src="./src/domain/accounting-engine.js?v=20261216-ios-header-1-staging"></script>
+<script src="./src/domain/report-engine.js?v=20261216-ios-header-1-staging"></script>
+<script src="./src/platform/view-loader.js?v=20261216-ios-header-1-staging"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.2/dist/umd/supabase.js" integrity="sha384-OUpie84zd1LdwNlK9uJJQRwab0BLqo3eKYKFh7hSVL58FSk7wPp2l0kfUMIIoaQd" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-<script src="./app.js?v=20261216-more-nav-1-staging"></script>
+<script src="./app.js?v=20261216-ios-header-1-staging"></script>
 
 <!-- RETRADE dashboard spacing cleanup: mobile/tablet/narrow-desktop rhythm v3 - 2026-06-29 -->
 <section id="rt-sync-details" aria-label="Cloud sync details" tabindex="-1" hidden>

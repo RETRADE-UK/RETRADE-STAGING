@@ -1,5 +1,5 @@
 /* Versioned static cache. Business and API requests use the network directly. */
-/* Mobile navigation release: 20261216-more-nav-1-staging. */
+/* Installed phone header release: 20261216-ios-header-1-staging. */
 importScripts('./config/assets.js');
 const ASSETS=self.RT_ASSETS;
 const BUILD=ASSETS.build;
