@@ -37,8 +37,9 @@
 <script id="rt-theme-first-paint">
 (function(){
   var root=document.documentElement;
-  if(navigator.standalone===true ||
-     (/iPhone|iPad|iPod/.test(navigator.userAgent) && window.matchMedia?.('(display-mode: standalone)').matches)){
+  var platform=window.navigator;
+  if(platform && (platform.standalone===true ||
+     (/iPhone|iPad|iPod/.test(platform.userAgent) && window.matchMedia?.('(display-mode: standalone)').matches))){
     root.dataset.appleInstalled='true';
   }
   // A completed welcome belongs to this installation/origin, not a browser
