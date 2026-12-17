@@ -237,6 +237,12 @@
       profitRect.classList.add('rt-chart-forecast-shell');
       setRectY(profitRect,forecast.profit,sy);
       cloneActualBar(profitRect,forecast.actualProfit,sy,'profit');
+      // Keep the achieved and projected amounts independent if they cross zero.
+      if((forecast.profit<0)!==(forecast.actualProfit<0)){
+        var colour=forecast.profit<0?'var(--red)':'var(--profit)';
+        profitRect.setAttribute('fill',colour);
+        profitRect.setAttribute('stroke',colour);
+      }
     }
     if(revRect){
       var x=num(revRect.getAttribute('x'))+num(revRect.getAttribute('width'))/2;

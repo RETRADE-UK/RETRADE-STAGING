@@ -1,3 +1,18 @@
+# Dashboard, Tax and payments, 17 December 2026
+
+Revenue uses amber in light mode and gold in dark mode. Positive profit
+uses green, with losses and refunds shown in coral. Theme changes apply to
+the chart, keys and forecast. Core resets Tax to Profit & Loss on entry.
+Changing dates or refreshing data keeps the chosen report open.
+
+The partner Statement action loads the three statement modules in order
+from the site root. The Paid on option reads the selected account's paid
+settlements for one payment date, including the recorded item amounts
+and credits. It defaults to today when the account has a payment today.
+The transaction view can download an individual slip. No extra payment
+is recorded by either export. The regression test runs at /dashboard/
+with synthetic accounts and local libraries.
+
 # Reconciliation history readers — 7 December 2026
 
 Core `_saleReconciliationReason(itemId)` owns read-only membership checks for
@@ -444,8 +459,8 @@ unallocated payment.
 
 ## 1 November - monthly and selected-date reporting
 
-Tax opens on Reports with one calendar-month/custom-date selector and three tabs:
-Universal Credit (default), HMRC, and Profit & Loss. The mounted panels preserve
+Tax opens on Reports with one calendar month or custom date selector.
+The three tabs are Profit & Loss (default), HMRC and Universal Credit. The mounted panels preserve
 `data-report-basis` and `data-report-number`; only the selected panel is visible.
 Core owns session-only selections, UC paid deduction inputs, assessment-date
 confirmation, and the captured-snapshot format chooser. `tax.css` owns the

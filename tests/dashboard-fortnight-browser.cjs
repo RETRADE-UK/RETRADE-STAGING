@@ -46,6 +46,21 @@ const engine=process.argv.includes('--webkit')?webkit:chromium;
    assert.deepEqual(state.rev,expected,'The boundary days count once; earlier/future sales do not leak in');
    assert.equal(state.gross,expected.reduce((s,v)=>s+v,0),'Chart and revenue KPI reconcile');
    assert(state.profit[7]<0,'A loss stays below zero');
+   const palettes={
+    light:['rgb(200, 127, 0)','rgb(7, 131, 94)','rgb(206, 76, 84)'],
+    dark:['rgb(242, 179, 61)','rgb(75, 200, 159)','rgb(255, 133, 136)']
+   };
+   for(const [theme,palette] of Object.entries(palettes)){
+    const colours=await page.evaluate(({id,theme})=>{
+     _applyResolvedTheme(theme);
+     const svg=document.getElementById(id);
+     const fill=selector=>getComputedStyle(svg.querySelector(selector)).fill;
+     return [fill('.rt-chart-primary-bar:not(.rt-chart-profit-bar)'),fill('.rt-chart-profit-bar:not(.rt-chart-primary-bar--negative)'),
+      fill('.rt-chart-profit-bar.rt-chart-primary-bar--negative'),
+      ...Array.from(svg.parentElement.querySelectorAll('.legend-dot'),el=>getComputedStyle(el).backgroundColor)];
+    },{id:state.id,theme});
+    assert.deepEqual(colours,[...palette,...palette.slice(0,2)],theme+' dashboard palette and legend');
+   }
    assert.equal(state.handlers[4],null,'Empty days do not open unrelated records');
    assert.deepEqual(state.handlers[0].args.slice(1),['2026-10-03','2026-10-03']);
    assert.deepEqual(state.handlers[13].args.slice(1),['2026-10-16','2026-10-16']);
