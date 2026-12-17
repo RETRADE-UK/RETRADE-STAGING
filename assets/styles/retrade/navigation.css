@@ -101,10 +101,10 @@ html[data-theme] body.rt{
   }
 }
 @media(min-width:601px){
-  /* Keep the last column clear of Add. Count the outer margin on wide screens. */
-  html[data-theme] body.rt #main-content > .page{
+  /* Keep rows clear of Add, including a scrollbar up to 16px wide. */
+  html[data-theme][data-home=retrade] body.rt #main-content > .page{
     --outside:max(0px,(100% - 1500px)/2);
-    padding-right:max(clamp(22px,3vw,58px),var(--add-size) + max(var(--add-offset),env(safe-area-inset-right,0px)) + 12px - var(--outside))!important
+    padding-right:max(clamp(22px,3vw,58px),var(--add-size) + max(var(--add-offset),env(safe-area-inset-right,0px)) + 24px - var(--outside))!important
   }
 }
 body.rt #nav-search-expand #global-search-mobile{min-height:44px}

@@ -309,3 +309,10 @@ html[data-theme=light] .rd-tooltip{background:var(--rd-panel)}
 body.rt-real-layout-loading #p-summary[data-loading=true] .rd-dash :is(.rd-rows,.rd-age-bar,.rd-age-list,.rd-distribution,.rd-chart,.rd-compare,.rd-primary strong,.rd-more b,.rd-kpi strong,.rd-stock-price strong,.rd-added b){
   visibility:hidden
 }
+
+/* The global near-zero transition still animates inherited colours and
+   layout one descendant at a time in WebKit. Switch these together. */
+@media(prefers-reduced-motion:reduce){
+  body.rt :is(#p-summary,.rd-period-sheet),
+  body.rt :is(#p-summary,.rd-period-sheet) *{transition:none!important}
+}

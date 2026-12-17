@@ -147,16 +147,35 @@ async function check(browser) {
       root.style.removeProperty('--m-device-bottom');
       delete root.dataset.appleInstalled;
     });
-    for (const [width,height] of [[768,390],[1440,900]]) {
+    // Reduced motion must update the heading and figures with the background.
+    for(const theme of ['light','dark']){
+      const inks=await page.evaluate(theme=>{
+        _applyResolvedTheme(theme);
+        const colour=selector=>getComputedStyle(document.querySelector(selector)).color;
+        return ['.rd-dash','.rd-heading h1','.rd-kpi strong'].map(colour);
+      },theme);
+      assert.deepEqual(inks,Array(3).fill(theme==='light'?'rgb(26, 29, 36)':'rgb(246, 247, 250)'));
+    }
+    for (const [width,height] of [[601,700],[768,390],[1440,900]]) {
       await page.setViewportSize({width,height});
-      await page.waitForFunction(() => document.querySelector('#bottom-nav').offsetHeight === 0);
+      await page.waitForFunction(w => innerWidth===w && document.querySelector('#bottom-nav').offsetHeight === 0, width);
+      await page.evaluate(async()=>{
+        await document.fonts.ready;
+        await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      });
       const floating = await addButton.boundingBox();
       assert.equal(await addButton.evaluate(el => !!el.closest('#nav,#side-nav')), false);
       assert.equal(await page.locator('#fab-dial').evaluate(el => getComputedStyle(el).position),'fixed');
       const right=width-floating.x-floating.width,bottom=height-floating.y-floating.height;
       assert(right>=28 && right<=60 && bottom>=28 && bottom<=36,'Floating Add sits in from the corner');
       assert(floating.width >= 44 && floating.width === floating.height);
-      assert((await page.locator('#p-summary .rd-grid').evaluate(el => el.getBoundingClientRect().right)) < floating.x);
+      // Below 701px .rd-grid uses display:contents, so measure its visible children.
+      const clearance=await page.evaluate(()=>{
+        const add=document.querySelector('#fab-dial .fab-main').getBoundingClientRect();
+        const cards=[...document.querySelectorAll('#p-summary .rd-grid > section')];
+        return add.left-Math.max(...cards.map(card=>card.getBoundingClientRect().right));
+      });
+      assert(Number.isFinite(clearance)&&clearance>=8, 'Dashboard clearance at '+width+'px was '+clearance+'px');
       await addButton.tap();
       const menu = await page.locator('#fab-dial-options').boundingBox();
       const headerBottom = await page.locator('#nav').evaluate(el => el.getBoundingClientRect().bottom);
