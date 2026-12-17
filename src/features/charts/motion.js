@@ -51,7 +51,6 @@
   }
   function dateAdd(ds,days){var d=dateFromISO(ds);d.setDate(d.getDate()+days);return isoDate(d);}
   function todayISO(){return isoDate(new Date());}
-  function shortDate(ds){var p=String(ds||'').split('-');return p.length===3?(Number(p[1])+'/'+Number(p[2])):String(ds||'');}
   function dayFraction(){
     var d=new Date(),sec=d.getHours()*3600+d.getMinutes()*60+d.getSeconds();
     return clamp(.02,sec/86400,.995);
@@ -142,7 +141,7 @@
         if(!b)return;
         r+=num(b.salePrice)+num(b.postage);p+=num(b.netProfit);
       });
-      var label=shortDate(day);
+      var label=_dashboardDayLabel(day);
       labels.push(label);rev.push(+r.toFixed(2));profit.push(+p.toFixed(2));refunds.push(+rf.toFixed(2));counts.push(rc);
       handlers.push(inDay.length?{fn:'showRangeSnapshot',args:[label,day,day]}:null);
       if(day===tf.to)break;
@@ -150,6 +149,8 @@
     }
     return {labels:labels,rev:rev,profit:profit,refunds:refunds,counts:counts,handlers:handlers};
   }
+  // Both signed-in chart views share the daily totals and date actions.
+  window.retradeDaily30=buildDaily30;
   if(typeof renderSummaryChart==='function'){
     var _renderSummaryChartBeforeMotion=renderSummaryChart;
     renderSummaryChart=function(labels,revData,profitData,returnData,returnCounts,partialLast){

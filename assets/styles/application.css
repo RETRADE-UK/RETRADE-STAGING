@@ -176,7 +176,7 @@ nav:not(#bottom-nav){position:sticky;top:env(safe-area-inset-top,0px);z-index:20
   background:var(--surface);
   border-bottom:1px solid var(--border);
   padding:10px 14px;
-  padding-top:calc(10px + env(safe-area-inset-top));
+  padding-top:calc(10px + var(--m-top-inset,0px));
   box-shadow:0 4px 16px var(--shadow-md);
   transform:translateY(-110%);
   transition:transform 0.22s cubic-bezier(0.4,0,0.2,1),opacity 0.22s;
@@ -199,13 +199,13 @@ nav:not(#bottom-nav){position:sticky;top:env(safe-area-inset-top,0px);z-index:20
   position:fixed;top:auto;bottom:0;left:0;right:0;
   /* Height = icon zone (62px) + safe-area padding. The safe-area goes BELOW
      the icons via padding-bottom so icons are never compressed on iPhone PWA. */
-  height:calc(62px + env(safe-area-inset-bottom,0px));
+  height:calc(62px + var(--rt-safe-bottom));
   background:var(--surface);border-top:1px solid var(--border);
   /* z-index above the transient page backdrops (search 249 / fab 299 / more 300)
      so a backdrop that's mid-animation or left open can never make the nav dead.
      Still below modals/panels (400+). The nav's own handlers dismiss overlays. */
   z-index:310;
-  padding-bottom:env(safe-area-inset-bottom,0px);
+  padding-bottom:var(--rt-safe-bottom);
   box-shadow:0 -1px 0 var(--border),0 -4px 20px var(--shadow);
   /* Fixed hit geometry across scroll and keyboard resizing. */
 }
@@ -250,18 +250,11 @@ nav:not(#bottom-nav){position:sticky;top:env(safe-area-inset-top,0px);z-index:20
 @media(max-width:600px){
   /* Hide entire top nav on mobile — bottom nav handles everything */
   nav:not(#bottom-nav){display:none!important;}
-  body{padding-bottom:calc(62px + env(safe-area-inset-bottom,0px));}
+  body{padding-bottom:calc(62px + var(--rt-safe-bottom));}
   /* fab bottom controlled by nav-shown rule below */
   /* fab-dial bottom handled by nav-shown rule */
 }
-/* Landscape on mobile: keep bottom nav visible, shift FAB above it */
-@media(max-width:900px) and (orientation:landscape) and (max-height:500px){
-  nav:not(#bottom-nav){display:none!important;}
-  #bottom-nav{display:flex!important;align-items:stretch;gap:0;}
-  body{padding-bottom:72px;}
-  .fab{bottom:calc(62px + env(safe-area-inset-bottom,0px) + 18px)!important;right:16px!important;}
-  .fab-dial{bottom:calc(62px + env(safe-area-inset-bottom,0px) + 18px);right:16px;}
-}
+/* The fixed phone bar and handleNavResize share the 600px breakpoint. */
 /* MORE SHEET */
 /* v2.17.1 — #more-sheet rest state + transition, moved out of the inline style
    attribute. Two bugs fixed:
@@ -272,7 +265,7 @@ nav:not(#bottom-nav){position:sticky;top:env(safe-area-inset-top,0px);z-index:20
       the viewport bottom to clear the nav, so it landed 62px short and left a
       sliver on screen until display:none fired. The hidden transform now clears
       the offset and the safe-area inset too. */
-#more-sheet{transform:translateY(calc(100% + 62px + env(safe-area-inset-bottom,0px)));transition:transform .28s cubic-bezier(0.32,1.1,0.5,1);}
+#more-sheet{transform:translateY(calc(100% + 62px + var(--rt-safe-bottom)));transition:transform .28s cubic-bezier(0.32,1.1,0.5,1);}
 .more-sheet-row{display:flex;align-items:center;gap:16px;width:100%;padding:14px 22px;background:none;border:none;text-align:left;cursor:pointer;font-size:15px;font-weight:500;color:var(--text);-webkit-tap-highlight-color:transparent;transition:background 0.12s;}
 .more-sheet-row:active{background:var(--surface2);}
 .more-sheet-row svg{flex-shrink:0;color:var(--text-secondary);}
@@ -602,7 +595,7 @@ select.bulk-ctrl{padding-right:26px;-webkit-appearance:none;appearance:none;back
 
 /* TOAST */
 #toast{pointer-events:none;position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(100px);background:var(--surface);border:1px solid var(--border);color:var(--text);padding:14px 24px;border-radius:10px;font-size:14px;font-weight:500;z-index:500;opacity:0;transition:opacity 0.22s ease, transform 0.32s cubic-bezier(0.34,1.32,0.64,1);box-shadow:0 4px 20px var(--shadow-md);max-width:90vw;}
-@media(max-width:600px){#toast{bottom:calc(62px + env(safe-area-inset-bottom,0px) + 10px);}}
+@media(max-width:600px){#toast{bottom:calc(62px + var(--rt-safe-bottom) + 10px);}}
 #toast.on{opacity:1;transform:translateX(-50%) translateY(0);}
 #toast.err{background:var(--red);color:#fff;border-color:var(--red-hover);}
 
@@ -618,7 +611,7 @@ select.bulk-ctrl{padding-right:26px;-webkit-appearance:none;appearance:none;back
   .return-fields{grid-template-columns:1fr;}
   .rtn-grid{grid-template-columns:1fr;}
   .search-dropdown{min-width:0;left:-40px;right:-40px;}
-  .slide-panel{padding:16px;padding-top:calc(16px + env(safe-area-inset-top,0px));padding-bottom:calc(40px + env(safe-area-inset-bottom,0px));}
+  .slide-panel{padding:16px;padding-top:calc(16px + env(safe-area-inset-top,0px));padding-bottom:calc(40px + var(--rt-safe-bottom));}
   .panel-header{margin-bottom:14px;}
   .panel-close{padding:6px 10px;font-size:18px;min-width:44px;min-height:44px;}
   #panel-title{font-size:18px;line-height:1.2;}
@@ -949,7 +942,7 @@ select[id^="edit-shipping-policy"]{text-align:center;text-align-last:center;}
 .inlist-search-clear:hover{color:var(--text);}
 .inlist-search-count{flex-shrink:0;font-size:11px;font-weight:700;color:var(--text-secondary);font-variant-numeric:tabular-nums;white-space:nowrap;}
 .inlist-empty{padding:26px 16px;text-align:center;color:var(--text-secondary);font-size:13px;}
-.sel-totals-bar{position:fixed;left:0;right:0;bottom:0;z-index:305;display:flex;align-items:center;gap:14px;padding:9px 16px calc(9px + env(safe-area-inset-bottom,0px));background:var(--surface);border-top:1px solid var(--border);box-shadow:0 -4px 22px var(--shadow-md);animation:selBarIn .22s cubic-bezier(0.34,1.3,0.64,1) both;}
+.sel-totals-bar{position:fixed;left:0;right:0;bottom:0;z-index:305;display:flex;align-items:center;gap:14px;padding:9px 16px calc(9px + var(--rt-safe-bottom));background:var(--surface);border-top:1px solid var(--border);box-shadow:0 -4px 22px var(--shadow-md);animation:selBarIn .22s cubic-bezier(0.34,1.3,0.64,1) both;}
 @keyframes selBarIn{from{transform:translateY(100%);opacity:0}to{transform:translateY(0);opacity:1}}
 .sel-totals-bar .stb-tag{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:800;letter-spacing:0.02em;color:var(--text-secondary);text-transform:uppercase;flex-shrink:0;}
 .sel-totals-bar .stb-hero{display:flex;flex-direction:column;gap:1px;flex-shrink:0;border-left:1px solid var(--border);padding-left:12px;}
@@ -963,9 +956,9 @@ body.rt-selbar-on .fab,body.rt-selbar-on .fab-dial{bottom:86px!important;}
 body.rt-selbar-on #p-stock.page,body.rt-selbar-on #p-monthly.page{padding-bottom:180px;}
 @media(min-width:1000px){.sel-totals-bar{left:var(--sidebar-w,240px);}}
 @media(max-width:600px){
-  .sel-totals-bar{bottom:calc(62px + env(safe-area-inset-bottom,0px));padding-bottom:9px;}
-  body.rt-selbar-on .fab,body.rt-selbar-on .fab-dial{bottom:calc(62px + env(safe-area-inset-bottom,0px) + 76px)!important;}
-  body.rt-selbar-on #p-stock.page,body.rt-selbar-on #p-monthly.page{padding-bottom:calc(150px + env(safe-area-inset-bottom,0px));}
+  .sel-totals-bar{bottom:calc(62px + var(--rt-safe-bottom));padding-bottom:9px;}
+  body.rt-selbar-on .fab,body.rt-selbar-on .fab-dial{bottom:calc(62px + var(--rt-safe-bottom) + 76px)!important;}
+  body.rt-selbar-on #p-stock.page,body.rt-selbar-on #p-monthly.page{padding-bottom:calc(150px + var(--rt-safe-bottom));}
 }
 
 .list-count{font-size:13px;color:var(--text-secondary);font-weight:500;}
@@ -1820,7 +1813,7 @@ nav:not(#bottom-nav){background:color-mix(in srgb,var(--surface) 88%, transparen
   #search-fab{
     display:flex!important;
     align-items:center;justify-content:center;
-    bottom:calc(64px + env(safe-area-inset-bottom,0px) + 12px);
+    bottom:calc(64px + var(--rt-safe-bottom) + 12px);
     right:16px;
     width:40px;height:40px;
   }
@@ -3984,7 +3977,7 @@ svg.cat-donut-draw circle.donut-seg-last{
      and surface-matched. The FAB's box-shadow ring (below) also uses
      --surface-0 so its punch-out blends with the new nav. */
   #bottom-nav{
-    height:calc(64px + env(safe-area-inset-bottom,0px));
+    height:calc(64px + var(--rt-safe-bottom));
     background:var(--surface-0);
     border-top:1px solid var(--border);
     box-shadow:none;
@@ -4019,49 +4012,17 @@ svg.cat-donut-draw circle.donut-seg-last{
     display:none;
   }
 
-  /* ── Horizontal speed-dial: FAB nested in the bar; tapping it reveals a row
-     of labelled option buttons in the band directly above the nav. No CSS trig
-     (which didn't render) — pure flexbox, so it's robust. Search FAB hides on
-     open to free the row. ── */
   .fab-dial{
     left:calc(50% - 30px)!important;right:auto!important;
-    bottom:calc(64px + env(safe-area-inset-bottom,0px) - 48px)!important;
+    bottom:calc(64px + var(--rt-safe-bottom) - 48px)!important;
     transform:none;
     display:block!important;            /* override desktop flex-column */
     width:60px;height:60px;
     z-index:330;
     transition:bottom 0.22s cubic-bezier(0.34,1.38,0.64,1),opacity 0.18s ease,transform 0.18s ease;
   }
-  /* Full-width row sitting just above the nav */
-  #fab-dial-options{
-    position:fixed;left:0;right:0;
-    flex-direction:row!important;          /* override base column */
-    bottom:calc(64px + env(safe-area-inset-bottom,0px) + 12px);
-    display:flex;justify-content:center;align-items:flex-end;
-    gap:12px;padding:0 14px;z-index:331;
-    pointer-events:none;
-  }
-  .fab-dial.open #fab-dial-options{visibility:visible;pointer-events:auto;}
-  .fab-dial-item{
-    position:static;display:flex;flex-direction:column;align-items:center;gap:6px;
-    margin:0;flex:0 0 auto;
-    opacity:0;transform:translateY(14px) scale(0.85);
-    transition:opacity 0.18s ease,transform 0.26s cubic-bezier(0.34,1.5,0.64,1);
-    transition-delay:calc(var(--i,0) * 0.03s);
-    pointer-events:auto;
-  }
-  .fab-dial.open .fab-dial-item{opacity:1;transform:translateY(0) scale(1);animation:none!important;}
-  .fab-dial-btn{
-    width:48px;height:48px;
-    box-shadow:0 4px 14px rgba(0,0,0,0.28);
-  }
-  [data-theme="dark"] .fab-dial-btn{box-shadow:0 4px 14px rgba(0,0,0,0.5);}
-  .fab-dial-item .fab-dial-label{
-    display:block;position:static;
-    font-size:10px;font-weight:600;line-height:1.1;text-align:center;
-    color:var(--text-secondary);background:none;border:none;padding:0;box-shadow:none;
-    max-width:60px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
-  }
+  /* Anchor the action menu to the raised Add button. */
+  #fab-dial-options{left:50%;transform:translateX(-50%);}
   /* FAB main — bigger, nested, amber, ringed so it reads above the bar.
      Box-shadow's 5px solid ring uses --surface-0 (same as the new nav + page),
      so the FAB sits cleanly on a continuous navy surface — the ring still
@@ -4075,35 +4036,6 @@ svg.cat-donut-draw circle.donut-seg-last{
   }
   [data-theme="dark"] .fab-main{box-shadow:0 5px 16px rgba(0,0,0,0.5),0 0 0 5px var(--surface-0);}
   .fab-main:hover{background:var(--brand-hover);}
-  /* Active-run pulse ring — V2 brand green (--profit, #5BC470) ring positioned
-     just outside the surface-1 "punch-out" box-shadow ring. Border stays at
-     full token-colour; opacity is driven entirely by the keyframe (peak 0.75
-     → 0), so the visual softness lives in the animation, not in a hardcoded
-     rgba. Sits idle (opacity 0) and only animates when body.rt-run-active is
-     set by _refreshNav. Pseudo-element keeps the FAB's own transform untouched
-     so hover-scale + click-feedback still work. */
-  .rt .fab-main::after{
-    content:'';
-    position:absolute;
-    top:50%;left:50%;
-    width:76px;height:76px;
-    margin-top:-38px;margin-left:-38px;
-    border-radius:50%;
-    border:2px solid var(--profit);
-    box-sizing:border-box;
-    opacity:0;
-    pointer-events:none;
-  }
-  .rt-run-active .rt .fab-main::after,
-  body.rt-run-active .fab-main::after{
-    animation:fabRunPulse 1.6s cubic-bezier(0.32,0.66,0.4,1) infinite;
-  }
-  @keyframes fabRunPulse{
-    0%   {transform:scale(0.92);opacity:0.75;}
-    80%  {transform:scale(1.42);opacity:0;}
-    100% {transform:scale(1.42);opacity:0;}
-  }
-
   /* Hide the search FAB while the dial is open — frees the row */
   body:has(.fab-dial.open) #search-fab{
     opacity:0;transform:translateY(8px) scale(0.8);pointer-events:none;
@@ -4135,7 +4067,7 @@ svg.cat-donut-draw circle.donut-seg-last{
   :root{
     --m-top-bar-h:56px;
     --m-top-bar-pad:16px;
-    --m-top-inset:env(safe-area-inset-top,0px);
+    --m-top-inset:var(--m-device-top);
   }
   /* Keep the phone header and content offset in step, including the native inset once. */
   html[data-apple-installed="true"]{
@@ -4143,6 +4075,17 @@ svg.cat-donut-draw circle.donut-seg-last{
     scroll-padding-top:calc(var(--m-top-bar-h) + var(--m-top-inset));
   }
   html[data-apple-installed="true"] .mtb-brand{min-height:44px;}
+  /* Some installed iPhones shade the first 35px below the status bar.
+     Keep the controls below it, without adding space on zero-inset devices. */
+  @media(orientation:portrait){
+    html[data-apple-installed="true"]{
+      --m-top-inset:calc(var(--m-device-top) + clamp(0px,var(--m-device-top),28px));
+      --rt-safe-bottom:var(--m-device-bottom);
+    }
+    html[data-apple-installed="true"][data-home=retrade] body.rt #p-summary{
+      padding-top:max(6px,16px - var(--m-device-top))!important;
+    }
+  }
   #mobile-top-bar{
     position:fixed;top:0;left:0;right:0;
     z-index:200;
@@ -4911,17 +4854,11 @@ svg.cat-donut-draw circle.donut-seg-last{
    ──────────  END V2 DESKTOP SIDEBAR (Drop 4) ─────────────────────────────────
    ============================================================================ */
 
-/* Landscape override: keep centred FAB consistent on short screens too */
-@media(max-width:900px) and (orientation:landscape) and (max-height:500px){
-  .fab-dial{left:calc(50% - 30px)!important;right:auto!important;transform:none;display:block!important;
-    bottom:calc(62px + env(safe-area-inset-bottom,0px) - 46px)!important;}
-}
-
 /* Dashboard responsive spacing rhythm
    Keeps the dashboard sections visually even from phone through narrow desktop. */
 @media(max-width:600px){
-  body.rt{padding-bottom:calc(82px + env(safe-area-inset-bottom,0px))!important;}
-  .rt #p-summary.page{padding:18px 16px calc(104px + env(safe-area-inset-bottom,0px))!important;}
+  body.rt{padding-bottom:calc(82px + var(--rt-safe-bottom))!important;}
+  .rt #p-summary.page{padding:18px 16px calc(104px + var(--rt-safe-bottom))!important;}
   .rt #p-summary .summary-header{margin:2px 0 18px!important;gap:12px!important;align-items:center!important;}
   .rt #p-summary .summary-title{font-size:24px!important;line-height:1.05!important;}
   .rt #p-summary .summary-period-sel{height:38px!important;min-width:136px!important;border-radius:14px!important;}
@@ -4964,7 +4901,7 @@ svg.cat-donut-draw circle.donut-seg-last{
   .rt #p-summary .vel-cat-wrap{margin-top:16px!important;}
   .rt #p-summary .category-mini-grid{gap:9px!important;}
   .rt #p-summary .category-mini-row{padding:11px 12px!important;}
-  .rt #bottom-nav{height:calc(64px + env(safe-area-inset-bottom,0px))!important;}
+  .rt #bottom-nav{height:calc(64px + var(--rt-safe-bottom))!important;}
 }
 
 @media(max-width:380px){
@@ -4976,7 +4913,7 @@ svg.cat-donut-draw circle.donut-seg-last{
 }
 
 @media(min-width:601px) and (max-width:1280px){
-  .rt #p-summary.page{padding-left:20px!important;padding-right:20px!important;padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))!important;}
+  .rt #p-summary.page{padding-left:20px!important;padding-right:20px!important;padding-bottom:calc(96px + var(--rt-safe-bottom))!important;}
   .rt #p-summary .summary-header{margin:4px 0 18px!important;gap:14px!important;align-items:center!important;}
   .rt #p-summary .summary-grid-v3{gap:18px!important;align-items:stretch!important;}
   .rt #p-summary .summary-grid-v3 > *,
@@ -5395,11 +5332,8 @@ svg.rt-chart-draw .rt-chart-refund-event{
 
 /* Match dashboard and sales chart keys, tooltip dots and marks without
    changing the status colours used by the surrounding stock controls. */
-html[data-theme="light"] body.rt:not([data-preview]) :is(#p-summary .summary-hero-chart,#p-summary .summary-chart-card,#p-monthly .monthly-profitability-card){
-  --state-listed:#c87f00;--profit:#07835e;--red:#ce4c54;
-}
-html[data-theme="dark"] body.rt:not([data-preview]) :is(#p-summary .summary-hero-chart,#p-summary .summary-chart-card,#p-monthly .monthly-profitability-card){
-  --state-listed:#f2b33d;--profit:#4bc89f;--red:#ff8588;
+html[data-theme] body.rt:not([data-preview]) :is(#p-summary .summary-hero-chart,#p-summary .summary-chart-card,#p-monthly .monthly-profitability-card){
+  --state-listed:var(--rd-chart-revenue);--profit:var(--rd-chart-profit);--red:var(--rd-chart-loss);
 }
 html[data-theme="light"] body.rt:not([data-preview]) :is(#p-summary,#p-monthly) .rt-chart-scrub-tip{background:var(--surface-1)}
 body.rt:not([data-preview]) #p-summary .rt-chart-primary-bar:not(.rt-chart-primary-bar--partial),
@@ -5554,4 +5488,11 @@ svg.rt-chart-draw .rt-chart-profit-bar{animation-delay:calc(var(--bar-i) * 26ms 
 /* iOS keeps the visual viewport steady when editable text is at least 16px. */
 @media(max-width:600px){
   .rt input:not([type="checkbox"]):not([type="radio"]),.rt select,.rt textarea{font-size:16px!important;}
+}
+
+:root{
+  --m-device-top:env(safe-area-inset-top,0px);
+  --m-device-bottom:env(safe-area-inset-bottom,0px);
+  --rt-safe-top:var(--m-device-top);
+  --rt-safe-bottom:var(--m-device-bottom);
 }

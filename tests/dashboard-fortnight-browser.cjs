@@ -22,86 +22,130 @@ const engine=process.argv.includes('--webkit')?webkit:chromium;
     renderSummary();
     return Array.from({length:14},(_,i)=>i===4?0:20+i);
    });
-   const select=page.getByLabel('Dashboard period');
-   assert.deepEqual(await select.locator('option').evaluateAll(els=>els.slice(0,3).map(e=>e.value)),['7d','14d','30d']);
-   await select.selectOption('14d');
-   await page.waitForFunction(()=>!document.getElementById('p-summary').hasAttribute('data-rt-period-pending')&&Array.from(document.querySelectorAll('#p-summary svg')).some(s=>s.getClientRects().length&&s.__rtPolishedSnapshot?.opts.drawKey==='14d'));
-   const state=await page.evaluate(()=>{
-    const svg=Array.from(document.querySelectorAll('#p-summary svg')).find(s=>s.getClientRects().length&&s.__rtPolishedSnapshot);
-    const snap=svg.__rtPolishedSnapshot,cols=Array.from(svg.querySelectorAll('.rt-chart-col rect'));
-    const bars=Array.from(svg.querySelectorAll('.rt-chart-primary-bar:not(.rt-chart-profit-bar)')).sort((a,b)=>+a.getAttribute('x')-+b.getAttribute('x'));
-    const labels=Array.from(svg.querySelectorAll('.rt-fortnight-date'));
-    const boxes=labels.map(e=>e.getBBox()),sw=svg.viewBox.baseVal.width;
-    const x=e=>+e.getAttribute('x'),w=e=>+e.getAttribute('width');
-    return {id:svg.id,range:getSummaryDateRange(),previous:_prevPeriodRange(_prevPeriodKey('14d')),comparison:calcSummaryDeltas().label,period:SUMMARY_PERIOD,labels:snap.labels,rev:snap.revData,profit:snap.profitData,gross:calcSummaryGrossStats().revenue,handlers:window.__chartClickHandlers,
-      columns:cols.length,bands:cols.map(w),barCount:bars.length,minGap:Math.min(...bars.slice(1).map((b,i)=>x(b)-x(bars[i])-w(bars[i]))),
-      widths:bars.map(w),profitInset:Array.from(svg.querySelectorAll('.rt-chart-profit-bar')).every(p=>{const b=bars.find(r=>r.style.getPropertyValue('--bar-i')===p.style.getPropertyValue('--bar-i'));return b&&x(p)>x(b)&&x(p)+w(p)<x(b)+w(b);}),
-      labelCount:labels.length,labelDates:labels.map(e=>e.textContent),labelsFit:boxes.every(b=>b.x>=0&&b.x+b.width<=sw+.5),labelsSeparate:boxes.slice(1).every((b,i)=>b.x>=boxes[i].x+boxes[i].width+3),
-      overflow:document.documentElement.scrollWidth>innerWidth+1,forecast:svg.querySelectorAll('.rt-chart-forecast-shell').length};
-   });
-   assert.deepEqual(state.range,{from:'2026-10-03',to:'2026-10-16'});
-   assert.deepEqual(state.previous,{from:'2026-09-19',to:'2026-10-02'});
-   assert.equal(state.comparison,'vs prev 14 days');assert.equal(state.period,'14d');
-   assert.equal(state.columns,14);assert.equal(state.labels.length,14);
-   assert.deepEqual(state.rev,expected,'The boundary days count once; earlier/future sales do not leak in');
-   assert.equal(state.gross,expected.reduce((s,v)=>s+v,0),'Chart and revenue KPI reconcile');
-   assert(state.profit[7]<0,'A loss stays below zero');
-   const palettes={
-    light:['rgb(200, 127, 0)','rgb(7, 131, 94)','rgb(206, 76, 84)'],
-    dark:['rgb(242, 179, 61)','rgb(75, 200, 159)','rgb(255, 133, 136)']
+   const periodButton=page.getByRole('button',{name:/^Reporting period,/});
+   const choosePeriod=async key=>{
+    await periodButton.click();
+    const options=page.getByRole('dialog',{name:'Reporting period'}).locator('.rd-period-option');
+    assert.deepEqual(await options.evaluateAll(els=>els.slice(0,3).map(e=>e.value)),['7d','14d','30d']);
+    await page.locator('.rd-period-option[value="'+key+'"]').click();
    };
-   for(const [theme,palette] of Object.entries(palettes)){
-    const colours=await page.evaluate(({id,theme})=>{
-     _applyResolvedTheme(theme);
-     const svg=document.getElementById(id);
-     const fill=selector=>getComputedStyle(svg.querySelector(selector)).fill;
-     return [fill('.rt-chart-primary-bar:not(.rt-chart-profit-bar)'),fill('.rt-chart-profit-bar:not(.rt-chart-primary-bar--negative)'),
-      fill('.rt-chart-profit-bar.rt-chart-primary-bar--negative'),
-      ...Array.from(svg.parentElement.querySelectorAll('.legend-dot'),el=>getComputedStyle(el).backgroundColor)];
-    },{id:state.id,theme});
-    assert.deepEqual(colours,[...palette,...palette.slice(0,2)],theme+' dashboard palette and legend');
-   }
-   assert.equal(state.handlers[4],null,'Empty days do not open unrelated records');
-   assert.deepEqual(state.handlers[0].args.slice(1),['2026-10-03','2026-10-03']);
-   assert.deepEqual(state.handlers[13].args.slice(1),['2026-10-16','2026-10-16']);
-   assert.equal(state.barCount,13);assert(state.minGap>=3,'Bars remain visibly separated: '+JSON.stringify(state));
-   assert(state.profitInset);assert(Math.max(...state.widths)<=38.1);
-   assert(state.bands.every(v=>Math.abs(v-state.bands[0])<.2),'Every day has equal space');
-   assert(state.labelCount>=2&&state.labelCount<=14);
-   assert.equal(state.labelDates[0],state.labels[0]);assert.equal(state.labelDates.at(-1),state.labels.at(-1));
-   assert(state.labelsFit&&state.labelsSeparate,'Dates fit without overlapping: '+JSON.stringify(state));
-   assert(!state.overflow);assert.equal(state.forecast,0);
-   const svg=page.locator('#'+state.id);await svg.scrollIntoViewIfNeeded();
-   await svg.locator('.rt-chart-col').nth(4).hover();
-   assert(await svg.locator('..').locator('.rt-chart-scrub-tip').isVisible(),'Zero-day readout is visible');
-   assert.equal(await svg.locator('..').locator('.rt-chart-scrub-tip .tip-period').textContent(),state.labels[4],'Zero day remains readable');
-   await svg.locator('.rt-chart-col').last().hover();
-   assert.equal(await svg.locator('..').locator('.rt-chart-scrub-tip .tip-period').textContent(),state.labels[13]);
+   const plot=page.locator('#p-summary .rd-plot.rd-columns');
+   const days=plot.locator('.rd-hit');
+   const tip=plot.locator('.rd-tooltip');
+   const readPeriod=async (period,count)=>{
+    await choosePeriod(period);
+    await page.waitForFunction(({period,count})=>{
+     const root=document.getElementById('p-summary');
+     const chart=root.querySelector('.rd-columns');
+     return !root.hasAttribute('data-rt-period-pending')&&chart?.dataset.period===period&&
+       chart.querySelectorAll('.rd-hit').length===count&&chart.querySelector('.rd-dates span')!==null;
+    },{period,count});
+    return plot.evaluate(el=>{
+     const groups=Array.from(el.querySelectorAll('.rd-hit'));
+     const box=e=>e.getBoundingClientRect();
+     const bands=groups.map(box);
+     const readSeries=key=>{
+      const amounts=groups.map(()=>0);
+      const elements=Array.from(el.querySelectorAll('.rd-bar.'+key));
+      for(const bar of elements)amounts[Number(bar.dataset.index)]=Number(bar.dataset.value);
+      return {amounts,elements};
+     };
+     const income=readSeries('rd-income'),profit=readSeries('rd-profit');
+     const ticks=Array.from(el.querySelectorAll('.rd-dates span'));
+     const labels=ticks.map(box);
+     const separate=(rects,gap)=>rects.every((r,i)=>!i||r.left>=rects[i-1].right+gap);
+     const revenueBars=income.elements.map(box);
+     const paired=profit.elements.every(p=>{
+      const r=income.elements.find(b=>b.dataset.index===p.dataset.index);
+      const slot=bands[Number(p.dataset.index)];
+      return r&&box(r).width>0&&box(p).width>0&&slot.left<=box(r).left&&
+        box(r).right<box(p).left&&box(p).right<=slot.right;
+     });
+     const zero=box(el.querySelector('.rd-zero')).top;
+     const losses=profit.elements.filter(p=>p.classList.contains('rd-negative'));
+     return {
+      lossDays:losses.filter(p=>box(p).height>0&&Math.abs(box(p).top-zero)<1).map(p=>Number(p.dataset.index)),
+      days:groups.map(e=>e.getAttribute('aria-label').split(',')[0]),
+      rev:income.amounts,profit:profit.amounts,gross:calcSummaryGrossStats().revenue,
+      slots:bands.map(b=>b.width),paired,barCount:revenueBars.length,
+      barsFit:separate(revenueBars,1)&&revenueBars.every(b=>b.width<=38.1),
+      ticks:ticks.map(e=>e.textContent),
+      datesFit:separate(labels,3)&&labels.every(b=>b.left>=0&&b.right<=innerWidth+.5),
+      overflow:document.documentElement.scrollWidth>innerWidth+1,
+      forecast:el.querySelectorAll('.rd-projection').length
+     };
+    });
+   };
+   assert.equal(await page.getByRole('button',{name:'Bar chart',exact:true}).getAttribute('aria-pressed'),'true');
+   const state=await readPeriod('14d',14);
+   const summary=await page.evaluate(()=>({
+    range:getSummaryDateRange(),previous:_prevPeriodRange(_prevPeriodKey('14d')),
+    comparison:calcSummaryDeltas().label,period:SUMMARY_PERIOD
+   }));
+   assert.deepEqual(summary.range,{from:'2026-10-03',to:'2026-10-16'});
+   assert.deepEqual(summary.previous,{from:'2026-09-19',to:'2026-10-02'});
+   assert.equal(summary.comparison,'vs prev 14 days');assert.equal(summary.period,'14d');
+   assert.deepEqual(state.days,expected.map((_,i)=>(i+3)+' Oct'));
+   assert.deepEqual(state.rev,expected,'The boundary days count once. Earlier and future sales stay outside the chart');
+   assert.deepEqual(state.profit,expected.map((v,i)=>v?v-(i===7?70:10):0));
+   assert.equal(state.gross,expected.reduce((s,v)=>s+v,0),'Chart and revenue KPI reconcile');
+   assert.deepEqual(state.lossDays,[7],'A loss starts at zero and extends below it');
+   assert.equal(state.barCount,13);
+   assert(state.barsFit&&state.paired,'Each date has side-by-side revenue and profit bars');
+   assert(state.slots.every(v=>Math.abs(v-state.slots[0])<.2),'Every day has equal space');
+   assert(state.ticks.length>=2&&state.ticks.length<=14);
+   assert.equal(state.ticks[0],state.days[0]);assert.equal(state.ticks.at(-1),state.days.at(-1));
+   assert(state.datesFit&&!state.overflow,'Dates fit without overlapping at '+width+'px');
+   assert.equal(state.forecast,0);
+   await plot.scrollIntoViewIfNeeded();
+   await days.nth(4).hover();
+   assert(await tip.isVisible(),'Zero-day readout is visible');
+   assert.equal(await tip.locator('strong').textContent(),state.days[4],'Zero day remains readable');
+   await days.last().hover();
+   assert.equal(await tip.locator('strong').textContent(),state.days[13]);
    await page.evaluate(()=>{showRangeSnapshot=(...args)=>{window.__selectedDailyRange=args;};});
-   const columns=svg.locator('.rt-chart-col');
-   assert.equal(await svg.getAttribute('role'),'group');
-   assert.equal(await svg.locator('.rt-chart-col[tabindex="0"]').count(),1);
-   await columns.nth(0).focus();
-   await page.keyboard.press('ArrowRight');
-   assert.equal(await page.locator(':focus').getAttribute('data-idx'),'1');
-   assert.equal(await columns.nth(4).getAttribute('role'),'img','Empty dates have no drill-down');
-   await page.keyboard.press('End');
-   assert.equal(await svg.locator('..').locator('.rt-chart-scrub-tip .tip-period').textContent(),state.labels[13]);
+   await days.first().click();
+   assert.deepEqual((await page.evaluate(()=>window.__selectedDailyRange)).slice(1),['2026-10-03','2026-10-03']);
+   await days.last().click();
+   assert.deepEqual((await page.evaluate(()=>window.__selectedDailyRange)).slice(1),['2026-10-16','2026-10-16']);
+   assert.equal(await plot.locator('.rd-hit[tabindex="0"]').count(),1);
+   await days.last().focus();await page.keyboard.press('ArrowLeft');
+   assert.equal(await plot.locator('.rd-hit:focus').getAttribute('data-index'),'12');
+   assert.equal(await tip.locator('strong').textContent(),'15 Oct');
    await page.keyboard.press('Enter');
-   assert.deepEqual((await page.evaluate(()=>window.__selectedDailyRange)).slice(1),['2026-10-16','2026-10-16']);
-   await page.evaluate(()=>{window.__selectedDailyRange=null;});
-   await svg.locator('.rt-chart-col').last().click();
-   assert.deepEqual((await page.evaluate(()=>window.__selectedDailyRange)).slice(1),['2026-10-16','2026-10-16']);
-   for(const [period,count] of [['7d',7],['30d',30],['14d',14]]){
-    await page.getByLabel('Dashboard period').selectOption(period);
-    await page.waitForFunction(({period,count})=>!document.getElementById('p-summary').hasAttribute('data-rt-period-pending')&&Array.from(document.querySelectorAll('#p-summary svg')).some(s=>s.getClientRects().length&&s.__rtPolishedSnapshot?.opts.drawKey===period&&s.__rtPolishedSnapshot.labels.length===count),{period,count});
+   assert.deepEqual((await page.evaluate(()=>window.__selectedDailyRange)).slice(1),['2026-10-15','2026-10-15']);
+   await days.nth(4).focus();await page.keyboard.press('Space');
+   assert.equal(await days.nth(4).getAttribute('aria-disabled'),'true');
+   assert.equal(await page.evaluate(()=>window.__selectedDailyRange[1]),'2026-10-15');
+   await page.keyboard.press('Home');assert.equal(await tip.locator('strong').textContent(),'3 Oct');
+   await page.keyboard.press('End');assert.equal(await tip.locator('strong').textContent(),'16 Oct');
+   await page.keyboard.press('Escape');assert(!(await tip.isVisible()));
+   for(const [period,amounts,first] of [['7d',expected.slice(-7),'10 Oct'],['30d',[...Array(15).fill(0),20,...expected],'17 Sep'],['14d',expected,'3 Oct']]){
+    const chart=await readPeriod(period,amounts.length);
+    assert.deepEqual(chart.rev,amounts,'Daily totals for '+period);
+    assert.equal(chart.gross,amounts.reduce((sum,v)=>sum+v,0));
+    assert.equal(chart.days[0],first);assert.equal(chart.days.at(-1),'16 Oct');
+    const short=period==='7d'&&chart.ticks[0]==='Sat';
+    assert.equal(chart.ticks[0],short?'Sat':first);
+    assert.equal(chart.ticks.at(-1),short?'Fri':'16 Oct');
+    assert(chart.datesFit&&chart.barsFit&&chart.paired&&!chart.overflow,period+' bars and UK dates should fit at '+width+'px '+JSON.stringify(chart));
    }
    // Calendar boundaries, leap day and the UK clock change must retain 14 dates.
    for(const [today,from,priorTo] of [['2026-03-05','2026-02-20','2026-02-19'],['2024-03-05','2024-02-21','2024-02-20'],['2026-10-27','2026-10-14','2026-10-13']]){
     await page.clock.setFixedTime(new Date(today+'T12:00:00Z'));
     assert.deepEqual(await page.evaluate(()=>[_periodDateRange('14d').from,_periodDateRange('14d').to,_prevPeriodRange('_prev14d').to]),[from,today,priorTo]);
    }
-   assert.deepEqual(errors,[]);await context.close();console.log('PASS fourteen-day dashboard '+width+'px');
+   // Render the chart itself across the spring time change. Checking only
+   // the range does not catch a repeated day inside the date iteration.
+   await page.clock.setFixedTime(new Date('2026-04-01T12:00:00Z'));
+   await page.evaluate(()=>{
+    const date='2026-04-01';
+    DB['APR-26']=[{...DB['OCT-26'][0],id:'spring-sale',dateSourced:date,dateListed:date,dateSold:date}];
+   });
+   const spring=await readPeriod('7d',7);
+   assert.deepEqual(spring.days,['26 Mar','27 Mar','28 Mar','29 Mar','30 Mar','31 Mar','1 Apr']);
+   assert.deepEqual(spring.rev,[0,0,0,0,0,0,20]);
+   assert.deepEqual(errors,[]);await context.close();console.log('PASS rolling dashboard '+width+'px');
   }
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -11,6 +11,170 @@ const {open,settled}=require('./startup-browser.cjs');
    await page.setViewportSize({width,height:mobile?844:1000});
    // Let the 150ms KPI breakpoint redraw finish before injecting chart fixtures.
    await page.waitForTimeout(250);
+   const line=page.getByRole('button',{name:'Line chart',exact:true});
+   const bars=page.getByRole('button',{name:'Bar chart',exact:true});
+   const chart=page.locator('#p-summary .rd-chart');
+   const summaries=()=>chart.locator('.rd-hit').evaluateAll(xs=>xs.map(x=>x.getAttribute('aria-label')));
+   const figures=()=>page.locator('#p-summary .rd-hero strong').allTextContents();
+   const kpis=await figures(),labels=await summaries();
+   assert(labels.length>0);
+   assert.equal(await bars.getAttribute('aria-pressed'),'true');
+   assert.equal(await line.getAttribute('aria-pressed'),'false');
+   assert(await chart.locator('.rd-bar.rd-income').first().isVisible());
+   assert(await chart.locator('.rd-bar.rd-profit').first().isVisible());
+   assert.equal(await chart.locator('.rd-line').count(),0);
+   // Theme switches should update keys, plots and tooltips without a redraw.
+   const palettes={
+    light:['rgb(80, 92, 156)','rgb(0, 130, 97)','rgb(206, 63, 77)'],
+    dark:['rgb(152, 167, 233)','rgb(71, 207, 163)','rgb(254, 128, 133)']
+   };
+   const colours=async()=>{
+    for(const [theme,[revenue,profit]] of Object.entries(palettes)){
+     // The responsive redraw can replace the hero between locator resolution
+     // and evaluation. Read the active chart in the same task as the theme.
+     const actual=await page.evaluate(theme=>{
+      _applyResolvedTheme(theme);
+      const hero=document.querySelector('#p-summary .rd-hero');
+      const ink=selector=>getComputedStyle(hero.querySelector(selector)).color;
+      return ['income','profit'].flatMap(k=>[ink('.rd-chart-keys .rd-'+k),ink('.rd-line.rd-'+k+',.rd-bar.rd-'+k+':not(.rd-negative)')]);
+     },theme);
+     assert.deepEqual(actual,[revenue,revenue,profit,profit],theme+' legend and plot');
+    }
+   };
+   await colours();
+   await line.click();
+   assert.equal(await line.getAttribute('aria-pressed'),'true');
+   assert.equal(await bars.getAttribute('aria-pressed'),'false');
+   assert.equal(await chart.locator('.rd-line').count(),2);
+   await colours();
+   assert.equal(await chart.locator('.rd-bar').count(),0);
+   assert.deepEqual(await figures(),kpis);
+   assert.deepEqual(await summaries(),labels,'Line view retains the same amounts and dates');
+   await bars.click();
+   assert.equal(await bars.getAttribute('aria-pressed'),'true');
+   assert.equal(await chart.locator('.rd-line').count(),0);
+   assert(await chart.locator('.rd-bar.rd-income').first().isVisible());
+   assert.deepEqual(await figures(),kpis);
+   assert.deepEqual(await summaries(),labels);
+   await colours();
+
+   // The top five can include a genuine Other alongside the remaining categories.
+   if([320,390,944,1440].includes(width)){
+    const result=await page.evaluate(()=>{
+     const draw=window.renderRetradeHome;
+     const byCat=[36,20,10,9,4,3,2].map((v,i)=>({
+      cat:i===4?'Other':'Category '+i,sold:v,totalRev:v,totalProfit:v/2
+     }));
+     window.renderRetradeHome=(el,m)=>draw(el,{...m,stats:{...m.stats,byCat}});
+     try{renderSummary();}finally{window.renderRetradeHome=draw;}
+     const cats=document.querySelector('.rd-cats');
+     const labels=()=>Array.from(cats.querySelectorAll('[data-category] span'),el=>el.textContent);
+     const rev=labels(),select=cats.querySelector('select');
+     select.value='units';select.dispatchEvent(new Event('change'));
+     const all=window.showAllCategoriesModal;
+     let members;
+     try{
+      window.showAllCategoriesModal=rows=>{members=rows.map(row=>row.cat);};
+      cats.querySelector('[data-category="5"]').click();
+     }finally{window.showAllCategoriesModal=all;}
+     return [rev.slice(-2),labels().slice(-2),members];
+    });
+    assert.deepEqual(result,[['Other','2 more categories'],['Other','2 more categories'],['Category 5','Category 6']]);
+    await page.selectOption('#p-summary .rd-cats select','revenue');
+   }
+   const fy=await chart.evaluate(host=>{
+    const labels=['Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    const values=labels.map((_,i)=>i+1), empty=labels.map(()=>0);
+    const model={period:'current_fy',labels,revenue:values,profit:values,refunds:empty,returnCounts:empty,
+     actions:labels.map(label=>({fn:'showMonthSnapshot',args:[label]}))};
+    return ['bars','line'].map(mode=>{
+     host.querySelector('.rd-plot')._stop();
+     paintRevenueChart(host,model,mode);
+     const ticks=Array.from(host.querySelectorAll('.rd-dates span'));
+     const boxes=ticks.map(el=>el.getBoundingClientRect());
+     return {labels:ticks.map(el=>el.textContent),fits:boxes.every((b,i)=>!i||boxes[i-1].right+3<=b.left)};
+    });
+   });
+   for(const view of fy){
+    assert(view.fits,'Month labels have space at '+width);
+    if(width>=498)assert.deepEqual(view.labels,['Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']);
+   }
+
+   // Include a loss, a refund alongside a sale and a day without activity.
+   const layout=await chart.evaluate(host=>{
+    host.querySelector('.rd-plot')._stop();
+    const labels=['1 Mar','2 Mar','3 Mar','4 Mar'];
+    const actions=labels.map((label,i)=>{
+     const day='2026-03-0'+(i+1);
+     return i===2?null:{fn:'showRangeSnapshot',args:[label,day,day]};
+    });
+    paintRevenueChart(host,{labels,actions,period:'14d',range:{from:'2026-03-01',to:'2026-03-04'},
+     revenue:[1000,80,0,20],profit:[-10,40,0,8],refunds:[0,20,0,0],returnCounts:[0,1,0,0]},'bars');
+    const rect=el=>el.getBoundingClientRect();
+    const boxes=selector=>[...host.querySelectorAll(selector)].map(rect);
+    const columns=boxes('.rd-hit'),income=boxes('.rd-bar.rd-income'),profit=boxes('.rd-bar.rd-profit'),refund=boxes('.rd-bar.rd-refund');
+    const zero=rect(host.querySelector('.rd-zero')).top;
+    const all=[...income,...profit,...refund].sort((a,b)=>a.left-b.left);
+    return {counts:[columns.length,income.length,profit.length,refund.length],
+     separated:all.every((r,i)=>r.width>0&&r.height>0&&(!i||r.left>all[i-1].right)),
+     grouped:income[1].left>=columns[1].left-1&&refund[0].right<=columns[1].right+1&&income[1].right<profit[1].left&&profit[1].right<refund[0].left,
+     loss:Math.abs(profit[0].top-zero)<1&&profit[0].bottom>zero&&Math.abs(income[0].bottom-zero)<1,
+     blank:all.every(r=>r.right<=columns[2].left||r.left>=columns[2].right)};
+   });
+   assert.deepEqual(layout,{counts:[4,3,3,1],separated:true,grouped:true,loss:true,blank:true});
+   const targets=chart.locator('.rd-hit'),tip=chart.locator('.rd-tooltip');
+   await targets.nth(1).hover();
+   assert(await tip.isVisible());
+   for(const [theme,palette] of Object.entries(palettes)){
+    const actual=await chart.evaluate((host,theme)=>{
+     _applyResolvedTheme(theme);
+     const ink=el=>getComputedStyle(el).color;
+     return [...Array.from(host.querySelectorAll('.rd-tooltip .rd-key'),ink),
+       ink(host.querySelector('.rd-bar.rd-refund')),ink(host.querySelector('.rd-bar.rd-negative'))];
+    },theme);
+    assert.deepEqual(actual,[...palette,palette[2],palette[2]],theme+' refund and loss colours');
+   }
+   assert.deepEqual(await tip.locator('b').allTextContents(),['£80.00','£40.00','-£20.00']);
+   assert(await tip.evaluate(el=>{const r=el.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1;}));
+   await targets.first().focus();
+   assert.deepEqual(await tip.locator('b').allTextContents(),['£1,000.00','-£10.00']);
+   assert.equal(await tip.locator('.rd-profit').evaluate(el=>getComputedStyle(el).color),palettes.dark[2]);
+   await page.keyboard.press('ArrowRight');
+   assert.equal(await tip.locator('strong').textContent(),'2 Mar');
+   await page.keyboard.press('Escape');
+   assert(!(await tip.isVisible()));
+   await page.evaluate(()=>{window.__originalRange=showRangeSnapshot;showRangeSnapshot=(...args)=>{window.__openedRange=args};});
+   if(mobile)await targets.nth(1).tap();else await targets.nth(1).click();
+   assert.deepEqual(await page.evaluate(()=>window.__openedRange.slice(1)),['2026-03-02','2026-03-02']);
+   const projected=await chart.evaluate(host=>{
+    const saved=window.retradeMonthForecast;
+    const model={labels:['May','Jun'],actions:[null,{fn:'showMonthSnapshot'}],period:'current_fy',
+     partialLast:true,revenue:[150,200],profit:[50,-40],refunds:[0,0]};
+    const result=[];
+    try{
+     window.retradeMonthForecast=()=>({rev:300,profit:-45});
+     for(const view of ['bars','line']){
+      host.querySelector('.rd-plot')._stop();
+      paintRevenueChart(host,model,view);
+      const selector=view==='bars'?'.rd-projection':'.rd-now';
+      result.push(...Array.from(host.querySelectorAll(selector),el=>getComputedStyle(el).color));
+     }
+     result.push(getComputedStyle(host.querySelector('#rd-signed-profit stop:last-child')).stopColor);
+    }finally{window.retradeMonthForecast=saved;}
+    return result;
+   });
+   const [income,,loss]=palettes.dark;
+   assert.deepEqual(projected,[income,loss,income,loss,loss],'Forecast, line endpoint and below-zero stroke');
+   console.log('PASS default grouped bars, line switch, signed values, refund and drill-down '+width+'px');
+
+   // The public sandbox still uses the original SVG renderer. Exercise that
+   // branch independently so forecast and scale regressions remain covered.
+   await page.evaluate(()=>{
+    showRangeSnapshot=window.__originalRange;
+    document.querySelector('#p-summary .rd-plot')._stop();
+    delete document.documentElement.dataset.home;
+    renderSummary();
+   });
    await page.waitForFunction(()=>Array.from(document.querySelectorAll('#p-summary svg')).some(s=>s.getClientRects().length&&s.__rtPolishedSnapshot));
    for(const [peak,ceiling] of [[70,75],[1950,2100],[2000,2100],[2000.01,2200],[1900,2000],[95,100],[1050,1150],[1000100,1050200]]){
     const actual=await page.evaluate(({peak})=>{

@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { chromium } = require('playwright');
+const { chromium, webkit } = require('playwright');
 const root = path.resolve(__dirname, '..');
 const {assets}=require('../scripts/assets.cjs');
 const session = { user: { id: 'ui-test', email: 'ui@example.test', user_metadata: { full_name: 'Test User' } } };
@@ -99,13 +99,22 @@ async function settled(page) {
   }
 }
 async function checkFigures(page) {
-  const values = await page.evaluate(() => [...document.querySelectorAll('#p-summary [data-cv]')].filter(e => e.getClientRects().length).map(e => ({ value: e.textContent, expected: (_CV_FMT[e.dataset.cvFmt] || _CV_FMT.k)(Number(e.dataset.cv)), target: Number(e.dataset.cv) })));
-  assert(values.some(v => v.target > 1000), 'Populated fixture must exercise number animation');
-  for (const value of values) assert.equal(value.value, value.expected, 'KPI must settle at its exact formatted target');
+  const values = await page.evaluate(() => {
+    const read = selector => document.querySelector('#p-summary '+selector).textContent;
+    const g = calcSummaryGrossStats(), s = calcSummaryStats();
+    return [
+      {value:read('.rd-primary strong'),expected:fmt(g.revenue),target:g.revenue},
+      {value:read('[data-metric="profit"] strong'),expected:fmt(g.profit),target:g.profit},
+      {value:read('[data-metric="margin"] strong'),expected:g.revenue?g.margin.toFixed(1)+'%':'—'},
+      {value:read('[data-metric="refund"] strong'),expected:s.refundDenom?s.refundItemRate.toFixed(1)+'%':'—'}
+    ];
+  });
+  assert(values.some(v => v.target > 1000), 'Populated fixture must exercise thousands formatting');
+  for (const value of values) assert.equal(value.value, value.expected, 'Dashboard must show its exact formatted engine value');
 }
 module.exports={mockAuth,fixture,open,settled};
 if(require.main===module)(async () => {
-  const browser = await chromium.launch({ headless: true, ...(process.env.CHROMIUM_EXECUTABLE ? { executablePath: process.env.CHROMIUM_EXECUTABLE } : {}), args: ['--no-sandbox', '--disable-dev-shm-usage'] });
+  const browser = process.argv.includes('--webkit') ? await webkit.launch({headless:true}) : await chromium.launch({ headless: true, ...(process.env.CHROMIUM_EXECUTABLE ? { executablePath: process.env.CHROMIUM_EXECUTABLE } : {}), args: ['--no-sandbox', '--disable-dev-shm-usage'] });
   try {
     {
       const {page,context}=await open(browser,{signedIn:true});
@@ -150,10 +159,13 @@ if(require.main===module)(async () => {
       if(assets.environment==='staging')assert.equal(await page.evaluate(()=>window.__fixtureClientUrl),'https://dvnrxmdejxfuazmpnudj.supabase.co');
       assert.equal(await page.locator('.page.on').getAttribute('id'), 'p-summary');
       if(process.env.RETRADE_CAPTURE)await page.screenshot({path:process.env.RETRADE_CAPTURE+'/dashboard-'+(options.mobile?'mobile':'desktop')+'.png'});
-      const chart = options.mobile ? '#summary-chart-svg-mobile' : '#summary-chart-svg';
-      assert(await page.locator(chart + ' rect').count() > 0, 'Visible chart must render');
+      const chart='#p-summary .rd-plot.rd-columns';
+      assert.equal(await page.getByRole('button',{name:'Bar chart',exact:true}).getAttribute('aria-pressed'),'true');
+      assert.equal(await page.locator(chart).count(),1,'One responsive plot renders on first visit');
+      assert(await page.locator(chart+' .rd-bar.rd-income').count()>0,'Visible revenue must render');
+      assert(await page.locator(chart+' .rd-bar.rd-profit').count()>0,'Visible profit must render');
       if (!options.mobile && !options.reduced) {
-        assert.equal(await page.locator('#summary-chart-svg-mobile rect').count(), 0, 'Hidden chart should defer SVG work');
+        assert.equal(await page.locator('#p-summary .rd-line').count(),0,'Inactive view should defer rendering');
         for (const tab of ['stock','monthly','accounts','expenses','cash','runs','tax','data','returns','scrapped','activity','search','summary']) {
           const immediate=await page.evaluate(tab => {goToTab(tab);const p=document.querySelector('.page.on');return {content:p.children.length,busy:p.getAttribute('aria-busy')};}, tab);
           // Fast routes may finish before the delayed placeholder is mounted.
@@ -207,24 +219,28 @@ if(require.main===module)(async () => {
         await page.waitForFunction(() => document.querySelector('#p-summary').hasAttribute('aria-busy')===false);
         assert.equal(await page.locator('.page.on').getAttribute('id'),'p-summary','Rapid navigation keeps the newest destination');
         await page.setViewportSize({ width: 390, height: 844 });
-        await page.waitForFunction(() => document.querySelector('#summary-chart-svg-mobile rect'));
+        await page.waitForFunction(selector=>document.querySelector(selector+' .rd-bar')&&document.querySelector(selector).clientWidth<=390,chart);
         await page.setViewportSize({ width: 1440, height: 1000 });
-        await page.waitForFunction(() => document.querySelector('#summary-chart-svg rect'));
+        await page.waitForFunction(selector=>document.querySelector(selector+' .rd-bar')&&document.querySelector(selector).clientWidth>390,chart);
         await page.evaluate(session => window.__rtAuthHandoff(session), session);
         assert.equal(await page.evaluate(() => document.documentElement.classList.contains('rt-app-cold')), false, 'Repeated session event must not restart cold motion');
       }
       await page.evaluate(()=>setSummaryPeriod('current_fy'));
-      await page.waitForFunction(()=>document.querySelector('#p-summary .rt-chart-forecast-shell'));
-      if(!options.reduced)await page.waitForFunction(selector=>document.querySelector(selector+' .rt-chart-forecast-shell')?.getAnimations().length>0,chart);
+      await page.waitForFunction(()=>document.querySelector('#p-summary .rd-projection'));
+      if(!options.reduced)await page.waitForFunction(selector=>document.querySelector(selector+' .rd-projection')?.getAnimations().length>0,chart);
       const sequence=await page.evaluate(selector=>{
-        const svg=document.querySelector(selector);const ms=s=>parseFloat(s)*1000;
-        const bars=[...svg.querySelectorAll('.rt-chart-primary-bar:not(.rt-chart-forecast-shell)')];
+        const plot=document.querySelector(selector);const ms=s=>parseFloat(s)*1000;
+        const bars=[plot,...plot.querySelectorAll('.rd-bar')];
         const actualEnd=Math.max(...bars.map(b=>{const s=getComputedStyle(b);return ms(s.animationDelay)+ms(s.animationDuration);}));
-        const shell=svg.querySelector('.rt-chart-forecast-shell'),style=getComputedStyle(shell);
+        const shell=plot.querySelector('.rd-projection'),style=getComputedStyle(shell);
         const a=shell.getAnimations()[0];let earlyOpacity=null;if(a){a.pause();a.currentTime=Math.max(0,ms(style.animationDelay)-1);earlyOpacity=Number(getComputedStyle(shell).opacity);a.play();}
         const dial=document.getElementById('fab-dial'),token=dial.__rtVisibilityToken;_syncFabVisibility();_syncFabVisibility();
         return {actualEnd,delay:ms(style.animationDelay),earlyOpacity,noFabReplay:token===dial.__rtVisibilityToken};
       },chart);
+      const last=page.locator(chart+' .rd-hit').last();
+      assert.match(await last.getAttribute('aria-label'),/Month forecast/);
+      await last.focus();
+      assert.match(await page.locator(chart+' .rd-tooltip').innerText(),/Month forecast/);
       assert(sequence.noFabReplay,'Repeated FAB sync must not restart motion');
       if(!options.reduced){assert(sequence.delay>=sequence.actualEnd+100,'Forecast must start after every actual bar settles: '+JSON.stringify(sequence));assert.equal(sequence.earlyOpacity,0,'Forecast stays invisible through actual reveal');}
       assert.deepEqual(errors, []);
