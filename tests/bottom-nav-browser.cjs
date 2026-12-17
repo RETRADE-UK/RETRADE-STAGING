@@ -71,6 +71,8 @@ async function check(browser) {
         return document.activeElement===name && panel.scrollTop===0 &&
           document.querySelector('#panel-content input, #panel-content select')===name &&
           panel.getBoundingClientRect().top>=0 && bounds.bottom<=innerHeight &&
+          bounds.left>=0 && bounds.right<=innerWidth &&
+          !panel.getAnimations().some(a=>a.transitionProperty==='transform') &&
           bounds.top>=panel.querySelector('.panel-header').getBoundingClientRect().bottom;
       },field), action+' opens at the top with the item name ready for typing');
       await page.keyboard.type('Camera');
