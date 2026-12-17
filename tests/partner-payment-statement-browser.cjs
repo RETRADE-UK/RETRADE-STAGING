@@ -12,14 +12,10 @@ const {assets}=require('../scripts/assets.cjs');
     const {page,context,errors,missingAssets}=await open(browser,{signedIn:true,mobile:true,partnerData:true,timezoneId:'Europe/London'});
     await settled(page);
     page.setDefaultTimeout(8000);
-    if(!assets.reportLibraries){
-      await page.route('https://cdnjs.cloudflare.com/ajax/libs/**',route=>{
-        const file=route.request().url().split('/').pop();
-        const local={'jspdf.umd.min.js':'jspdf/dist/jspdf.umd.min.js','xlsx.full.min.js':'xlsx/dist/xlsx.full.min.js'}[file];
-        if(!local)return route.abort();
-        return route.fulfill({contentType:'text/javascript',headers:{'access-control-allow-origin':'*'},body:fs.readFileSync(require.resolve(local))});
-      });
-    }
+    const loaded=[];
+    page.on('request',r=>loaded.push(new URL(r.url()).pathname));
+    // A failed second module must be retryable without reloading the workspace.
+    await page.route('**/src/features/partners/statements-accounting-v3.js?*',r=>r.abort(),{times:1});
     const baseline=await page.evaluate(()=>{
       history.replaceState(null,'','/dashboard/');
       const now=new Date(),date=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/London'}).format(now);
@@ -40,14 +36,27 @@ const {assets}=require('../scripts/assets.cjs');
       assert.equal(await d.failure(),null);
       return {name:d.suggestedFilename(),data:fs.readFileSync(await d.path())};
     };
+    const button=page.locator('.rt-partner-statement-btn');
+    await button.click();
+    await page.waitForFunction(()=>document.getElementById('toast').textContent.includes('Could not open the statement'));
+    assert.equal(await button.isEnabled(),true);
+    assert.equal(await page.locator('#ps-export-pdf').count(),0);
     await page.locator('.rt-partner-statement-btn').click();
     await page.waitForSelector('#ps-paid-date');
     assert.equal(await page.locator('#ps-paid-date').inputValue(),baseline.date);
     assert.equal(await page.locator('#ps-mode-paid').getAttribute('aria-pressed'),'true');
     assert.match(await page.locator('#ps-preview').innerText(),/£81\.00 paid · 1 payment/);
     assert.equal(await page.evaluate(()=>['statements','statements-accounting-v3','account-adjustment-statements'].every(key=>[...document.scripts].some(s=>s.src.includes('/src/features/partners/'+key+'.js?')))),true);
-    if(process.env.RETRADE_CAPTURE)await page.screenshot({path:process.env.RETRADE_CAPTURE+'/paid.png'});
+    assert.equal(await page.locator('#toast.on.err').count(),0,'A successful retry clears the old error');
+    if(process.env.RETRADE_CAPTURE){
+      fs.mkdirSync(process.env.RETRADE_CAPTURE,{recursive:true});
+      await page.locator('#ps-exports').scrollIntoViewIfNeeded();
+      await page.screenshot({path:process.env.RETRADE_CAPTURE+'/paid.png'});
+    }
+    assert.equal(loaded.filter(p=>p.endsWith('/statements.js')).length,1);
+    assert.equal(loaded.filter(p=>p.endsWith('/statements-accounting-v3.js')).length,2);
     const pdf=await download('#ps-export-pdf');
+    assert(loaded.includes('/'+assets.reportLibraries.pdf));
     assert(pdf.name.endsWith('Payments_'+baseline.date+'.pdf'),pdf.name);
     const pdfText=pdf.data.toString('latin1');
     assert.match(pdfText,/PAYMENT STATEMENT/);
@@ -72,9 +81,12 @@ const {assets}=require('../scripts/assets.cjs');
     assert.doesNotMatch(csv,/other-date|unpaid|future|excluded|internal-only|RETRADE earned|Revenue/);
     const excel=await download('#ps-export-excel');
     const workbook=await page.evaluate(bytes=>{
-      const wb=XLSX.read(new Uint8Array(bytes),{type:'array'});
+      const wb=XLSX.read(new Uint8Array(bytes),{type:'array',cellNF:true,cellStyles:true});
+      if(wb.Sheets.Statement.A1.s.fgColor.rgb!=='0C1220'||wb.Sheets.Transactions.A1.s.fgColor.rgb!=='F2B33D')throw Error('Missing workbook colours');
+      if(!wb.Sheets.Statement.B7.z.includes('£')||wb.Sheets.Statement.B4.z.includes('£'))throw Error('Expected currency and payment count formats');
       return wb.SheetNames.map(n=>[n,XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1})]);
     },Array.from(excel.data));
+    assert(loaded.includes('/'+assets.reportLibraries.excel));
     assert.deepEqual(workbook.map(([name])=>name),['Statement','Included Items','Transactions']);
     assert.equal(workbook[1][1].length,7);
     assert.deepEqual(workbook[2][1].slice(1).map(row=>row[4]),[81,12.67]);
@@ -84,7 +96,17 @@ const {assets}=require('../scripts/assets.cjs');
     await page.locator('#ps-month').fill('2021-06');
     const monthly=(await download('#ps-export-csv')).data.toString('utf8');
     assert.match(monthly,/June 2021/);assert.match(monthly,/Revenue/);
+    const monthPdf=await download('#ps-export-pdf');
+    assert.match(monthPdf.data.toString('latin1'),/PARTNER STATEMENT/);
+    assert.match(monthPdf.data.toString('latin1'),/June 2021/);
+    await page.locator('#ps-mode-year').click();
+    await page.locator('#ps-year').selectOption('2021');
+    const yearly=await download('#ps-export-excel');
+    const tabs=await page.evaluate(bytes=>XLSX.read(new Uint8Array(bytes),{type:'array'}).SheetNames,Array.from(yearly.data));
+    assert.deepEqual(tabs,['Statement','Sold Items','Transactions']);
     await page.locator('#ps-mode-custom').click();
+    await page.locator('#ps-from').fill('2099-01-02');
+    assert(await page.locator('#ps-export-pdf').isDisabled());
     await page.locator('#ps-from').fill(baseline.date);await page.locator('#ps-to').fill(baseline.date);
     const custom=(await download('#ps-export-csv')).data.toString('utf8');
     assert.match(custom,/Paid in this period,81/);

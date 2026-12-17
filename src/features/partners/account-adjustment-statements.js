@@ -2,7 +2,6 @@
 (function(){
   'use strict';
   if(window.__rtPartnerAdjustmentStatementExportersReady)return;
-  window.__rtPartnerAdjustmentStatementExportersReady=true;
 
   function n(v){v=Number(v);return isFinite(v)?v:0;}
   function round(v){return Math.round(n(v)*100)/100;}
@@ -18,7 +17,10 @@
     }else if(visible('ps-fields-year')){
       var y=Number((document.getElementById('ps-year')||{}).value)||new Date().getFullYear();from=y+'-01-01';to=y+'-12-31';label=String(y);slug=String(y);
     }else{
-      var ym=(document.getElementById('ps-month')||{}).value||new Date().toISOString().slice(0,7);from=ym+'-01';to=monthEnd(ym);label=new Date(from+'T12:00:00').toLocaleDateString('en-GB',{month:'long',year:'numeric'});slug=ym;
+      var input=document.getElementById('ps-month');
+      var ym=input?input.value:new Date().toISOString().slice(0,7);
+      if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(ym))throw new Error('Choose a valid statement month.');
+      from=ym+'-01';to=monthEnd(ym);label=new Date(from+'T12:00:00').toLocaleDateString('en-GB',{month:'long',year:'numeric'});slug=ym;
     }
     return {from:from,to:to,label:label,slug:slug};
   }
@@ -30,8 +32,9 @@
       if(!s.payments.length)throw new Error('No payments recorded on this date.');
       return s;
     }
-    var range=period();
+    var range=period(),owner=typeof _currentUserId==="undefined"?null:_currentUserId;
     if(typeof window.__rtPartnerAdjustmentsEnsureLoaded==='function')await window.__rtPartnerAdjustmentsEnsureLoaded(false);
+    if(id!==window.__rtPartnerStatementActiveAccountId||(typeof _currentUserId!=='undefined'&&owner!==_currentUserId))throw new Error('Account changed. Please reopen the statement.');
     if(typeof window.__rtBuildPartnerStatementV3Adjusted!=='function')throw new Error('Adjustment statement engine is not ready.');
     return window.__rtBuildPartnerStatementV3Adjusted(id,range);
   }
@@ -73,37 +76,42 @@
       var wb=XLSX.utils.book_new(),ws1=XLSX.utils.aoa_to_sheet(tab.summary),ws2=XLSX.utils.aoa_to_sheet(tab.sold),ws3=XLSX.utils.aoa_to_sheet(tab.transactions);
       ws1['!cols']=[{wch:44},{wch:26}];ws2['!cols']=[{wch:12},{wch:38},{wch:11},{wch:14},{wch:16},{wch:14},{wch:22},{wch:18},{wch:22},{wch:18},{wch:15}];ws3['!cols']=[{wch:12},{wch:22},{wch:52},{wch:14},{wch:16},{wch:24},{wch:36}];
       if(s.paidOnly){ws2['!cols']=[{wch:16},{wch:28},{wch:50},{wch:18}];ws3['!cols']=[{wch:16},{wch:28},{wch:20},{wch:20},{wch:18}];}
-      XLSX.utils.book_append_sheet(wb,ws1,'Statement');XLSX.utils.book_append_sheet(wb,ws2,s.paidOnly?'Included Items':'Sold Items');XLSX.utils.book_append_sheet(wb,ws3,'Transactions');XLSX.writeFile(wb,'RETRADE_'+safe(s.account.name)+'_Statement_'+s.period.slug+'.xlsx');try{toast('Partner statement Excel downloaded');}catch(_){}
+      XLSX.utils.book_append_sheet(wb,ws1,'Statement');XLSX.utils.book_append_sheet(wb,ws2,s.paidOnly?'Included Items':'Sold Items');XLSX.utils.book_append_sheet(wb,ws3,'Transactions');_writeRetradeWorkbook(wb,'RETRADE_'+safe(s.account.name)+'_Statement_'+s.period.slug+'.xlsx');try{toast('Partner statement Excel downloaded');}catch(_){}
     }catch(err){try{toast(err.message||'Could not generate statement','error');}catch(_){}}
   }
 
   function writePdf(s,logo){
-    var jsPDF=window.jspdf.jsPDF,doc=new jsPDF({orientation:'portrait',unit:'mm',format:'a4'}),theme=window.RETRADE_DOCUMENTS||null;
-    var navy=theme&&theme.colors?theme.colors.navy:[12,20,36],gold=theme&&theme.colors?theme.colors.gold:[247,183,55],brandLight=theme&&theme.colors&&theme.colors.brandLight?theme.colors.brandLight:[226,231,238],muted=theme&&theme.colors?theme.colors.muted:[110,118,130],line=theme&&theme.colors?theme.colors.line:[224,228,233],pale=[247,249,252],green=theme&&theme.colors?theme.colors.green:[46,125,50],red=theme&&theme.colors?theme.colors.red:[178,55,55],L=14,R=196,W=182,y=0;
-    function colour(fn,c){fn.apply(doc,c);}
-    function fitSingle(value,maxWidth){if(theme&&typeof theme.fitSingle==='function')return theme.fitSingle(doc,value,maxWidth);var v=String(value==null?'':value).replace(/\s+/g,' ').trim();if(doc.getTextWidth(v)<=maxWidth)return v;while(v.length&&doc.getTextWidth(v+'...')>maxWidth)v=v.slice(0,-1).replace(/\s+$/,'');return v+'...';}
-    function clampLines(value,maxWidth,maxLines){if(theme&&typeof theme.clampLines==='function')return theme.clampLines(doc,value,maxWidth,maxLines);var v=String(value==null?'':value).replace(/\s+/g,' ').trim(),lines=doc.splitTextToSize(v,maxWidth);if(lines.length<=maxLines)return lines;lines=lines.slice(0,maxLines);var last=lines[maxLines-1];while(last.length&&doc.getTextWidth(last+'...')>maxWidth)last=last.slice(0,-1).replace(/\s+$/,'');lines[maxLines-1]=last+'...';return lines;}
-    function brand(){
-      if(theme&&typeof theme.brandBanner==='function'){theme.brandBanner(doc,logo);return;}
-      colour(doc.setFillColor,navy);doc.roundedRect(L,12,W,25,1.6,1.6,'F');
-      doc.setFont('helvetica','bold');doc.setFontSize(16.5);colour(doc.setTextColor,brandLight);doc.text('RE',20,24.8);var rw=doc.getTextWidth('RE');colour(doc.setTextColor,gold);doc.text('TRADE',20+rw+.6,24.8);
-      doc.setFont('helvetica','normal');doc.setFontSize(5.6);colour(doc.setTextColor,brandLight);doc.text("THE RESELLER'S BACK POCKET",20,31.2);
-      doc.setFont('helvetica','bold');doc.setFontSize(6.3);doc.text('SALES · PAYMENTS · STATEMENTS',190,25.2,{align:'right'});
-    }
+    var theme=window.RETRADE_DOCUMENTS;
+    if(!theme)throw new Error('Report design is still loading. Please try again.');
+    var doc=new window.jspdf.jsPDF({orientation:'portrait',unit:'mm',format:'a4'});
+    var C=theme.colors,navy=C.navy,muted=C.muted,L=14,R=196,W=182,y=0;
     var heading=s.paidOnly?'PAYMENT STATEMENT':'PARTNER STATEMENT';
-    function page(){doc.addPage();brand();doc.setFont('helvetica','bold');doc.setFontSize(9);colour(doc.setTextColor,navy);doc.text(heading+' · continued',L,47);y=55;}
+    var salesColumns=[{label:'Date',x:L+2},{label:'Item',x:L+26},{label:'Partner',x:162,align:'right'},{label:'RETRADE',x:R-2,align:'right'}];
+    function colour(fn,c){fn.apply(doc,c);}
+    function fitSingle(value,maxWidth){return theme.fitSingle(doc,value,maxWidth);}
+    function clampLines(value,maxWidth,maxLines){return theme.clampLines(doc,value,maxWidth,maxLines);}
+    function page(){
+      doc.addPage();theme.brandBanner(doc,logo);
+      doc.setFont('helvetica','bold');doc.setFontSize(9);colour(doc.setTextColor,navy);
+      doc.text(heading+' · continued',L,47);y=55;
+    }
     function ensure(h){if(y+h>279)page();}
-    function section(t){ensure(10);doc.setFont('helvetica','bold');doc.setFontSize(9.4);colour(doc.setTextColor,navy);doc.text(t,L,y);colour(doc.setDrawColor,line);doc.line(L,y+2,R,y+2);y+=8;}
-    function rule(){colour(doc.setDrawColor,line);doc.line(L,y,R,y);}
-    function row(label,value,bold){ensure(8);if(bold){colour(doc.setFillColor,pale);doc.roundedRect(L,y-4,W,7,1,1,'F');}doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(8.3);colour(doc.setTextColor,bold?navy:[28,36,48]);doc.text(fitSingle(label,126),L+2,y);doc.setFont('helvetica',bold?'bold':'normal');doc.text(fitSingle(value,48),R-2,y,{align:'right'});y+=7;rule();}
+    function section(t,keep){ensure(8+(keep||8));y=theme.section(doc,t,y);}
+    function rule(){colour(doc.setDrawColor,C.line);doc.line(L,y-2.6,R,y-2.6);}
+    function row(label,value,bold){
+      ensure(8);
+      if(bold){colour(doc.setFillColor,C.pale);doc.rect(L,y-4.8,W,7,'F');}
+      doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(9);colour(doc.setTextColor,bold?navy:C.text);
+      doc.text(fitSingle(label,126),L+2,y);doc.text(fitSingle(value,48),R-2,y,{align:'right'});y+=7;
+    }
 
-    brand();y=50;
+    theme.brandBanner(doc,logo);y=50;
     doc.setFont('helvetica','bold');doc.setFontSize(18.5);colour(doc.setTextColor,navy);doc.text(heading,L,y);
     y+=8;doc.setFont('helvetica','bold');doc.setFontSize(13);doc.text(fitSingle(String(s.account.name||'Partner'),150),L,y);
     y+=6;doc.setFont('helvetica','normal');doc.setFontSize(8.5);colour(doc.setTextColor,muted);doc.text(fitSingle(s.paidOnly?'Payment date · '+s.period.label:s.period.label+' · Includes payments and adjustments',W),L,y);y+=11;
 
     if(s.paidOnly){
-      section('Payments to '+fitSingle(s.account.name,120));
+      section('Payment summary');
       if(s.creditUsed){
         row('Before account credit',gbp(s.paidInPeriod+s.creditUsed));
         row('Credit applied','-'+gbp(s.creditUsed));
@@ -120,16 +128,22 @@
       row('Paid in this period',gbp(s.paidInPeriod));
       row('Still owed',gbp(s.due),true);
 
-      y+=6;section('Sold items');
+      y+=6;section('Sold items',24);
       if(!s.sales.length)row('No sold items in this period','');
+      else y=theme.tableHead(doc,salesColumns,y);
       s.sales.forEach(function(r){
-        var adj=Math.abs(r.accountAdjustment||0)>0.009,label=String(r.item||'Item')+(r.saleNo?' · '+r.saleNo:''),itemX=L+23,itemWidth=91;
-        doc.setFont('helvetica','bold');doc.setFontSize(7.2);var lines=clampLines(label,itemWidth,2),h=Math.max(adj?16:11,lines.length*3.5+(adj?9:5));ensure(h);
-        doc.setFont('helvetica','normal');doc.setFontSize(6.8);colour(doc.setTextColor,muted);doc.text(String(r.date||''),L,y+3);
-        doc.setFont('helvetica','bold');doc.setFontSize(7.2);colour(doc.setTextColor,navy);doc.text(lines,itemX,y+3);
-        doc.setFont('helvetica','normal');doc.setFontSize(7.1);colour(doc.setTextColor,navy);doc.text('Partner '+gbp(r.partnerAmount),162,y+3,{align:'right'});
-        doc.setFont('helvetica','bold');doc.setFontSize(7.1);doc.text('RETRADE '+gbp(r.retrade),R,y+3,{align:'right'});
-        if(adj){doc.setFont('helvetica','normal');doc.setFontSize(6.6);colour(doc.setTextColor,muted);doc.text(fitSingle('Credit / adjustment '+gbp(Math.abs(r.accountAdjustment)),itemWidth),itemX,y+lines.length*3.5+3);}
+        var adj=Math.abs(r.accountAdjustment||0)>0.009,label=String(r.item||'Item')+(r.saleNo?' · '+r.saleNo:''),itemX=L+26,itemWidth=87;
+        doc.setFont('helvetica','bold');doc.setFontSize(8.2);
+        var lines=clampLines(label,itemWidth,2),h=lines.length*3.7+(adj?8.4:4.7);
+        if(y+h>279){page();y=theme.tableHead(doc,salesColumns,y);}
+        doc.setFont('helvetica','normal');doc.setFontSize(8);colour(doc.setTextColor,muted);doc.text(String(r.date||''),L+2,y+2.4);
+        doc.setFont('helvetica','bold');doc.setFontSize(8.2);colour(doc.setTextColor,navy);doc.text(lines,itemX,y+2.4);
+        doc.text(theme.gbp(r.partnerAmount),162,y+2.4,{align:'right'});
+        doc.setFont('helvetica','normal');doc.text(theme.gbp(r.retrade),R-2,y+2.4,{align:'right'});
+        if(adj){
+          doc.setFontSize(7.5);colour(doc.setTextColor,muted);
+          doc.text(fitSingle('Credit / adjustment '+gbp(Math.abs(r.accountAdjustment)),itemWidth),itemX,y+lines.length*3.7+2.4);
+        }
         y+=h;rule();
       });
 
@@ -137,19 +151,33 @@
 
     }
 
-    y+=6;section('Payment transactions');
-    if(!s.payments.length)row('No payments in this period','');
-    s.payments.forEach(function(p){
-      ensure(20);
-      row(p.date+' · '+p.ref+' · '+p.status,gbp(p.amount),true);
-      y+=5;
-      if(p.accountAdjustmentAmount){ensure(8);doc.setFontSize(7.1);doc.setFont('helvetica','normal');colour(doc.setTextColor,muted);doc.text(fitSingle('Total '+gbp(p.grossAmount)+' · credit -'+gbp(Math.abs(p.accountAdjustmentAmount))+' · paid '+gbp(p.amount),W-10),L+5,y);y+=7;}
-      (p.allocations||[]).forEach(function(a){
-        var size=s.paidOnly?9:7.1;
-        doc.setFont('helvetica','normal');doc.setFontSize(size);
+    // Keep a normal payment and its item allocations together. For very
+    // large payments repeat the reference when the rows continue on a new page.
+    function paymentRows(p){
+      var size=s.paidOnly?9:8.2;
+      doc.setFont('helvetica','normal');doc.setFontSize(size);
+      return (p.allocations||[]).map(function(a){
         var lines=clampLines((s.paidOnly?'':'Item · ')+a.item+(a.saleNo?' · '+a.saleNo:''),138,2);
-        var h=Math.max(8,lines.length*size*.45+3);
-        ensure(h);colour(doc.setTextColor,navy);doc.setFont('helvetica','normal');doc.setFontSize(size);
+        return {lines:lines,height:Math.max(8,lines.length*size*.45+3),amount:a.amount};
+      });
+    }
+    if(!s.payments.length){y+=7;section('Payment transactions');row('No payments in this period','');}
+    s.payments.forEach(function(p,index){
+      var allocations=paymentRows(p),size=s.paidOnly?9:8.2;
+      var head=10+(p.accountAdjustmentAmount?7:0);
+      var block=head+allocations.reduce(function(sum,a){return sum+a.height;},0);
+      var keep=block<=208?block:head+(allocations[0]?allocations[0].height:0);
+      if(!index){y+=7;section('Payment transactions',keep);}
+      else if(y+keep>279){page();section('Payment transactions · continued',keep);}
+      row(p.date+' · '+p.ref+' · '+p.status,gbp(p.amount),true);
+      y+=3;
+      if(p.accountAdjustmentAmount){doc.setFontSize(7.1);doc.setFont('helvetica','normal');colour(doc.setTextColor,muted);doc.text(fitSingle('Total '+gbp(p.grossAmount)+' · credit -'+gbp(Math.abs(p.accountAdjustmentAmount))+' · paid '+gbp(p.amount),W-10),L+5,y);y+=7;}
+      allocations.forEach(function(a){
+        var lines=a.lines,h=a.height;
+        if(y+h>279){
+          page();section('Payment '+p.ref+' · continued');
+        }
+        colour(doc.setTextColor,navy);doc.setFont('helvetica','normal');doc.setFontSize(size);
         doc.text(lines,L+5,y);doc.text(gbp(a.amount),R-2,y,{align:'right'});y+=h;
       });
     });
@@ -157,10 +185,7 @@
     if(s.adjustments&&s.adjustments.length){y+=5;section('Returns / refunds');s.adjustments.forEach(function(a){row(a.date+' · '+a.item+' · '+a.saleNo,(a.profitImpact>0?'+':'')+gbp(a.profitImpact));});}
     if(Math.abs(s.totals.reconciliationDifference)>0.01){y+=4;row('RECONCILIATION WARNING',String(s.totals.reconciliationDifference),true);}
 
-    if(theme&&typeof theme.addFooter==='function')theme.addFooter(doc,(s.paidOnly?'Payment Statement · ':'Partner Statement · ')+String(s.account.name||'Partner')+' · '+s.period.label);
-    else{
-      var pages=doc.getNumberOfPages();for(var i=1;i<=pages;i++){doc.setPage(i);doc.setFont('helvetica','normal');doc.setFontSize(7);colour(doc.setTextColor,muted);colour(doc.setDrawColor,line);doc.line(L,285,R,285);doc.text('RETRADE · '+String(s.account.name||'Partner')+' · '+s.period.label,L,290);doc.text('Page '+i+' of '+pages,R,290,{align:'right'});}
-    }
+    theme.addFooter(doc,(s.paidOnly?'Payment Statement · ':'Partner Statement · ')+String(s.account.name||'Partner')+' · '+s.period.label);
     doc.save('RETRADE_'+safe(s.account.name)+'_Statement_'+s.period.slug+'.pdf');
   }
   async function pdf(){
@@ -175,4 +200,5 @@
   window._partnerStatementExcel=excel;
   window._partnerStatementCsv=csv;
   console.info('[RETRADE] adjustment-aware partner statement exporters v1.5.00 loaded');
+  window.__rtPartnerAdjustmentStatementExportersReady=true;
 })();
