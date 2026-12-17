@@ -113,6 +113,14 @@ async function check(browser) {
       return {inset, row:bounds.height - inset, content:parseFloat(getComputedStyle(document.body).paddingTop),
         height:bounds.height, buttons};
     });
+    const checkEdge = async () => {
+      const edge = await nav.evaluate(el => [
+        getComputedStyle(el,'::before').backgroundImage,
+        getComputedStyle(el).boxShadow
+      ]);
+      assert.deepEqual(edge, ['none','none'], 'No gradient or shadow over the bottom of the page');
+    };
+    await checkEdge();
     const ordinary = await measure();
     assert.equal(ordinary.row, 56, 'Browser header stays unchanged');
     await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', {value:true, configurable:true}));
@@ -128,11 +136,27 @@ async function check(browser) {
       style.setProperty('--m-device-top','62px');
       style.setProperty('--m-device-bottom','34px');
     });
-    await page.waitForFunction(() => document.getElementById('mobile-top-bar').offsetHeight === 142);
-    assert.deepEqual(await measure(), {inset:90, row:52, content:142, height:142, buttons:[true,true,true]});
+    await page.waitForFunction(() => document.getElementById('mobile-top-bar').offsetHeight === 134);
+    assert.deepEqual(await measure(), {inset:90, row:44, content:134, height:134, buttons:[true,true,true]});
     const shieldTop=await header.locator('.mtb-brand svg').first().evaluate(svg=>svg.getBoundingClientRect().top);
-    assert(shieldTop>=98,'Installed logo clears the shaded iPhone edge');
-    assert.equal((await nav.boundingBox()).height,98,'Bottom bar keeps the 34px home-indicator inset once');
+    assert(shieldTop>=98 && shieldTop<=99,'Installed logo sits just below the shaded iPhone edge');
+    await checkEdge();
+    const footer = await nav.boundingBox();
+    assert.equal(footer.height,88,'54px row plus the 34px home indicator');
+    await page.waitForFunction(() => {
+      const add = document.querySelector('#fab-dial .fab-main').getBoundingClientRect();
+      return Math.abs(innerHeight - add.bottom - 34) < 0.5;
+    });
+    const targets = await page.locator('#bottom-nav .bnt, #fab-dial .fab-main').evaluateAll(buttons =>
+      buttons.map(button => {
+        const r = button.getBoundingClientRect();
+        return r.width >= 44 && r.height >= 44 && Math.abs(innerHeight - r.bottom - 34) < 0.5 &&
+          button.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+      }));
+    assert.deepEqual(targets,Array(5).fill(true),'All five targets stop at the gesture area');
+    await more.tap();
+    await page.waitForFunction(y => Math.abs(document.getElementById('more-sheet').getBoundingClientRect().bottom - y) < 1,footer.y);
+    await more.tap();
     await header.getByRole('button', {name:'Search items'}).tap();
     await page.locator('#nav-search-expand.open').waitFor({state:'visible'});
     await page.waitForFunction(() => {

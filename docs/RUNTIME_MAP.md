@@ -1,9 +1,12 @@
 ## Dashboard layout and Add button, 17 December 2026
 
 The installed iPhone header and search share the top inset in
-`assets/styles/application.css`. In portrait, the 52px control row clears
-the status bar shading by up to 28px. The bottom bar reserves the native
-home indicator once. Zero-inset devices receive no extra space.
+`assets/styles/application.css`. In portrait on a phone with a status
+bar inset, the 44px row places the shield and open search field about 36px
+below that inset. The bottom navigation has a solid edge. It moves down
+by up to 10px and stops at the native home indicator inset. The More sheet
+and selection toolbar follow the same height. Zero-inset phones keep
+their original spacing.
 
 `assets/styles/retrade/navigation.css` places Add over the central phone slot.
 Above 600px the app keeps a 50px circular button 28–36px from the corner
