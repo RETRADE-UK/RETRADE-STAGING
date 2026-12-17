@@ -6,6 +6,15 @@ const {open,settled}=require('./startup-browser.cjs');
  const safari=process.argv.includes('--webkit');
  const browser=await (safari?webkit:chromium).launch({headless:true,...(!safari&&process.env.CHROMIUM_EXECUTABLE?{executablePath:process.env.CHROMIUM_EXECUTABLE}:{})});
  try{
+  // Keep the period reports in a fresh browser context. Chromium can throttle
+  // the eleventh consecutive automatic download from a single page in CI.
+  const audit=[...await auditGroup('documents'),...await auditGroup('periods')];
+  assert.equal(audit.length,11);
+  checkBanners(audit);
+  console.log('PASS RETRADE PDF formats with identical shield and wordmark on every page:',audit.map(p=>({name:p.name,pages:p.pages})));
+ }finally{await browser.close();}
+
+ async function auditGroup(group){
   const {page,context,errors}=await open(browser,{signedIn:true});await settled(page);await page.evaluate(()=>window.__rtEnsureView('tax'));
   await page.evaluate(()=>loadReportLibrary('pdf'));
   // The Statement action loads these in this order before exposing its PDF button.
@@ -52,19 +61,21 @@ const {open,settled}=require('./startup-browser.cjs');
   }
   assert(alignment.shield.height>263&&alignment.shield.height<=270,'Complete original shield visible');
   assert(alignment.text.height>100&&alignment.text.height<145,'Single-line wordmark visible');
-  const exports=[['tax',()=>generateRetradeTaxSummary(_taxExportData)],['receipt',()=>generateRetradeSalesReceipt(__pdfMonth,'pdf-audit-sale')],['order',()=>generateRetradeOrderSummary('pdf-audit-order')],['credit',()=>generateRetradeCreditNote(__pdfMonth,'pdf-audit-sale')],['annual',()=>generateRetradeAnnualStatement(2026)],['settlement',()=>generateRetradeSettlementSlip('pdf-audit-account','pdf-audit-payment')],['partner',()=>_partnerStatementPdf()],
+  const exports=group==='documents' ? [['tax',()=>generateRetradeTaxSummary(_taxExportData)],['receipt',()=>generateRetradeSalesReceipt(__pdfMonth,'pdf-audit-sale')],['order',()=>generateRetradeOrderSummary('pdf-audit-order')],['credit',()=>generateRetradeCreditNote(__pdfMonth,'pdf-audit-sale')],['annual',()=>generateRetradeAnnualStatement(2026)],['settlement',()=>generateRetradeSettlementSlip('pdf-audit-account','pdf-audit-payment')],['partner',()=>_partnerStatementPdf()],
    ['paid',()=>{
      openPartnerStatement('pdf-audit-account');
      document.getElementById('ps-mode-paid').click();
      const date=document.getElementById('ps-paid-date');
      date.value='2021-09-03';date.dispatchEvent(new Event('input'));
      document.getElementById('ps-export-pdf').click();
-   }],
+   }]] : [
    ['pack',()=>generateRetradePeriodReport(_buildReportPack('2026-09-01','2026-09-30'))],
    ['uc',()=>generateRetradePeriodReport(_buildPeriodReport('uc','2026-09-01','2026-09-30'))],
    ['hmrc',()=>generateRetradePeriodReport(_buildPeriodReport('hmrc','2026-09-01','2026-09-30'))]];
   for(const [label,generate] of exports){
-   const pending=page.waitForEvent('download');await page.evaluate(generate);const download=await pending;
+   console.log('Downloading PDF',label);
+   const [download]=await Promise.all([page.waitForEvent('download'),page.evaluate(generate)]);
+   assert.equal(await download.failure(),null,label+' PDF download completed');
    assert(download.suggestedFilename().endsWith('.pdf'));
    if(label==='paid'){
     const text=fs.readFileSync(await download.path()).toString('latin1');
@@ -78,6 +89,18 @@ const {open,settled}=require('./startup-browser.cjs');
    if(process.env.RETRADE_CAPTURE)await download.saveAs(path.join(process.env.RETRADE_CAPTURE,label+'.pdf'));
   }
   const audit=await page.evaluate(()=>window.__pdfAudit);assert.equal(audit.length,exports.length);
+  const fallback=await page.evaluate(()=>{
+   const doc=new window.jspdf.jsPDF();
+   RETRADE_DOCUMENTS.brandBanner(doc,null);
+   return doc.output().includes('(TRADE)');
+  });
+  assert(fallback,'A blocked canvas still produces a RETRADE wordmark');
+  assert.deepEqual(errors,[]);
+  await context.close();
+  return audit;
+ }
+
+ function checkBanners(audit){
   let reference;
   for(const pdf of audit){
    assert.equal(pdf.images.length,pdf.pages,pdf.name+' has the approved logo on every page');
@@ -92,13 +115,5 @@ const {open,settled}=require('./startup-browser.cjs');
    }
   }
   assert(audit.filter(p=>p.pages>1).length>=3,'Audit includes continuation pages');
-  const fallback=await page.evaluate(()=>{
-   const doc=new window.jspdf.jsPDF();
-   RETRADE_DOCUMENTS.brandBanner(doc,null);
-   return doc.output().includes('(TRADE)');
-  });
-  assert(fallback,'A blocked canvas still produces a RETRADE wordmark');
-  assert.deepEqual(errors,[]);console.log('PASS RETRADE PDF formats with identical shield and wordmark on every page:',audit.map(p=>({name:p.name,pages:p.pages})));
-  await context.close();
- }finally{await browser.close();}
+ }
 })().catch(e=>{console.error(e);process.exitCode=1;});
