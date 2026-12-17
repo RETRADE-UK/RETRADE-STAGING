@@ -18,7 +18,6 @@
   'use strict';
 
   var returnContext=null;
-  var statementLoader=null;
   var activeAccountId=null;
   var repairObserver=null;
   var repairQueued=false;
@@ -126,37 +125,6 @@
   }
   window.openAccountItemPage=openAccountItemPage;
 
-  function loadPartnerStatements(done){
-    if(typeof window.openPartnerStatement==='function'){
-      done();
-      return;
-    }
-    if(statementLoader){
-      statementLoader.then(done).catch(function(){try{toast('Could not load partner statements','error');}catch(_){}});
-      return;
-    }
-    statementLoader=new Promise(function(resolve,reject){
-      var existing=document.getElementById('rt-partner-statements-script');
-      if(existing){
-        existing.addEventListener('load',resolve,{once:true});
-        existing.addEventListener('error',reject,{once:true});
-        return;
-      }
-      var script=document.createElement('script');
-      script.id='rt-partner-statements-script';
-      script.src='/src/features/partners/statements.js?v='+encodeURIComponent(window.__rtBuildId||RT_ASSETS.build);
-      script.async=true;
-      script.onload=resolve;
-      script.onerror=reject;
-      document.head.appendChild(script);
-    });
-    statementLoader.then(done).catch(function(err){
-      statementLoader=null;
-      console.warn('[RETRADE] partner statement module failed to load',err);
-      try{toast('Could not load partner statements','error');}catch(_){}
-    });
-  }
-
   function findAccountBackControl(page){
     if(!page)return null;
     var controls=page.querySelectorAll('button,a');
@@ -256,10 +224,8 @@
     btn.addEventListener('click',function(ev){
       ev.preventDefault();ev.stopPropagation();
       var accountId=btn.dataset.accountId;
-      loadPartnerStatements(function(){
-        if(typeof window.openPartnerStatement==='function')window.openPartnerStatement(accountId);
-        else try{toast('Partner statements are unavailable','error');}catch(_){}
-      });
+      if(typeof window.__rtOpenStatementForAccount==='function')window.__rtOpenStatementForAccount(accountId);
+      else toast('Partner statements are still loading. Please try again.');
     });
     row.appendChild(btn);
   }

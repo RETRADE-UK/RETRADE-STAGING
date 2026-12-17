@@ -102,6 +102,42 @@
     return {refundAmount:refund,feeCredits:feeCredits,costDelta:costDelta,profitImpact:money(-costDelta)};
   }
 
+  // A payment can cover unsold inventory or sales from a different day.
+  // Read its original allocations and recorded net amount, never today's sales.
+  function paidOn(accountId,date){
+    var acct=account(accountId);
+    if(!acct)throw new Error('Partner account not found.');
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>iso(new Date()))throw new Error('Choose a payment date up to today.');
+    var payments=[],seen=new Map(),paid=0,credit=0;
+    (acct.settlements||[]).forEach(function(tx,index){
+      if(!tx||tx.paid!==true||tx.date!==date)return;
+      var amount=money(tx.partnerAmount),used=money(tx.accountAdjustmentAmount||tx.adjustmentAmount);
+      if(tx.partnerAmount==null||!Number.isFinite(Number(tx.partnerAmount))||amount<0)throw new Error('Check the amount on this payment before exporting.');
+      var allocations=(tx.items||[]).map(function(a){
+        var id=a.id!=null?a.id:a.itemId,item=a.name||a.item||a.item_name;
+        if(!item&&id!=null)item=(itemById(id,a.month)||{}).item;
+        return {item:item||'Item no longer available',amount:money(a.amount)};
+      });
+      var payment={date:date,ref:tx.ref||tx.reference||tx.id||txRef(tx,index),
+        amount:amount,grossAmount:money(amount+used),accountAdjustmentAmount:used,status:'Paid',allocations:allocations};
+      if(tx.id!=null){
+        var key=String(tx.id),signature=JSON.stringify(payment);
+        if(seen.has(key)){
+          if(seen.get(key)!==signature)throw new Error('Two different payments have the same ID. Review the account before exporting.');
+          return;
+        }
+        seen.set(key,signature);
+      }
+      payments.push(payment);
+      paid=money(paid+amount);credit=money(credit+used);
+    });
+    var label=new Date(date+'T12:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'});
+    return {paidOnly:true,account:{name:acct.name},period:{from:date,to:date,label:label,slug:'Payments_'+date},
+      payments:payments,paidInPeriod:paid,creditUsed:credit,totals:{},adjustments:[]};
+  }
+  window.__rtPartnerPaidOn=paidOn;
+
+
   function build(accountId,period){
     var acct=account(accountId);if(!acct)throw new Error('Partner account not found.');
     if(typeof getSaleEventsInRange!=='function'||typeof _saleBreakdown!=='function')throw new Error('Reporting engine is not available yet.');
@@ -281,9 +317,8 @@
   }
 
   function generatePdf(){var s;try{s=currentStatement();}catch(err){try{toast(err.message||'Could not generate statement','error');}catch(_){}return;}loadReportLibrary('pdf').then(function(){writePdf(s);}).catch(function(){try{toast('Could not load the PDF exporter','error');}catch(_){}});}
-  function enhancePanel(){var excel=document.querySelector('button[onclick="_partnerStatementExcel()"]'),csv=document.querySelector('button[onclick="_partnerStatementCsv()"]'),host=excel&&excel.parentElement;if(host&&csv&&csv.parentElement===host){host.style.gridTemplateColumns='repeat(3,minmax(0,1fr))';host.innerHTML='<button type="button" class="btn btn-primary" style="width:100%;" onclick="_partnerStatementPdf()">Generate PDF</button><button type="button" class="btn btn-secondary" style="width:100%;" onclick="_partnerStatementExcel()">Generate Excel</button><button type="button" class="btn btn-secondary" style="width:100%;" onclick="_partnerStatementCsv()">Generate CSV</button>';}var note=host&&host.previousElementSibling;if(note&&/easy to read|statement:|transaction-linked/i.test(note.textContent||''))note.innerHTML='<strong style="color:var(--text);">Reconciled statement:</strong> RETRADE item earnings are net of matching returns/refunds and credits, so sold-item figures reconcile to the account summary.';}
   var originalOpen=window.openPartnerStatement;
-  if(typeof originalOpen==='function'){window.openPartnerStatement=function(accountId){activeAccountId=accountId;window.__rtPartnerStatementActiveAccountId=accountId;var result=originalOpen.apply(this,arguments);setTimeout(enhancePanel,0);return result;};}
+  if(typeof originalOpen==='function'){window.openPartnerStatement=function(accountId){activeAccountId=accountId;window.__rtPartnerStatementActiveAccountId=accountId;return originalOpen.apply(this,arguments);};}
 
   // Diagnostics hook: read-only build output for reconciliation testing.
   window.__rtBuildPartnerStatementV3=build;
