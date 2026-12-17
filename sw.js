@@ -1,5 +1,5 @@
 /* Versioned static cache. Business and API requests use the network directly. */
-/* Installed phone header release: 20261216-ios-header-1-staging. */
+/* Personal sale release: 20261217-personal-sale-1-staging. */
 importScripts('./config/assets.js');
 const ASSETS=self.RT_ASSETS;
 const BUILD=ASSETS.build;

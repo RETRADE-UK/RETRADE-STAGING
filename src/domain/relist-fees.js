@@ -371,6 +371,7 @@
     window._listingFeeEventsAll=function(){
       var events=listingWithManualRelists.apply(this,arguments);
       allItems().forEach(function(i){
+        if(_isPersonalSale(i))return;
         var verifiedBySale={};
         (i.refreshHistory||[]).forEach(function(e){if(e&&e.type==='verified_listing_fees')verifiedBySale[Math.max(1,n(e.saleNo)||1)]=e;});
         var coverage={},verified=Object.keys(verifiedBySale).map(function(k){return verifiedBySale[k];});

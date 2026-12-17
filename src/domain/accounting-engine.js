@@ -28,6 +28,35 @@ function _itemAcquisitionCost(i){
   return Number(i&&i.costPrice)||0;
 }
 
+// Funding is an explicit, reversible item decision. Already owned keeps
+// business selling activity. A personal sale keeps its entire history on
+// the item but contributes nothing to business results. Never infer either
+// from free text, a marketplace, a missing date or a zero purchase price.
+function _itemFundingSource(i){
+  if(!i||i.accountId||i.purchasePaidDate||i.purchaseGroupId||i.accountSettled)return 'business';
+  let history=i.refreshHistory;
+  if(typeof history==='string'){try{history=JSON.parse(history);}catch(_){return 'business';}}
+  if(!Array.isArray(history))return 'business';
+  for(let n=history.length-1;n>=0;n--){
+    const entry=history[n];
+    if(!entry||entry.type!=='acquisition_funding')continue;
+    if(entry.source!=='already_owned'&&entry.source!=='personal_sale')return 'business';
+    // Respect an existing settlement even if its account link has gone stale.
+    if(i.id&&typeof _accounts!=='undefined'&&typeof _ipHasRecordedPayment==='function'&&_ipHasRecordedPayment(i))return 'business';
+    return entry.source;
+  }
+  return 'business';
+}
+function _alreadyOwned(i){return _itemFundingSource(i)==='already_owned';}
+function _isPersonalSale(i){return _itemFundingSource(i)==='personal_sale';}
+function _businessItems(rows){return (rows||[]).filter(function(i){return !_isPersonalSale(i);});}
+function _cashToday(){
+  return typeof _rtUKSaleDate==='function'?_rtUKSaleDate():new Date().toISOString().slice(0,10);
+}
+function _cashIsFuture(date,asOf){
+  return !!date&&date>asOf&&_reportDateValid(date);
+}
+
 // Payment is separate from sourcing/listing and repair dates. Own-stock and
 // hybrid upfront cash use this resolver; supplier settlements retain their
 // recorded transaction dates. Never persist a fallback estimate.
@@ -139,17 +168,25 @@ function _cashOverheadsAllTime(){
   return +o.toFixed(2);
 }
 
-function _cashStockTied(){
+function _cashPartsThrough(i,asOf){
+  if(_isPersonalSale(i))return 0;
+  return (i.parts||[]).reduce(function(sum,p){
+    return _cashIsFuture(p.date||i.dateSourced||i.dateListed,asOf)?sum:sum+(Number(p.cost)||0);
+  },0);
+}
+function _cashStockTied(asOf=_cashToday()){
   let c=0;
   (typeof allDBKeys==='function'?allDBKeys():[]).forEach(function(k){
     (DB[k]||[]).forEach(function(i){
-      if(!i)return;
+      if(!i||_isPersonalSale(i))return;
       if((i.item||'').trim().toUpperCase()==='MONTH END')return;
       // On-hand = anything unsold you still hold: sourced, listed, OR returned-and-back.
       // (Excludes scrapped/donated even if state==='sourced' — the old sourced branch leaked those.)
       const onHand = !i.scrappedAt && (i.isReturned || (!i.dateSold && !i.resaleSalePrice));
       if(!onHand)return;
-      c += (typeof calcPartsCost==='function'?(Number(calcPartsCost(i))||0):0); // parts: your cash regardless
+      // Parts and credits have their own dates, regardless of item funding.
+      c+=_cashPartsThrough(i,asOf);
+      if(_alreadyOwned(i))return;
 
       // Acquisition cash follows the ACCOUNT TYPE, not one generic settled flag:
       // - own stock: cost was paid when bought
@@ -168,6 +205,7 @@ function _cashStockTied(){
       // cash is still invested in stock, independent of tax/payment classification.
       const fixedAmount=i.accountId?_fixedAccountAmount(i):null;
       if(fixedAmount!=null)acquisitionPaid=i.accountSettled===true;
+      if(acquisitionPaid&&(!i.accountId||typ==='hybrid')&&_cashIsFuture(_itemPurchasePaymentDate(i).date,asOf))return;
       if(acquisitionPaid){
         const acquisition=fixedAmount!=null?fixedAmount:(typ==='supplier'&&i.accountPaidAmount!=null)
           ? (Number(i.accountPaidAmount)||0)
@@ -204,7 +242,7 @@ function _cashUnpaidSoldLiabilities(){
 }
 
 function _cashRemovedItemNet(i){
-  if(!i||!i.scrappedAt)return 0;
+  if(!i||!i.scrappedAt||_isPersonalSale(i))return 0;
   if((i.item||'').trim().toUpperCase()==='MONTH END')return 0;
   let paidCost=(typeof calcPartsCost==='function'?(Number(calcPartsCost(i))||0):0);
   const typ=(typeof _itemAccountType==='function')?_itemAccountType(i):(i.accountId?'supplier':'supplier');
@@ -214,7 +252,7 @@ function _cashRemovedItemNet(i){
     else if(typ==='hybrid')acquisitionPaid=true;
     else acquisitionPaid=false;
   }
-  if(acquisitionPaid){
+  if(acquisitionPaid&&!_alreadyOwned(i)){
     paidCost += (typ==='supplier'&&i.accountPaidAmount!=null)
       ? (Number(i.accountPaidAmount)||0)
       : _itemAcquisitionCost(i);
@@ -237,7 +275,7 @@ function _cashCapitalNetLost(){
 function _listingFeeEventsAll(){
   const out=[];
   allItems().forEach(function(i){
-    if(!i||(i.item||'').trim().toUpperCase()==='MONTH END')return;
+    if(!i||_isPersonalSale(i)||(i.item||'').trim().toUpperCase()==='MONTH END')return;
     const sourced=i.dateSourced||null;
     // Original insertion fee occurs when first listed.
     if(Number(i.listingFee)>0)out.push({id:'listing:'+i.id,date:i.dateListed||sourced,type:'listing_fee',direction:'out',amount:i.listingFee,description:'Listing fee · '+(i.item||'Item'),source:'item',itemId:i.id,saleNo:1,dateEstimated:!i.dateListed&&!!sourced,dateSource:i.dateListed?'listed':sourced?'sourced':'missing'});
@@ -261,6 +299,9 @@ function _listingFeeEventsAll(){
 // Management P&L continues to use the sale/return snapshots above.
 function _tradingCashEventsAll(){
   const items=allItems().filter(function(i){return i&&(i.item||'').trim().toUpperCase()!=='MONTH END';});
+  // Validate the entire source allocation first. Dropping a personal leg
+  // earlier would invalidate a business sibling sharing the transaction.
+  const personalIds=new Set(items.filter(_isPersonalSale).map(function(i){return i.id;}));
   const base=[],reviews=[],records=[],knownOrders=new Set();
   const returnTypes=new Set(['customer_refund','fee_refund','return_postage']);
   const allowed=new Set(['sale_receipt','platform_fee','promo_fee','shipping','customer_refund','fee_refund','return_postage']);
@@ -353,11 +394,12 @@ function _tradingCashEventsAll(){
   }
   const replaced=new Set(),verified=[];
   records.forEach(function(rec){
+    if(personalIds.has(rec.item.id))return;
     if(!rec.valid){reviews.push({kind:'verified_cash_events',itemId:rec.item.id,orderId:rec.record.orderId,amount:0,reason:rec.reasons.join(' ')});return;}
     rec.covers.forEach(function(key){replaced.add(key);});
     rec.events.forEach(function(e){verified.push(Object.assign({},e,{id:'verifiedcash:'+JSON.stringify([e.provider,e.sourceTxnId,e.leg,String(e.itemId),e.saleNo]),amount:e.amountPence/100,source:returnTypes.has(e.type)?'return':'sale',verified:true,dateEstimated:false,description:'Verified '+e.type.replace(/_/g,' ')+' - '+e.orderId+' - '+(rec.item.item||'Item')}));});
   });
-  const events=base.filter(function(e){return !replaced.has(slot(e.itemId,e.saleNo,e));}).concat(verified);
+  const events=base.filter(function(e){return !personalIds.has(e.itemId)&&!replaced.has(slot(e.itemId,e.saleNo,e));}).concat(verified);
   events.sort(function(a,b){return (a.date||'').localeCompare(b.date||'')||String(a.id).localeCompare(String(b.id));});
   return {events:events,reviewItems:reviews};
 }
@@ -389,12 +431,12 @@ function _cashEventsAll(){
       description:m.description||(m.type==='owner_draw'?'Owner withdrawal':m.type==='owner_contribution'?'Owner contribution':m.type==='opening_balance'?'Opening balance':'Adjustment'),source:'manual',editableId:m.id});
   });
   allDBKeys().forEach(function(k){(DB[k]||[]).forEach(function(i){
-    if(!i||(i.item||'').trim().toUpperCase()==='MONTH END')return;
+    if(!i||_isPersonalSale(i)||(i.item||'').trim().toUpperCase()==='MONTH END')return;
     const typ=i.accountId&&typeof _itemAccountType==='function'?_itemAccountType(i):'own';
     const sourced=i.dateSourced||i.dateListed||null;
     // Acquisition cash uses the payment date; sourcing is an explicit
     // estimate only when no payment date is recorded. Parts stay separate.
-    if((!i.accountId||typ==='hybrid')&&_itemAcquisitionCost(i)>0){
+    if((!i.accountId||typ==='hybrid')&&!_alreadyOwned(i)&&_itemAcquisitionCost(i)>0){
       const paymentDate=_itemPurchasePaymentDate(i);
       push({id:'stock:'+i.id,date:paymentDate.date,dateSource:paymentDate.dateSource,dateEstimated:paymentDate.dateEstimated,type:'stock_purchase',direction:'out',amount:_itemAcquisitionCost(i),description:'Stock purchase - '+(i.item||'Item'),source:'item',itemId:i.id,purchaseGroupId:i.purchaseGroupId||null,purchaseGroupName:i.purchaseGroupName||null});
     }
@@ -427,7 +469,12 @@ function _cashEventsAll(){
   return display.sort(function(a,b){return (a.date||'').localeCompare(b.date||'')||String(a.id).localeCompare(String(b.id));});
 }
 function calcCashSummary(){
-  const events=_cashEventsAll();
+  // Preserve dated source events for drill-down and statements. The current
+  // ledger and reconciliation must only include movements through today.
+  const asOf=_cashToday(),events=[],futureEvents=[];
+  _cashEventsAll().forEach(function(e){
+    (_cashIsFuture(e.date,asOf)?futureEvents:events).push(e);
+  });
   let opening=0,contrib=0,draw=0,adjust=0,contribFY=0,drawFY=0,inflows=0,outflows=0,operatingCash=0;
   const fyS=(typeof _currentFYStart==='function')?_currentFYStart():new Date().getFullYear();const fyFrom=fyS+'-04-06',fyTo=(fyS+1)+'-04-05';
   const inFY=function(d){return d&&d>=fyFrom&&d<=fyTo;};
@@ -436,11 +483,12 @@ function calcCashSummary(){
   const cashAvailable=+(inflows-outflows).toFixed(2);
   const s=(typeof calcYearlyStats==='function')?calcYearlyStats('all'):{realisedProfit:0,netProfit:0};
   const unpaidLiabilities=_cashUnpaidSoldLiabilities();
-  const stockTied=_cashStockTied();
+  const stockTied=_cashStockTied(asOf);
+  const cashOverheads=events.reduce(function(sum,e){return e.source==='expense'?sum+(e.direction==='in'?-e.amount:e.amount):sum;},0);
   const netProfit=+(Number(s.netProfit)||0).toFixed(2),grossProfit=+(Number(s.realisedProfit)||0).toFixed(2);
-  return {events:events,opening:+opening.toFixed(2),contrib:+contrib.toFixed(2),draw:+draw.toFixed(2),adjust:+adjust.toFixed(2),contribFY:+contribFY.toFixed(2),drawFY:+drawFY.toFixed(2),
+  return {events:events,futureEvents:futureEvents,asOf:asOf,opening:+opening.toFixed(2),contrib:+contrib.toFixed(2),draw:+draw.toFixed(2),adjust:+adjust.toFixed(2),contribFY:+contribFY.toFixed(2),drawFY:+drawFY.toFixed(2),
     inflows:+inflows.toFixed(2),outflows:+outflows.toFixed(2),operatingCash:+operatingCash.toFixed(2),cashAvailable:cashAvailable,
-    unpaidLiabilities:unpaidLiabilities,stockTied:stockTied,cashOverheads:_cashOverheadsAllTime(),capitalLost:_cashCapitalNetLost(),
+    unpaidLiabilities:unpaidLiabilities,stockTied:stockTied,cashOverheads:+cashOverheads.toFixed(2),capitalLost:_cashCapitalNetLost(),
     netProfit:netProfit,grossProfit:grossProfit,accruedTradingProfit:grossProfit,tradingCashMargin:+operatingCash.toFixed(2),
     netOwner:+(draw-contrib).toFixed(2),profitRetained:+(netProfit-draw+contrib).toFixed(2)};
 }
@@ -597,7 +645,7 @@ function calcYearlyStats(period){
   let listedCount=0,totalItems=0,stockValue=0,unrealisedProfit=0;
   const stale=[],today=new Date().toISOString().split('T')[0];
   allDBKeys().forEach(function(k){(DB[k]||[]).forEach(function(i){
-    if((i.item||'').trim().toUpperCase()==='MONTH END')return;totalItems++;
+    if(_isPersonalSale(i)||(i.item||'').trim().toUpperCase()==='MONTH END')return;totalItems++;
     const onHand=!i.scrappedAt&&(i.isReturned||(!i.dateSold&&!i.resaleSalePrice));
     if(!onHand)return;
     if(!i.isReturned){listedCount++;stockValue+=Number(i.estSalePrice!=null?i.estSalePrice:i.salePrice)||0;unrealisedProfit+=Number(calcEstProfit(i))||0;}
@@ -614,7 +662,7 @@ function calcYearlyStats(period){
     if(ev.daysToSell!==null&&ev.daysToSell!==undefined)eligible14.push({sold14:Number(ev.daysToSell)<=14});
   });
   allDBKeys().forEach(function(k){(DB[k]||[]).forEach(function(i){
-    if((i.item||'').trim().toUpperCase()==='MONTH END'||i.scrappedAt||i.isReturned||i.dateSold||i.resaleSalePrice)return;
+    if(_isPersonalSale(i)||(i.item||'').trim().toUpperCase()==='MONTH END'||i.scrappedAt||i.isReturned||i.dateSold||i.resaleSalePrice)return;
     const listed=i._lastRelistAt||i.dateListed;if(!listed||!inRange(listed))return;
     stItems++;
     const d=daysBetween(listed,today);if(d>=14)eligible14.push({sold14:false});
@@ -627,7 +675,7 @@ function calcYearlyStats(period){
   const catMap={};
   const catEnsure=function(cat){return catMap[cat]||(catMap[cat]={sold:0,total:0,daysSum:0,stale:0,fast:0,avgS:0,slow:0,profitSum:0,revSum:0});};
   sales.forEach(function(ev){const cat=(ev.item&&ev.item.category)||'Uncategorised',v=catEnsure(cat),b=_saleBreakdown(ev);v.total++;v.sold++;if(ev.daysToSell!==null&&ev.daysToSell!==undefined){const d=Number(ev.daysToSell)||0;v.daysSum+=d;if(d<=14)v.fast++;else if(d<=30)v.avgS++;else v.slow++;}v.profitSum+=Number(ev.profit)||0;v.revSum+=(Number(b.salePrice)||0)+(Number(b.postage)||0);});
-  allDBKeys().forEach(function(k){(DB[k]||[]).forEach(function(i){if((i.item||'').trim().toUpperCase()==='MONTH END'||i.scrappedAt||i.isReturned||i.dateSold||i.resaleSalePrice)return;const listed=i._lastRelistAt||i.dateListed;if(!listed||!inRange(listed))return;const v=catEnsure(i.category||'Uncategorised');v.total++;if(daysBetween(listed,today)>=90)v.stale++;});});
+  allDBKeys().forEach(function(k){(DB[k]||[]).forEach(function(i){if(_isPersonalSale(i)||(i.item||'').trim().toUpperCase()==='MONTH END'||i.scrappedAt||i.isReturned||i.dateSold||i.resaleSalePrice)return;const listed=i._lastRelistAt||i.dateListed;if(!listed||!inRange(listed))return;const v=catEnsure(i.category||'Uncategorised');v.total++;if(daysBetween(listed,today)>=90)v.stale++;});});
   const byCat=Object.keys(catMap).map(function(cat){const v=catMap[cat];return{cat:cat,sold:v.sold,total:v.total,pct:v.total?Math.round(v.sold/v.total*100):0,avgDays:v.sold?Math.round(v.daysSum/v.sold):null,avgProfit:v.sold?+(v.profitSum/v.sold).toFixed(2):null,totalProfit:+v.profitSum.toFixed(2),totalRev:+v.revSum.toFixed(2),fast:v.fast,avgS:v.avgS,slow:v.slow,stale:v.stale};}).sort(function(a,b){if(b.total!==a.total)return b.total-a.total;return(a.avgDays===null?999:a.avgDays)-(b.avgDays===null?999:b.avgDays);});
   const totalStaleCount=byCat.reduce(function(sum,c){return sum+(c.stale||0);},0);
 
@@ -944,7 +992,7 @@ function _returnEventsForItem(i,k,predicate){
 function _saleEventMonthKeys(){
   const set=new Set();
   allDBKeys().forEach(function(k){(DB[k]||[]).forEach(function(i){
-    if((i.item||'').trim().toUpperCase()==='MONTH END')return;
+    if(_isPersonalSale(i)||(i.item||'').trim().toUpperCase()==='MONTH END')return;
     _saleCycleNumbers(i).forEach(function(n){const c=_saleCycleSnapshot(i,n);const mk=c&&c.date?_monthKeyFromDate(c.date):null;if(mk)set.add(mk);});
     (i.returnHistory||[]).forEach(function(r){const d=_returnEventDate(r);const mk=d?_monthKeyFromDate(d):null;if(mk)set.add(mk);});
   });});
@@ -953,7 +1001,7 @@ function _saleEventMonthKeys(){
 function getSaleEventsInMonth(m){
   const out=[];
   allDBKeys().forEach(function(k){(DB[k]||[]).forEach(function(i){
-    if((i.item||'').trim().toUpperCase()==='MONTH END')return;
+    if(_isPersonalSale(i)||(i.item||'').trim().toUpperCase()==='MONTH END')return;
     _saleCycleNumbers(i).forEach(function(n){const c=_saleCycleSnapshot(i,n);if(c&&_monthKeyFromDate(c.date)===m)out.push(_saleEventForCycle(i,k,c));});
     _returnEventsForItem(i,k,function(d){return _monthKeyFromDate(d)===m;}).forEach(function(ev){out.push(ev);});
   });});
@@ -962,7 +1010,7 @@ function getSaleEventsInMonth(m){
 function getSaleEventsInRange(from,to){
   const out=[];const inR=function(d){return d&&(!from||d>=from)&&(!to||d<=to);};
   allDBKeys().forEach(function(k){(DB[k]||[]).forEach(function(i){
-    if((i.item||'').trim().toUpperCase()==='MONTH END')return;
+    if(_isPersonalSale(i)||(i.item||'').trim().toUpperCase()==='MONTH END')return;
     _saleCycleNumbers(i).forEach(function(n){const cyc=_saleCycleSnapshot(i,n);if(cyc&&inR(cyc.date))out.push(_saleEventForCycle(i,k,cyc));});
     _returnEventsForItem(i,k,inR).forEach(function(ev){out.push(ev);});
   });});
@@ -1010,7 +1058,7 @@ function _unsoldStockCostInRange(from,to){
   const items=[];
   allDBKeys().forEach(function(k){
     (DB[k]||[]).forEach(function(i){
-      if((i.item||'').trim().toUpperCase()==='MONTH END')return;
+      if(_isPersonalSale(i)||(i.item||'').trim().toUpperCase()==='MONTH END')return;
       // Fully returned stock is physically back in the business and its
       // acquisition/parts cost is tied up again. Only completed sales that are
       // NOT currently returned are excluded from the stock memo.
@@ -1021,7 +1069,7 @@ function _unsoldStockCostInRange(from,to){
       const dSrc=i.dateSourced||i.dateListed||null;
       if(!inR(dSrc))return;
       const parts=calcPartsCost(i);
-      const itemCost=_itemAcquisitionCost(i)+parts;
+      const itemCost=(_alreadyOwned(i)?0:_itemAcquisitionCost(i))+parts;
       cost+=itemCost; count++;
       items.push({item:i,month:k,dateSourced:dSrc,cost:+itemCost.toFixed(2)});
     });
@@ -1190,7 +1238,7 @@ function _buildPnLSummary(from,to,label,options){
   // its payment-timed Box 17 figure. Supplier returns are net of any refund.
   let archiveLoss=0,archiveCount=0;
   allItems().forEach(function(i){
-    if(i&&i.scrappedAt&&(!from||i.scrappedAt>=from)&&(!to||i.scrappedAt<=to)){
+    if(i&&i.scrappedAt&&!_isPersonalSale(i)&&(!from||i.scrappedAt>=from)&&(!to||i.scrappedAt<=to)){
       const loss=(typeof _cashRemovedItemNet==='function')?_cashRemovedItemNet(i):Math.max(0,_itemAcquisitionCost(i)+calcPartsCost(i)-(Number(i.supplierRefund)||0));
       if(loss>0){archiveLoss+=loss;archiveCount++;}
     }
@@ -1297,7 +1345,7 @@ function _taxCashStockAndPartner(from,to){
   const assumptions=[];
   const inR=function(d){return !!d&&d>=from&&d<=to;};
   allItems().forEach(function(i){
-    if(!i||!i.id||(i.item||'').trim().toUpperCase()==='MONTH END')return;
+    if(!i||!i.id||_isPersonalSale(i)||(i.item||'').trim().toUpperCase()==='MONTH END')return;
     // _itemAccountType intentionally defaults unlinked stock to supplier for
     // sale margins. Cash timing must distinguish our own paid purchases.
     const typ=i.accountId?_itemAccountType(i):'own';
@@ -1310,7 +1358,7 @@ function _taxCashStockAndPartner(from,to){
       if(amount&&!date)assumptions.push({itemId:i.id,amount:amount,excluded:true,reason:'Part or repair has no purchase date and is excluded from this dated report.'});
     });
     let acquisition=0,payDate=null,paymentDate=null;
-    if(typ==='consignment') acquisition=0;
+    if(typ==='consignment'||_alreadyOwned(i)) acquisition=0;
     else if(typ==='supplier'){
       const acct=(_accounts||[]).find(function(a){return a.id===i.accountId;});
       const payments=[];
@@ -1430,7 +1478,7 @@ function _taxYearPeriods(year){
 }
 
 function calcMonthStatsBySale(m,ctx){
-  const events=(ctx&&ctx.eventsByMonth instanceof Map)?(ctx.eventsByMonth.get(m)||[]):getSaleEventsInMonth(m);
+  const events=(ctx&&ctx.eventsByMonth instanceof Map)?(ctx.eventsByMonth.get(m)||[]).filter(function(e){return !_isPersonalSale(e.item);}):getSaleEventsInMonth(m);
   let totalRev=0,realisedProfit=0,soldCount=0,eventCount=0,returnedCount=0,grossRev=0,returnsAmt=0;
   let roiSum=0,roiCount=0,daysSum=0,daysCount=0,marginSum=0,marginCount=0;
   const saleEvents=[];
@@ -1491,7 +1539,7 @@ function calcMonthStatsBySale(m,ctx){
           soldCount:soldCount,eventCount:eventCount,returnedCount:returnedCount,avgROI:avgROI,avgMargin:avgMargin,avgDays:avgDays,
           fullRefundCount:fullRefundCount,partialOnlyCount:partialOnlyCount,refundedItemCount:refundedItemCount,refundDenom:refundDenom,refundItemRate:refundItemRate,
           refundCount:refundCount,partialCount:partialCount,
-          listedCount:(DB[m]||[]).filter(function(i){return !i.dateSold&&!i.isReturned&&!i.resaleSalePrice&&!i.scrappedAt&&((i.item||'').trim().toUpperCase()!=='MONTH END');}).length};
+          listedCount:(DB[m]||[]).filter(function(i){return !_isPersonalSale(i)&&!i.dateSold&&!i.isReturned&&!i.resaleSalePrice&&!i.scrappedAt&&((i.item||'').trim().toUpperCase()!=='MONTH END');}).length};
 }
 
 function calcEbayBPF(salePrice){
@@ -2391,7 +2439,7 @@ function _reportPackLine(key,label,value,extra){
   return Object.assign({key:key,label:label,value:_reportPackMoney(value),unit:'GBP',kind:'expense',note:''},extra||{});
 }
 function _reportPackReviewItems(items){
-  const names=new Map(allItems().map(function(item){return [String(item.id),item.item||item.gid||String(item.id)];}));
+  const names=new Map(_businessItems(allItems()).map(function(item){return [String(item.id),item.item||item.gid||String(item.id)];}));
   (_accounts||[]).forEach(function(account){(account.settlements||[]).forEach(function(payment){if(payment.id)names.set(String(payment.id),(account.name||'Supplier')+' payment'+(payment.date?' — '+payment.date:''));});});
   return (items||[]).map(function(item){return Object.assign({},item,{itemName:names.get(String(item.itemId))||'Saved payment record'});});
 }
@@ -2414,7 +2462,7 @@ function _reportPackCategories(cash,report){
   // A legacy part explicitly named Return postage is a postal cost. Only this
   // exact recorded label is recognised; arbitrary descriptions are not guessed.
   allItems().forEach(function(item){
-    if(!item||!item.id||(item.item||'').trim().toUpperCase()==='MONTH END')return;
+    if(!item||!item.id||_isPersonalSale(item)||(item.item||'').trim().toUpperCase()==='MONTH END')return;
     (item.parts||[]).forEach(function(part){
       const date=part.date||item.dateSourced||null;
       if(date&&date>=report.from&&date<=report.to&&String(part.description||'').trim().toLowerCase()==='return postage')partsPostage+=Number(part.cost)||0;

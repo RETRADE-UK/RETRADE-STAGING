@@ -18,12 +18,8 @@
   function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
   function label(v){return String(v||'cash').replace(/_/g,' ').replace(/\b\w/g,function(c){return c.toUpperCase();});}
   function clamp(v,min,max){return Math.max(min,Math.min(max,v));}
-  function localISO(d){var y=d.getFullYear(),m=String(d.getMonth()+1).padStart(2,'0'),day=String(d.getDate()).padStart(2,'0');return y+'-'+m+'-'+day;}
-
-  function periodStats(events,days){
-    var now=new Date();now.setHours(0,0,0,0);
-    var from=new Date(now);from.setDate(from.getDate()-(days-1));
-    var fromS=localISO(from),toS=localISO(now),moneyIn=0,moneyOut=0,count=0;
+  function periodStats(events,days,toS){
+    var fromS=new Date(Date.parse(toS)-(days-1)*86400000).toISOString().slice(0,10),moneyIn=0,moneyOut=0,count=0;
     (events||[]).forEach(function(ev){
       var d=String(ev&&ev.date||'');
       if(d<fromS||d>toS)return;
@@ -78,6 +74,7 @@
 .rt-cash-detail-card{background:var(--surface2);border:1px solid var(--border);border-radius:12px;padding:13px;min-width:0}\
 .rt-cash-detail-title{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.065em;color:var(--text-secondary);margin-bottom:9px}\
 .rt-cash-detail-row{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:11px;color:var(--text-secondary);padding:5px 0;border-bottom:1px solid color-mix(in srgb,var(--border) 72%,transparent)}.rt-cash-detail-row:last-child{border-bottom:0}.rt-cash-detail-row strong{color:var(--text);font-size:11.5px;font-variant-numeric:tabular-nums;text-align:right}\
+.rt-cash-future{width:100%;min-height:44px;text-align:left;cursor:pointer;background:transparent;border:0;font:inherit;font-size:12px}.rt-cash-future span{overflow-wrap:anywhere}.rt-cash-future strong{white-space:nowrap}\
 .rt-cash-detail-row strong.accent{color:var(--accent)}\
 .rt-cash-equation{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;padding:10px 12px;border-radius:10px;background:color-mix(in srgb,var(--surface2) 72%,transparent);font-size:10.5px;color:var(--text-secondary)}.rt-cash-equation strong{color:var(--text);font-size:11px}\
 #p-cash .cashflow-list-heading{margin-top:24px;align-items:center}\
@@ -139,7 +136,7 @@
     var reserved=Math.max(0,num(liabilities.total)),held=num(c.cashAvailable),free=round(held-reserved);
     var freePct=held>0?clamp((Math.max(0,free)/held)*100,0,100):0;
     var reservedPct=held>0?clamp((Math.max(0,reserved)/held)*100,0,100):0;
-    var p30=periodStats(c.events||[],30),fyNet=round(num(c.drawFY)-num(c.contribFY));
+    var p30=periodStats(c.events||[],30,c.asOf),fyNet=round(num(c.drawFY)-num(c.contribFY));
     var root=document.createElement('section');root.id='rt-cash-dashboard';root.className='rt-cash-dashboard';
     root.innerHTML=''
       +'<div class="rt-cash-dashboard-grid">'
@@ -166,6 +163,20 @@
           +'<div class="rt-cash-equation"><span>Cash held</span><strong>'+money(held)+'</strong><span>=</span><span>cash in</span><strong>'+money(c.inflows)+'</strong><span>−</span><span>cash out</span><strong>'+money(c.outflows)+'</strong></div>'
         +'</div>'
       +'</details>';
+    if(c.futureEvents&&c.futureEvents.length){
+      var upcoming=document.createElement('section');
+      upcoming.className='rt-cash-detail-card';
+      upcoming.style.gridColumn='1 / -1';
+      upcoming.innerHTML='<div class="rt-cash-detail-title">Future entries</div><p class="rt-cash-more-sub">Excluded from cash held until the date shown. Select an entry to check its date.</p>';
+      c.futureEvents.forEach(function(ev){
+        var entry=document.createElement('button');
+        entry.type='button';entry.className='rt-cash-detail-row rt-cash-future';
+        entry.innerHTML='<span>'+esc(ev.date)+' · '+esc(ev.description)+'</span><strong>'+(ev.direction==='out'?'−':'+')+esc(money(ev.amount))+'</strong>';
+        entry.addEventListener('click',function(){window.openCashflowTransaction(ev.id);});
+        upcoming.appendChild(entry);
+      });
+      root.querySelector('.rt-cash-more-body').appendChild(upcoming);
+    }
     return root;
   }
 
@@ -196,7 +207,7 @@
     var mobile='<div class="rt-cash-mobile-list">';
     rows.forEach(function(m){
       var isOut=m&&m.direction==='out',amount=(isOut?'−':'+')+money(Math.max(0,num(m&&m.amount)));
-      var desc=esc((m&&m.description)||(m&&m.type)||'Cash movement'),date=esc((m&&m.date)||'Undated'),type=esc(label(m&&m.type)),source=esc((m&&m.source)||'app');
+      var desc=esc((m&&m.description)||(m&&m.type)||'Cash movement'),date=esc((m&&m.date)||'Undated'),type=esc(label(m&&m.type)+(m.type==='stock_purchase'&&m.dateEstimated?' · Estimated date':'')),source=esc((m&&m.source)||'app');
       desktop+='<div class="rt-cash-table-row details-row" role="button" tabindex="0" data-cash-event="'+esc(m.id)+'"><span class="rt-cash-date">'+date+'</span><span class="rt-cash-desc" title="'+desc+'">'+desc+'</span><span class="rt-cash-type">'+type+'</span><span class="rt-cash-source">'+source+'</span><span class="rt-cash-amount '+(isOut?'out':'in')+'">'+amount+'</span></div>';
       mobile+='<div class="rt-cash-mobile-row details-row" role="button" tabindex="0" data-cash-event="'+esc(m.id)+'"><div><div class="rt-cash-mobile-desc">'+desc+'</div><div class="rt-cash-mobile-meta">'+date+' · '+type+' · View details'+'</div></div><div class="rt-cash-mobile-amount '+(isOut?'out':'in')+'">'+amount+'</div></div>';
     });

@@ -57,6 +57,11 @@
       });});
     }
     if(!action)explanation='The source record is unavailable. These recorded details are shown for reference.';
+    if(movement.type==='stock_purchase'&&movement.source==='item'){
+      details+=row('Payment date',movement.dateEstimated?'Estimated from date sourced':movement.date?'Recorded':'Unknown');
+      if(movement.dateEstimated)explanation='This purchase uses the date sourced because no payment date is recorded. For an item you already owned, change its purchase setting under Cost & profit.';
+    }
+    if(_cashIsFuture(movement.date,_cashToday()))details+=row('Cash held','Excluded until the date shown');
     var isOut=movement.direction==='out';
     var html='<div class="rt-transaction-hero"><div class="rt-transaction-eyebrow">'+(isOut?'Money out':'Money in')+'</div><div class="rt-transaction-amount '+(isOut?'out':'in')+'">'+(isOut?'−':'+')+e(fmt(movement.amount))+'</div><div class="rt-transaction-description">'+e(movement.description||typeLabel(movement.type))+'</div></div>'+
       '<dl class="rt-transaction-facts">'+row('Date',movement.date||'Not recorded')+row('Type',typeLabel(movement.type))+details+'</dl>'+

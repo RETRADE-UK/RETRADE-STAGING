@@ -1,4 +1,47 @@
 /* item view implementations. Shared state and stable public functions live in core. */
+(function(){
+// Use a single control for unlisted, listed and sold items. Changing the
+// selection only previews its effect until the cost form is saved.
+function _ipStockTypeHTML(i){
+  const source=_itemFundingSource(i);
+  const choices=[
+    ['business','Business purchase','The purchase, sale proceeds and fees count towards your business figures.'],
+    ['already_owned','Already owned','Keep the original price for item profit only. Sale proceeds and fees still count towards your business figures.']
+  ];
+  if(source==='personal_sale'||_canSetPersonalSale(i)){
+    choices.push(['personal_sale','Personal sale','Track the price, fees, proceeds and refunds on this item only. Exclude them from business cashflow, profit and tax reports.']);
+  }
+  const options=choices.map(([value,label,help])=>'<option value="'+value+'" data-help="'+esc(help)+'"'+(source===value?' selected':'')+'>'+label+'</option>').join('');
+  return '<label class="ip-control ip-item-cost" for="ip-acquisition">Stock type'
+    +'<select id="ip-acquisition" aria-describedby="ip-acquisition-help" onchange="document.getElementById(\'ip-acquisition-help\').textContent=this.selectedOptions[0].dataset.help">'+options+'</select></label>'
+    +'<p class="ip-form-note" id="ip-acquisition-help" aria-live="polite">'+esc(choices.find(row=>row[0]===source)[2])+'</p>';
+}
+function _ipCostEditorHTML(m,i){
+  const a=(_accounts||[]).find(function(x){return x.id===i.accountId;});
+  const recorded=_ipHasRecordedPayment(i),hasPartner=!!i.accountId,personal=_isPersonalSale(i);
+  const agreed=_fixedAccountAmount(i),fixed=agreed!=null,share=hasPartner&&!fixed;
+  const percent=i.accountSplitPercent!=null?i.accountSplitPercent:(a&&a.defaultSplitPercent!=null?a.defaultSplitPercent:0);
+  let h='<section class="ip-cost-card" id="ip-costs"><div class="ip-card-heading"><h2>Cost &amp; profit</h2></div>'
+    +(personal?'':'<details class="ip-owner-details"><summary>'+esc(a?a.name:'Own stock')+' · change owner</summary><label class="ip-control" for="ip-partner">Stock owner / partner<select id="ip-partner" onchange="ipAssignAccount(\''+m+'\',\''+i.id+'\',this.value)"'+(recorded?' disabled':'')+'>'+_accountSelectOptionsHTML(i.accountId||null)+'</select></label></details>')
+    +'<form class="ip-cost-form" oninput="ipPreviewCosts(\''+m+'\',\''+i.id+'\')" onsubmit="return ipSaveCosts(event,\''+m+'\',\''+i.id+'\')">'
+    +'<label class="ip-control ip-item-cost" for="ip-buy-cost">Item cost (£)'
+    +'<input id="ip-buy-cost" type="number" inputmode="decimal" min="0" step="0.01" required oninput="ipSyncCostFields(\'cost\')" value="'+(fixed?agreed:share?0:(Number(i.costPrice)||0))+'"'+(share?' readonly':'')+' aria-describedby="ip-cost-help"></label>'
+    +'<p class="ip-form-note" id="ip-cost-help">'+(share?'Profit share uses £0 item cost. Set the partner percentage in the terms below.':hasPartner?'Linked to the fixed amount in this item’s terms. Counted once.':'Your purchase amount. Parts are shown separately in the breakdown.')+'</p>';
+  if(!hasPartner&&!recorded&&!i.purchaseGroupId&&!i.purchasePaidDate){
+    h+=_ipStockTypeHTML(i);
+  }
+  if(hasPartner){
+    h+='<fieldset class="ip-item-terms"><legend>Terms for this item</legend><p class="ip-form-note">Changes apply to this item only.</p>'
+      +'<label class="ip-control" for="ip-partner-method">Agreement<select id="ip-partner-method" onchange="ipCostMethodChanged()"><option value="percent"'+(!fixed?' selected':'')+'>Profit share</option><option value="fixed"'+(fixed?' selected':'')+'>Fixed cost</option></select></label>'
+      +'<label class="ip-control" id="ip-percent-wrap" for="ip-partner-percent"'+(fixed?' hidden':'')+'>Partner share (%)<input id="ip-partner-percent" type="number" inputmode="decimal" min="0" max="100" step="0.01" required value="'+percent+'"'+(fixed?' disabled':'')+'></label>'
+      +'<label class="ip-control" id="ip-fixed-wrap" for="ip-partner-fixed"'+(!fixed?' hidden':'')+'>Fixed amount (£)<input id="ip-partner-fixed" type="number" inputmode="decimal" min="0" step="0.01" required oninput="ipSyncCostFields(\'terms\')" value="'+(fixed?agreed:0)+'"'+(!fixed?' disabled':'')+'></label></fieldset>';
+  }
+  h+='<p class="ip-form-note" id="ip-cost-preview" aria-live="polite">Parts and selling costs are separate.</p>';
+  if(recorded)h+='<p class="ip-form-note">Recorded payment transactions stay unchanged. Manage payments in Accounts.</p>';
+  h+='<div class="ip-cost-footer"><span id="ip-cost-save-status" role="status"></span><button class="btn btn-primary" type="submit">Save costs &amp; terms</button></div></form></section>';
+  return h;
+}
+
 window.__rtRegisterView("item", {
 "_renderItemPageInner": function(m,id){
   // Clean up any platform picker that was portaled to <body> (prevents orphans on re-render)
@@ -15,6 +58,7 @@ window.__rtRegisterView("item", {
   // interpolates `id` into inline onclick handlers (undoSale, openTokenEdit,
   // savePostageMode, etc.) which all look items up by i.id only.
   id=i.id;
+  const personal=_isPersonalSale(i);
 
   // Patch A — Stock-state items have a minimal item page (no platform selector,
   // no BPF breakdown, no fees — none of those concepts apply pre-listing).
@@ -91,7 +135,9 @@ window.__rtRegisterView("item", {
   // Active-listing maintenance log — refreshes/manual relists that are not
   // already represented by a full-return cycle below.
   (i.refreshHistory||[]).forEach(function(rh,rhIdx){
-    if(rh.type==='relist'){
+    if(rh.type==='acquisition_funding'){
+      timeline.push({date:rh.date||'',badge:'listed',label:'Stock type',detail:rh.source==='personal_sale'?'Personal sale':rh.source==='already_owned'?'Already owned · no business purchase':'Business purchase'});
+    }else if(rh.type==='relist'){
       if(rh._fromReturn)return;
       timeline.push({date:rh.date||'',badge:'relist',label:'Relisted',detail:'Freshness clock reset',_maint:true,_maintIdx:rhIdx});
     }else if(rh.type==='bundle_listing_fee'){
@@ -454,12 +500,12 @@ window.__rtRegisterView("item", {
   html+='<details class="ip-more-actions"><summary>More actions</summary><div class="ip-more-action-list">';
   if(_stepBackTitle(i))html+='<button class="btn btn-secondary ip-act-btn" onclick="stepBack(\''+m+'\',\''+id+'\')" title="'+_stepBackTitle(i)+' \u2014 step back one state" style="color:var(--accent)">'+icon('revert',15)+'<span class="ip-act-label">Undo</span></button>';
   html+='<button class="btn btn-secondary ip-act-btn" onclick="confirmDupeItem(\''+m+'\',\''+id+'\')">'+icon('dupe',15)+'<span class="ip-act-label">Dupe</span></button>';
-  if(!i.dateSold&&!i.resaleSalePrice&&!i.isReturned&&!i.scrappedAt&&!_activeJobLotMembership(id)&&(i.state==='sourced'||i.state==='listed'))html+='<button class="btn btn-secondary ip-act-btn" onclick="openSplitModal(\''+m+'\',\''+id+'\')" title="Split a bundle purchase into separate stock items"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3v6a3 3 0 0 0 3 3h6a3 3 0 0 1 3 3v6"/><path d="M6 3v6a3 3 0 0 1-3 3"/><polyline points="15 9 18 12 15 15"/></svg><span class="ip-act-label">Split purchase</span></button>';
+  if(!personal&&!i.dateSold&&!i.resaleSalePrice&&!i.isReturned&&!i.scrappedAt&&!_activeJobLotMembership(id)&&(i.state==='sourced'||i.state==='listed'))html+='<button class="btn btn-secondary ip-act-btn" onclick="openSplitModal(\''+m+'\',\''+id+'\')" title="Split a bundle purchase into separate stock items"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3v6a3 3 0 0 0 3 3h6a3 3 0 0 1 3 3v6"/><path d="M6 3v6a3 3 0 0 1-3 3"/><polyline points="15 9 18 12 15 15"/></svg><span class="ip-act-label">Split purchase</span></button>';
 
   if(_canAddToJobLot(i))html+='<button class="btn btn-secondary ip-act-btn" onclick="openAddToJobLot(\''+m+'\',\''+id+'\')" title="Group this physical item into a Job Lot" style="color:var(--purple)">'+icon('joblot',15)+'<span class="ip-act-label">Job Lot</span></button>';
   {const _jl=_activeJobLotForItem(id);if(_jl)html+='<button class="btn btn-secondary ip-act-btn" onclick="openJobLotPage(\''+_jl.id+'\')" title="Managed through '+esc(_jl.name)+'" style="color:var(--purple)">'+icon('joblot',15)+'<span class="ip-act-label">'+esc(_jl.name)+'</span></button>';}
   if(_canScrap(i))html+='<button class="btn btn-secondary ip-act-btn" onclick="openScrapModal(\''+m+'\',\''+id+'\')" title="Dispose of item — scrap or donate" style="color:var(--warn)">'+icon('dispose',15)+'<span class="ip-act-label">Dispose</span></button>';
-  if(!i.bundleId&&!i.scrappedAt&&!i.resaleSalePrice&&!_activeJobLotMembership(id)&&(i.isReturned||!i.dateSold))html+='<button class="btn btn-secondary ip-act-btn" onclick="openLinkToSaleModal(\''+m+'\',\''+id+'\')" title="Reconcile this item with an existing historical sale" style="color:var(--accent)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 17H7A5 5 0 0 1 7 7h2"/><path d="M15 7h2a5 5 0 0 1 0 10h-2"/><line x1="8" y1="12" x2="16" y2="12"/></svg><span class="ip-act-label">Reconcile sale</span></button>';
+  if(!personal&&!i.bundleId&&!i.scrappedAt&&!i.resaleSalePrice&&!_activeJobLotMembership(id)&&(i.isReturned||!i.dateSold))html+='<button class="btn btn-secondary ip-act-btn" onclick="openLinkToSaleModal(\''+m+'\',\''+id+'\')" title="Reconcile this item with an existing historical sale" style="color:var(--accent)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 17H7A5 5 0 0 1 7 7h2"/><path d="M15 7h2a5 5 0 0 1 0 10h-2"/><line x1="8" y1="12" x2="16" y2="12"/></svg><span class="ip-act-label">Reconcile sale</span></button>';
   html+='<button class="btn btn-secondary ip-act-btn ip-act-danger" onclick="deleteItem(\''+m+'\',\''+id+'\')">'+icon('trash',15)+'</button>';
   html+='</div></details>';
   html+='</div>'; // close ip-topbar-row1
@@ -467,6 +513,7 @@ window.__rtRegisterView("item", {
   html+='<div class="ip-title-wrap">';
   html+='<div class="ip-title" onclick="startTitleEdit(\''+m+'\',\''+id+'\')" title="Click to rename">'+esc(i.item)+'</div>';
   html+='<div class="ip-meta-chips">';
+  if(personal)html+='<span class="rt-personal-sale">Personal sale</span>';
   if(i.gid)html+='<span class="ip-chip mono">'+esc(i.gid)+'</span>';
   html+='<span class="ip-chip">'+m+'</span>';
   html+='<div class="item-badge '+status+'">'+status+'</div>';
@@ -730,6 +777,7 @@ window.__rtRegisterView("item", {
   const page=document.getElementById('p-item');
   if(!page)return;
   const id=i.id;
+  const personal=_isPersonalSale(i);
   const ageDays=_daysInStock(i);
   const partsCost=calcPartsCost(i);
   const totalCapital=(_fixedAccountAmount(i)!=null?_fixedAccountAmount(i):(i.costPrice||0))+partsCost;
@@ -746,12 +794,13 @@ window.__rtRegisterView("item", {
       +`</div>`
     :'';
   const capitalToken=partsCost>0
-    ?`<div class="ip-token locked" style="grid-column:span 2;"><div class="ip-token-label">Total Capital</div><div class="ip-token-val">${fmt(totalCapital)}</div><div class="ip-token-sub">Buy ${fmt(_fixedAccountAmount(i)!=null?_fixedAccountAmount(i):(i.costPrice||0))} + parts ${fmt(partsCost)}</div></div>`
+    ?`<div class="ip-token locked" style="grid-column:span 2;"><div class="ip-token-label">${personal?'Personal cost':'Total Capital'}</div><div class="ip-token-val">${fmt(totalCapital)}</div><div class="ip-token-sub">Buy ${fmt(_fixedAccountAmount(i)!=null?_fixedAccountAmount(i):(i.costPrice||0))} + parts ${fmt(partsCost)}</div></div>`
     :'';
   const html=`
     <div style="max-width:560px;margin:0 auto;padding:18px 16px 80px;">
       ${back}
-      <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;">
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:14px;">
+        ${personal?'<span class="rt-personal-sale">Personal sale</span>':''}
         <span class="item-badge sourced" style="font-size:11px;padding:4px 9px;">sourced</span>
         <span style="font-size:12px;color:var(--text-secondary);">${i.gid||''}</span>
       </div>
@@ -803,9 +852,10 @@ window.__rtRegisterView("item", {
         <button class="btn btn-secondary danger" onclick="deleteItem('${m}','${id}')">${icon('trash',14)} Delete</button>
       </div>
       <div style="font-size:11px;color:var(--text-secondary);margin-top:24px;line-height:1.5;">
-        Parts and expenses carry through to the full P&amp;L once listed and sold.
+        ${personal?'Parts and selling costs stay with this item, outside business totals.':'Parts and expenses carry through to the full P&amp;L once listed and sold.'}
       </div>
     </div>`;
   page.innerHTML=html;
 }
 });
+})();

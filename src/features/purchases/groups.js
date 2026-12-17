@@ -19,6 +19,8 @@
   function total(rows){return rows.reduce(function(sum,r){return sum+itemCost(r.item);},0);}
   function ownReason(i){
     if(!i)return 'This stock item is no longer available.';
+    if(typeof _isPersonalSale==='function'&&_isPersonalSale(i))return 'Personal sales cannot be assigned to business payments.';
+    if(typeof _alreadyOwned==='function'&&_alreadyOwned(i))return 'Already owned. Change the purchase setting under Cost & profit before assigning a payment.';
     if(i.accountId)return 'Partner stock uses its account payment. Open the partner account to manage that payment.';
     if(itemCost(i)===null)return 'Check the item’s purchase cost before assigning a payment.';
     return '';

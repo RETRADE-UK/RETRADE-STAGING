@@ -5,6 +5,9 @@
 .rt #p-item .ip-topbar-row2{width:100%;}
 .rt #p-item .ip-title{font-size:clamp(23px,2.6vw,32px);line-height:1.2;letter-spacing:-.03em;margin-bottom:12px;}
 .rt #p-item .ip-meta-chips{gap:8px;}
+.rt .rt-personal-sale{color:var(--accent);font-size:12px;font-weight:650;white-space:nowrap;}
+/* Always identify personal stock, even where the compact row hides its other metadata. */
+.rt :is(#p-stock,#p-monthly,#p-search) .item-row-meta>.rt-personal-sale{display:inline;}
 .rt #p-item .ip-act-btn,.rt #p-item .ip-back{min-height:44px;}
 .rt #p-item .ip-more-actions{margin-left:auto;min-width:0;max-width:100%;}
 .rt #p-item .ip-more-actions>summary{display:flex;align-items:center;justify-content:center;min-height:44px;padding:8px 14px;border:1px solid var(--border);border-radius:10px;color:var(--text-secondary);font-size:13px;font-weight:650;cursor:pointer;list-style:none;}
@@ -103,7 +106,7 @@
   .rt #p-item .ip-section-body{padding:0 14px 14px;}
   .rt #p-item .ip-card-heading h2{font-size:15px;}
   .rt #p-item .ip-cost-form{gap:14px;}
-  .rt #p-item .ip-cost-form .ip-control:has(select){grid-column:auto;}
+  .rt #p-item .ip-item-terms .ip-control:has(select){grid-column:auto;}
   .rt #p-item .ip-details-grid{grid-template-columns:minmax(0,1fr);}
   .rt #p-item .ip-receipt-row{font-size:13px;gap:10px;padding:8px 0;line-height:1.45;}
   .rt #p-item .ip-receipt-row:has(input){padding:4px 0;}
