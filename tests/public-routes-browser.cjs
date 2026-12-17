@@ -137,12 +137,13 @@ const types = {'.html':'text/html', '.js':'text/javascript', '.css':'text/css', 
     await checkTheme('dark', 'rgb(242, 242, 238)');
     await checkTheme('light', 'rgb(26, 29, 36)');
     await page.evaluate(() => setThemePref('system'));
-    const period = page.getByRole('combobox', {name:'Dashboard period'});
+    const period = page.getByRole('button', {name:/^Reporting period,/});
     await period.waitFor();
-    assert.equal(await period.inputValue(), '7d', 'Signing in resets a previous dashboard range');
-    await period.selectOption('14d');
+    assert.equal(await period.getAttribute('value'), '7d', 'Signing in resets a previous dashboard range');
+    await period.click();
+    await page.getByRole('dialog',{name:'Reporting period'}).getByRole('button',{name:'Last 14 days'}).click();
     await page.waitForFunction(() => !document.querySelector('[data-rt-period-pending]'));
-    assert.equal(await period.inputValue(), '14d', 'The chosen range remains usable during the session');
+    assert.equal(await period.getAttribute('value'), '14d', 'The chosen range remains usable during the session');
     // Login updates the URL before the workspace finishes its first data load.
     // Open the real mobile menu so the browser respects the startup controls.
     await page.locator('#bnt-more').click();
