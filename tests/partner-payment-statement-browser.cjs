@@ -25,10 +25,11 @@ const {assets}=require('../scripts/assets.cjs');
       const now=new Date(),date=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/London'}).format(now);
       const items=[13.35,20,25.45,7.50,14.70].map((amount,i)=>({id:'i'+i,itemId:'i'+i,kind:'supplier',name:'Test gadget '+i,amount}));
       const tx={id:'pay-a',paid:true,note:'internal-only',partnerAmount:81,grossPartnerAmount:81,accountAdjustmentAmount:0,kind:'supplier',date,items};
-      _accounts=[{id:'test-account',name:'Example supplier',accountType:'supplier',arrangementModel:'fixed_cost',paymentTerms:'on_sale',settlements:[
+      // Use fully initialised accounts so deferred bootstrap cannot add terms during export.
+      _accounts=[{id:'test-account',name:'Example supplier',accountType:'supplier',arrangementModel:'fixed_cost',paymentTiming:'on_sale',paymentTerms:'on_sale',settlements:[
         tx,{...tx,id:'unpaid',paid:false,partnerAmount:811},{...tx,id:'other-date',date:'2021-02-03',partnerAmount:812},
         {...tx,id:'future',date:'2099-01-01',partnerAmount:813}
-      ]},{id:'unrelated',name:'Other supplier',settlements:[{...tx,id:'excluded',partnerAmount:899}]}];
+      ]},{id:'unrelated',name:'Other supplier',accountType:'supplier',arrangementModel:'fixed_cost',paymentTiming:'upfront',paymentTerms:'upfront',settlements:[{...tx,id:'excluded',partnerAmount:899}]}];
       DB={'JAN-21':items.map(a=>({id:a.id,item:'Changed name '+a.id,state:'sourced',accountId:'test-account',accountType:'supplier',costPrice:a.amount,dateSourced:'2021-01-01',accountSettled:true,parts:[],returnHistory:[]})),trips:[],expenses:[]};
       window.statementSaves=0;saveDB=()=>window.statementSaves++;
       openAccountPage('test-account');
