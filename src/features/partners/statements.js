@@ -300,7 +300,7 @@
     XLSX.utils.book_append_sheet(wb,ws2,'Sold Items');
     XLSX.utils.book_append_sheet(wb,ws3,'Payments & Adjustments');
     var filename='RETRADE_'+_psSafeFilename(s.account.name)+'_Statement_'+s.period.slug+'.xlsx';
-    XLSX.writeFile(wb,filename);
+    _writeRetradeWorkbook(wb,filename);
     try{toast('Partner statement Excel downloaded');}catch(_){}
   }
 
@@ -319,7 +319,14 @@
         empty=!count;
         preview.textContent=count?_psFmt(s.paidInPeriod)+' paid · '+count+' payment'+(count===1?'':'s')+(items?' · '+items+' item'+(items===1?'':'s'):''):'No payments recorded on this date.';
       }catch(err){empty=true;preview.textContent=err.message;}
-    }else preview.textContent='Includes sales, earnings, returns, payments and adjustments for the selected period.';
+    }else{
+      var start=document.getElementById('ps-from').value,end=document.getElementById('ps-to').value;
+      var invalidMonth=_psState.mode==='month'&&!document.getElementById('ps-month').value;
+      var invalidRange=_psState.mode==='custom'&&(!start||!end||start>end);
+      empty=invalidMonth||invalidRange;
+      preview.textContent=invalidMonth?'Choose a month.':invalidRange?'Choose a valid start and end date.':
+        'Includes sales, earnings, returns, payments and adjustments for the selected period.';
+    }
     document.querySelectorAll('#ps-exports button').forEach(function(btn){btn.disabled=empty;});
   }
   var modes={paid:'Paid on',month:'Month',year:'Year',custom:'Custom'};
@@ -359,7 +366,9 @@
       +'</div>';
     openPanel('Partner statement',html);
     Object.keys(modes).forEach(function(m){document.getElementById('ps-mode-'+m).onclick=function(){_psSetMode(m);};});
-    document.getElementById('ps-paid-date').oninput=_psUpdatePreview;
+    ['ps-paid-date','ps-month','ps-from','ps-to'].forEach(function(id){
+      var field=document.getElementById(id);field.oninput=field.onchange=_psUpdatePreview;
+    });
     document.getElementById('ps-export-pdf').onclick=window._partnerStatementPdf;
     document.getElementById('ps-export-excel').onclick=window._partnerStatementExcel;
     document.getElementById('ps-export-csv').onclick=window._partnerStatementCsv;

@@ -1,4 +1,4 @@
-/* RETRADE branded document exports — v1.5.00
+/* RETRADE branded document exports
  *
  * Shared presentation layer for generated business documents.
  * Keeps accounting/lifecycle data untouched while standardising the RETRADE
@@ -9,15 +9,17 @@
   if(window.__rtDocumentExportsReady)return;
   window.__rtDocumentExportsReady=true;
 
-  var C={navy:[12,20,36],gold:[247,183,55],brandLight:[226,231,238],text:[28,36,48],muted:[110,118,130],line:[224,228,233],pale:[247,249,252],green:[46,125,50],red:[178,55,55],amber:[177,117,23]};
+  var C={
+    navy:[12,18,32],gold:[242,179,61],brandLight:[242,242,238],text:[26,29,36],
+    muted:[84,86,91],line:[220,222,220],pale:[245,245,240],green:[18,111,76],red:[176,47,49]
+  };
   var logoPromise=null,activeItem=null,activeBundleId=null,activeAccountId=null,repairQueued=false;
-  var TAGLINE="THE RESELLER'S BACK POCKET";
-  var BANNER_WORDS='SALES · PAYMENTS · STATEMENTS';
+  var BANNER_WORDS='retrade-uk.com';
   var L=14,R=196,W=182;
 
   function n(v){v=Number(v);return isFinite(v)?v:0;}
   function round(v){return Math.round(n(v)*100)/100;}
-  function gbp(v){return '£'+round(v).toFixed(2);}
+  function gbp(v){var amount=round(v);return (amount<0?'-':'')+'£'+Math.abs(amount).toFixed(2);}
   function safe(v){return String(v||'Document').replace(/[^a-z0-9._-]+/gi,'_').replace(/^_+|_+$/g,'')||'Document';}
   function txt(v){return String(v==null?'':v).replace(/\s+/g,' ').trim();}
   function colour(doc,method,c){method.apply(doc,c);}
@@ -45,53 +47,70 @@
 
   function ensurePdf(){ return loadReportLibrary('pdf'); }
 
+  // Use the same 811 × 946 mark and Inter wordmark as the app header.
+  // Draw the source paths directly, including the separate shield used by Quick Add.
+  // No additional image request or theme-dependent colours on the export path.
+  function renderLogo(){
+    var paths=document.querySelectorAll('#rt-shield-art path, #rt-mark path');
+    if(!paths.length)return null;
+    var scale=10,canvas=document.createElement('canvas');
+    canvas.width=115*scale;canvas.height=28*scale;
+    var ctx=canvas.getContext('2d');
+    if(!ctx)return null;
+    var gold='rgb('+C.gold.join(',')+')';
+    ctx.scale(scale,scale);
+    ctx.save();
+    ctx.translate(0.5,27.5);ctx.scale(27/9460,-27/9460);
+    paths.forEach(function(path){
+      ctx.fillStyle=path.getAttribute('fill')==='var(--brand)'?gold:'#fff';
+      ctx.fill(new Path2D(path.getAttribute('d')));
+    });
+    ctx.restore();
+    ctx.font='900 17px Inter, Arial, sans-serif';
+    var metrics=ctx.measureText('RETRADE');
+    var capHeight=metrics.actualBoundingBoxAscent||12.5;
+    ctx.translate(33,14);ctx.transform(1,0,Math.tan(-10.7*Math.PI/180),1,0,0);
+    ctx.scale(Math.min(1,80/metrics.width),1);
+    ctx.fillStyle='#fff';ctx.fillText('RE',0,capHeight/2);
+    ctx.fillStyle=gold;ctx.fillText('TRADE',ctx.measureText('RE').width,capHeight/2);
+    var image=canvas.toDataURL('image/png');
+    return image.indexOf('data:image/png')===0?image:null;
+  }
   function logoDataUrl(){
-    if(logoPromise)return logoPromise;
-    logoPromise=new Promise(function(resolve,reject){
-      var img=new Image();
-      img.onload=function(){try{
-        // Centre the complete visible shield, including its gold swoosh, beside
-        // the complete wordmark/tagline group. Source alpha bounds are
-        // shield y=48..1748 and text y=335..1440. Add a small optical offset
-        // of 60 source pixels (0.41 mm at the approved 42 mm print width).
-        // Keep both pieces at their original scale and preserve all text spacing.
-        var canvas=document.createElement('canvas');canvas.width=1530;canvas.height=Math.round(canvas.width*img.naturalHeight/img.naturalWidth);
-        var ctx=canvas.getContext('2d'),scale=canvas.width/img.naturalWidth,split=1650;
-        // Fine adjustment from the approved layout: shield up 0.2 mm,
-        // complete title/tagline down 0.2 mm, at the unchanged 42 mm width.
-        var adjustment=0.2*img.naturalWidth/42;
-        var textOffset=(48+1748)/2-(335+1440)/2+60+adjustment;
-        ctx.drawImage(img,0,0,split,img.naturalHeight,0,-adjustment*scale,split*scale,canvas.height);
-        ctx.drawImage(img,split,0,img.naturalWidth-split,img.naturalHeight,split*scale,textOffset*scale,(img.naturalWidth-split)*scale,canvas.height);
-        resolve(canvas.toDataURL('image/png'));
-      }catch(err){reject(err);}};
-      img.onerror=function(){reject(new Error('Could not load the PDF logo. Please try again.'));};
-      img.src='/assets/brand/pdf-logo-dark-v1.png';
-    }).catch(function(err){logoPromise=null;throw err;});
+    if(!logoPromise)logoPromise=Promise.resolve().then(renderLogo).catch(function(){return null;});
     return logoPromise;
   }
 
   function brandBanner(doc,logo){
-    colour(doc,doc.setFillColor,C.navy);doc.roundedRect(L,12,W,25,1.6,1.6,'F');
-    // One approved lockup preserves the sign's font, spacing and gold rules.
-    var image=doc.getImageProperties(logo),width=42,height=width*image.height/image.width;
-    doc.addImage(logo,'PNG',19,24.5-height/2,width,height,undefined,'FAST');
-    doc.setFont('helvetica','bold');doc.setFontSize(6.3);colour(doc,doc.setTextColor,C.brandLight);doc.text(BANNER_WORDS,190,25.2,{align:'right'});
+    colour(doc,doc.setFillColor,C.navy);doc.rect(L,12,W,25,'F');
+    colour(doc,doc.setFillColor,C.gold);doc.rect(L,37,W,.65,'F');
+    if(logo){
+      var width=42,height=width*28/115;
+      doc.addImage(logo,'PNG',20,24.5-height/2,width,height,'RETRADE','FAST');
+    }else{
+      // Even a browser with canvas disabled must be able to issue a statement.
+      doc.setFont('helvetica','bolditalic');doc.setFontSize(18);doc.setTextColor(255,255,255);
+      doc.text('RE',20,26.8);colour(doc,doc.setTextColor,C.gold);doc.text('TRADE',20+doc.getTextWidth('RE'),26.8);
+    }
+    doc.setFont('helvetica','normal');doc.setFontSize(9);
+    colour(doc,doc.setTextColor,C.brandLight);doc.text(BANNER_WORDS,R-6,25.6,{align:'right'});
   }
 
   function statusStamp(doc,label,x,y){
     label=String(label||'').toUpperCase();if(!label)return;
-    var c=/PAID|SETTLED/.test(label)?C.green:/REFUND|CREDIT/.test(label)?C.red:/UNPAID|DUE/.test(label)?C.amber:C.navy;
+    var c=/REFUND|CREDIT/.test(label)?C.red:C.navy;
     doc.setFont('helvetica','bold');doc.setFontSize(8);var tw=doc.getTextWidth(label)+10;
-    colour(doc,doc.setDrawColor,c);colour(doc,doc.setTextColor,c);doc.setLineWidth(.45);doc.roundedRect(x-tw,y-5,tw,8,1.4,1.4,'S');doc.text(label,x-5,y,{align:'right'});doc.setLineWidth(.2);
+    colour(doc,doc.setFillColor,/UNPAID|DUE/.test(label)?C.gold:C.pale);
+    colour(doc,doc.setTextColor,c);doc.roundedRect(x-tw,y-5,tw,8,1,1,'F');doc.text(label,x-5,y,{align:'right'});
   }
 
   function addFooter(doc,label){
+    doc.setProperties({author:'RETRADE',title:String(label||'RETRADE'),creator:'RETRADE'});
     var pages=doc.getNumberOfPages();
     for(var i=1;i<=pages;i++){
       doc.setPage(i);colour(doc,doc.setDrawColor,C.line);doc.line(L,285,R,285);
-      doc.setFont('helvetica','normal');doc.setFontSize(6.8);colour(doc,doc.setTextColor,C.muted);
-      doc.text('RETRADE · '+String(label||'Generated document'),L,290);doc.text('Page '+i+' of '+pages,R,290,{align:'right'});
+      doc.setFont('helvetica','normal');doc.setFontSize(7.5);colour(doc,doc.setTextColor,C.muted);
+      doc.text(fitSingle(doc,'RETRADE · '+String(label||'Generated document'),W-32),L,290);doc.text('Page '+i+' of '+pages,R,290,{align:'right'});
     }
   }
 
@@ -102,15 +121,30 @@
     y+=7;doc.setFont('helvetica','normal');doc.setFontSize(8.5);colour(doc,doc.setTextColor,C.muted);if(subtitle)doc.text(fitSingle(doc,subtitle,W-4),L,y);return y+10;
   }
 
-  function section(doc,label,y){doc.setFont('helvetica','bold');doc.setFontSize(9.2);colour(doc,doc.setTextColor,C.navy);doc.text(String(label),L,y);colour(doc,doc.setDrawColor,C.line);doc.line(L,y+2,R,y+2);return y+8;}
+  function section(doc,label,y){
+    doc.setFont('helvetica','bold');doc.setFontSize(9.6);colour(doc,doc.setTextColor,C.navy);
+    doc.text(fitSingle(doc,label,W),L,y);rule(doc,y+2);
+    colour(doc,doc.setFillColor,C.gold);doc.rect(L,y+1.7,11,.6,'F');
+    return y+8;
+  }
   function kv(doc,label,value,y,bold){
     if(bold){colour(doc,doc.setFillColor,C.pale);doc.roundedRect(L,y-4,W,7,1,1,'F');}
-    doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(8.3);colour(doc,doc.setTextColor,bold?C.navy:C.text);
+    doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(8.8);colour(doc,doc.setTextColor,bold?C.navy:C.text);
     var left=fitSingle(doc,label,112),right=fitSingle(doc,value,60);doc.text(left,L+2,y);doc.text(right,R-2,y,{align:'right'});return y+7;
   }
-  function note(doc,text,y){var lines=doc.splitTextToSize(String(text||''),W-4);doc.setFont('helvetica','normal');doc.setFontSize(7.6);colour(doc,doc.setTextColor,C.muted);doc.text(lines,L+2,y);return y+lines.length*3.7+3;}
-  function tableHead(doc,cols,y){colour(doc,doc.setFillColor,C.navy);doc.roundedRect(L,y-4,W,8,1,1,'F');doc.setFont('helvetica','bold');doc.setFontSize(7);doc.setTextColor(255,255,255);cols.forEach(function(c){doc.text(c.label,c.x,y,{align:c.align||'left'});});return y+7;}
+  function note(doc,text,y,logo,title){
+    doc.setFont('helvetica','normal');doc.setFontSize(8);
+    var lines=doc.splitTextToSize(String(text||''),W-4);
+    lines.forEach(function(line){
+      if(y>279&&title)y=newPage(doc,logo,title+' · continued');
+      doc.setFont('helvetica','normal');doc.setFontSize(8);
+      colour(doc,doc.setTextColor,C.muted);doc.text(line,L+2,y);y+=3.8;
+    });
+    return y+3;
+  }
+  function tableHead(doc,cols,y){colour(doc,doc.setFillColor,C.navy);doc.roundedRect(L,y-4,W,8,1,1,'F');doc.setFont('helvetica','bold');doc.setFontSize(7.8);doc.setTextColor(255,255,255);cols.forEach(function(c){doc.text(c.label,c.x,y,{align:c.align||'left'});});return y+7;}
   function rule(doc,y){colour(doc,doc.setDrawColor,C.line);doc.line(L,y,R,y);}
+  function itemsHeader(doc,y){return tableHead(doc,[{label:'Description',x:L+2},{label:'Qty',x:151,align:'right'},{label:'Amount',x:R-2,align:'right'}],y);}
   function newPage(doc,logo,title){doc.addPage();brandBanner(doc,logo);doc.setFont('helvetica','bold');doc.setFontSize(9);colour(doc,doc.setTextColor,C.navy);doc.text(title||'Document',L,47);return 55;}
 
   async function startPdf(){await ensurePdf();var logo=await logoDataUrl();return {doc:new window.jspdf.jsPDF({orientation:'portrait',unit:'mm',format:'a4'}),logo:logo};}
@@ -126,8 +160,8 @@
       var item=itemBy(m,id);if(!item)throw new Error('Item not found.');var s=saleSnapshot(item);if(!s.date&&!s.price)throw new Error('This item has not been sold yet.');
       var p=await startPdf(),doc=p.doc,y=shell(doc,p.logo,'SALES RECEIPT','Receipt '+receiptRef(item,s)+' · '+friendlyDate(s.date),'PAID');
       y=section(doc,'Sale details',y);y=kv(doc,'Reference',receiptRef(item,s),y);y=kv(doc,'Sale date',friendlyDate(s.date),y);y=kv(doc,'Sold via',platformLabel(s.platform),y);if(item.gid)y=kv(doc,'Inventory ID',item.gid,y);y+=5;
-      y=section(doc,'Items',y);y=tableHead(doc,[{label:'Description',x:L+2},{label:'Qty',x:151,align:'right'},{label:'Amount',x:R-2,align:'right'}],y);
-      doc.setFont('helvetica','normal');doc.setFontSize(8.2);colour(doc,doc.setTextColor,C.text);var lines=clampLines(doc,item.item||'Item',116,2),h=Math.max(10,lines.length*3.6+4);doc.text(lines,L+2,y+2);doc.setFont('helvetica','normal');doc.text('1',151,y+2,{align:'right'});doc.text(gbp(s.price),R-2,y+2,{align:'right'});y+=h;rule(doc,y);
+      y=section(doc,'Items',y);y=itemsHeader(doc,y);
+      doc.setFont('helvetica','normal');doc.setFontSize(8.2);colour(doc,doc.setTextColor,C.text);var lines=clampLines(doc,item.item||'Item',116,2),h=Math.max(10,lines.length*3.6+4);doc.text(lines,L+2,y+2);doc.setFont('helvetica','normal');doc.text('1',151,y+2,{align:'right'});doc.text(gbp(s.price),R-2,y+2,{align:'right'});y+=h;rule(doc,y-2.5);y+=5;
       if(s.postage)y=kv(doc,'Delivery / buyer postage',gbp(s.postage),y);y=kv(doc,'TOTAL PAID',gbp(s.total),y,true);y+=8;y=note(doc,'Payment received. This receipt is generated from the sale record held in RETRADE.',y);
       addFooter(doc,'Sales Receipt · '+receiptRef(item,s));doc.save('RETRADE_Sales_Receipt_'+safe(receiptRef(item,s))+'.pdf');toastSafe('Sales receipt downloaded');
     }catch(err){toastSafe(err.message||'Could not generate sales receipt','error');}
@@ -140,9 +174,10 @@
       var items=bundleItems(bid);if(!items.length)throw new Error('Bundle order not found.');var rows=[],date='',ref='',platform='',subtotal=0,postage=0;
       items.forEach(function(item){var c=bundleCycle(item,bid)||{},price=round(c.price),post=round(c.postage);subtotal+=price;postage+=post;if(!date)date=c.date||'';if(!ref)ref=c.bundleRef||item.bundleRef||bid;if(!platform)platform=c.platformId||c.platform||item.soldOnPlatform||item.defaultPlatform;rows.push({name:item.item||'Item',price:price});});subtotal=round(subtotal);postage=round(postage);
       var p=await startPdf(),doc=p.doc,y=shell(doc,p.logo,'ORDER SUMMARY','Order '+String(ref||bid)+' · '+friendlyDate(date),'PAID');
-      y=section(doc,'Order details',y);y=kv(doc,'Order reference',ref||bid,y);y=kv(doc,'Order date',friendlyDate(date),y);y=kv(doc,'Sold via',platformLabel(platform),y);y+=5;y=section(doc,'Items',y);y=tableHead(doc,[{label:'Description',x:L+2},{label:'Qty',x:151,align:'right'},{label:'Amount',x:R-2,align:'right'}],y);
-      rows.forEach(function(r){if(y>270)y=newPage(doc,p.logo,'ORDER SUMMARY · continued');doc.setFont('helvetica','normal');doc.setFontSize(8);colour(doc,doc.setTextColor,C.text);var lines=clampLines(doc,r.name,116,2),h=Math.max(9,lines.length*3.4+3);doc.text(lines,L+2,y+2);doc.setFont('helvetica','normal');doc.text('1',151,y+2,{align:'right'});doc.text(gbp(r.price),R-2,y+2,{align:'right'});y+=h;rule(doc,y);});
-      y+=3;y=kv(doc,'Items subtotal',gbp(subtotal),y);if(postage)y=kv(doc,'Delivery / buyer postage',gbp(postage),y);y=kv(doc,'ORDER TOTAL',gbp(subtotal+postage),y,true);addFooter(doc,'Order Summary · '+String(ref||bid));doc.save('RETRADE_Order_Summary_'+safe(ref||bid)+'.pdf');toastSafe('Order summary downloaded');
+      y=section(doc,'Order details',y);y=kv(doc,'Order reference',ref||bid,y);y=kv(doc,'Order date',friendlyDate(date),y);y=kv(doc,'Sold via',platformLabel(platform),y);y+=5;y=section(doc,'Items',y);y=itemsHeader(doc,y);
+      rows.forEach(function(r){if(y>270)y=itemsHeader(doc,newPage(doc,p.logo,'ORDER SUMMARY · continued'));doc.setFont('helvetica','normal');doc.setFontSize(8);colour(doc,doc.setTextColor,C.text);var lines=clampLines(doc,r.name,116,2),h=Math.max(9,lines.length*3.4+3);doc.text(lines,L+2,y+2);doc.setFont('helvetica','normal');doc.text('1',151,y+2,{align:'right'});doc.text(gbp(r.price),R-2,y+2,{align:'right'});y+=h;rule(doc,y-2.5);});
+      if(y+(postage?23:16)>280)y=newPage(doc,p.logo,'ORDER SUMMARY · continued');
+      y+=5;y=kv(doc,'Items subtotal',gbp(subtotal),y);if(postage)y=kv(doc,'Delivery / buyer postage',gbp(postage),y);y=kv(doc,'ORDER TOTAL',gbp(subtotal+postage),y,true);addFooter(doc,'Order Summary · '+String(ref||bid));doc.save('RETRADE_Order_Summary_'+safe(ref||bid)+'.pdf');toastSafe('Order summary downloaded');
     }catch(err){toastSafe(err.message||'Could not generate order summary','error');}
   }
 
@@ -151,7 +186,7 @@
     try{
       var item=itemBy(m,id);if(!item)throw new Error('Item not found.');var ret=latestReturn(item);if(!ret)throw new Error('No refund or return is recorded for this item.');var s=saleSnapshot(item),refund=round(ret.refundAmount||ret.amount),returnPost=round(ret.returnPostage),ref=receiptRef(item,s),date=ret.loggedAt||ret.date||today(),kind=String(ret.type||'refund').replace(/_/g,' ');
       var p=await startPdf(),doc=p.doc,y=shell(doc,p.logo,'REFUND / CREDIT NOTE','Credit against '+ref+' · '+friendlyDate(date),'REFUNDED');
-      y=section(doc,'Original sale',y);y=kv(doc,'Original reference',ref,y);y=kv(doc,'Item',item.item||'Item',y);y=kv(doc,'Original sale amount',gbp(s.total),y);y+=5;y=section(doc,'Refund details',y);y=kv(doc,'Reason / type',kind.replace(/^./,function(c){return c.toUpperCase();}),y);y=kv(doc,'Refund to buyer',gbp(refund),y,true);if(returnPost)y=kv(doc,'Return postage',gbp(returnPost),y);if(ret.note)y=note(doc,'Note: '+ret.note,y+4);y+=7;y=note(doc,'This note records the refund held in RETRADE and should be kept with the original sale record.',y);
+      y=section(doc,'Original sale',y);y=kv(doc,'Original reference',ref,y);y=kv(doc,'Item',item.item||'Item',y);y=kv(doc,'Original sale amount',gbp(s.total),y);y+=5;y=section(doc,'Refund details',y);y=kv(doc,'Reason / type',kind.replace(/^./,function(c){return c.toUpperCase();}),y);y=kv(doc,'Refund to buyer',gbp(refund),y,true);if(returnPost)y=kv(doc,'Return postage',gbp(returnPost),y);if(ret.note)y=note(doc,'Note: '+ret.note,y+4,p.logo,'REFUND / CREDIT NOTE');y+=7;y=note(doc,'This note records the refund held in RETRADE and should be kept with the original sale record.',y,p.logo,'REFUND / CREDIT NOTE');
       addFooter(doc,'Credit Note · '+ref);doc.save('RETRADE_Credit_Note_'+safe(ref)+'_'+String(date).slice(0,10)+'.pdf');toastSafe('Refund / credit note downloaded');
     }catch(err){toastSafe(err.message||'Could not generate credit note','error');}
   }
@@ -167,7 +202,7 @@
         if(y+height>277)y=newPage(doc,p.logo,'TAX SUMMARY · continued');
         if(row.length===1){
           if(/^(INCOME|ALLOWABLE EXPENSES|BUSINESS PROFIT|TAXABLE PROFIT|ESTIMATED TAX)/.test(row[0]))y=section(doc,row[0],y);
-          else y=note(doc,row[0],y);
+          else y=note(doc,row[0],y,p.logo,'TAX SUMMARY');
         }else if(row[0]!=='Cost category'){
           var bold=/^(Total|Business profit|Taxable profit)/i.test(row[0]);
           doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(8.3);colour(doc,doc.setTextColor,C.text);
@@ -300,13 +335,31 @@
       fyStart=Number(fyStart);if(!fyStart||fyStart<2000)throw new Error('Choose a valid financial year.');var label=typeof _getFYLabel==='function'?_getFYLabel(fyStart):(fyStart+'/'+String(fyStart+1).slice(-2)),from=fyStart+'-04-06',to=(fyStart+1)+'-04-05',pnl=typeof _buildPnLSummary==='function'?_buildPnLSummary(from,to,'FY '+label):null;
       var p=await startPdf(),doc=p.doc,y=shell(doc,p.logo,'ANNUAL STATEMENT','Financial year '+label+' · 6 Apr '+fyStart+' to 5 Apr '+(fyStart+1),'');
       y=section(doc,'Annual summary',y);
-      var summaryRows=pnl&&Array.isArray(pnl.rows)?pnl.rows.filter(function(r){return r&&r.length&&txt(r[0])&&r.length>=2;}).slice(0,28):[];
-      if(summaryRows.length){summaryRows.forEach(function(r){if(y>274)y=newPage(doc,p.logo,'ANNUAL STATEMENT · continued');var labelText=txt(r[0]),val=r[1];if(val==null||val==='')return;var display=typeof val==='number'?gbp(val):String(val);y=kv(doc,labelText,display,y,/net profit|taxable profit|total/i.test(labelText));});}
+      // Include the entire statement. A fixed slice used to omit the net result,
+      // cash and stock information and item counts as new lines were added.
+      var summaryRows=pnl&&Array.isArray(pnl.rows)?pnl.rows.filter(function(r){return r&&r.length>=2&&txt(r[0]);}):[];
+      if(summaryRows.length){
+        summaryRows.forEach(function(r){
+          var labelText=txt(r[0]).replace(/−/g,'-'),val=r[1];
+          if(/^Memo/.test(labelText)){
+            if(y>223)y=newPage(doc,p.logo,'ANNUAL STATEMENT · continued');
+            y=section(doc,labelText,y+3);
+          }
+          if(val==null||val==='')return;
+          if(y>274)y=newPage(doc,p.logo,'ANNUAL STATEMENT · continued');
+          if(labelText==='Basis'||labelText==='Motor method'){
+            y=note(doc,labelText+' · '+val,y,p.logo,'ANNUAL STATEMENT');
+            return;
+          }
+          var display=String(val).replace(/→/g,'to');
+          y=kv(doc,labelText,display,y,/^(gross profit|operating profit|net profit|total)/i.test(labelText));
+        });
+      }
       else if(typeof _fyKeys==='function'&&typeof calcMonthStatsBySale==='function'){
         var tr=0,tc=0,tp=0,ts=0;_fyKeys(fyStart).forEach(function(k){var ms=calcMonthStatsBySale(k);tr+=n(ms.totalRev);tp+=n(ms.realisedProfit);tc+=n(ms.totalRev)-n(ms.realisedProfit);ts+=n(ms.soldCount);});y=kv(doc,'Revenue',gbp(tr),y);y=kv(doc,'Costs',gbp(tc),y);y=kv(doc,'Net profit',gbp(tp),y,true);y=kv(doc,'Items sold',String(ts),y);}
       if(typeof _fyKeys==='function'&&typeof calcMonthStatsBySale==='function'){
-        y+=7;if(y>260)y=newPage(doc,p.logo,'ANNUAL STATEMENT · continued');y=section(doc,'Monthly performance',y);y=tableHead(doc,[{label:'Month',x:L+2},{label:'Revenue',x:112,align:'right'},{label:'Costs',x:151,align:'right'},{label:'Profit',x:R-2,align:'right'}],y);
-        _fyKeys(fyStart).forEach(function(k){if(y>274)y=newPage(doc,p.logo,'ANNUAL STATEMENT · monthly performance');var ms=calcMonthStatsBySale(k),rev=round(ms.totalRev),profit=round(ms.realisedProfit),cost=round(rev-profit);doc.setFont('helvetica','normal');doc.setFontSize(7.5);colour(doc,doc.setTextColor,C.text);doc.text(typeof keyName==='function'?keyName(k):k,L+2,y+2);doc.text(gbp(rev),112,y+2,{align:'right'});doc.text(gbp(cost),151,y+2,{align:'right'});doc.setFont('helvetica','bold');colour(doc,doc.setTextColor,profit>=0?C.green:C.red);doc.text(gbp(profit),R-2,y+2,{align:'right'});y+=7;rule(doc,y);});
+        y+=7;if(y>260)y=newPage(doc,p.logo,'ANNUAL STATEMENT · continued');y=section(doc,'Monthly performance',y);var columns=[{label:'Month',x:L+2},{label:'Revenue',x:112,align:'right'},{label:'Costs',x:151,align:'right'},{label:'Profit',x:R-2,align:'right'}];y=tableHead(doc,columns,y);
+        _fyKeys(fyStart).forEach(function(k){if(y>273)y=tableHead(doc,columns,newPage(doc,p.logo,'ANNUAL STATEMENT · monthly performance'));var ms=calcMonthStatsBySale(k),rev=round(ms.totalRev),profit=round(ms.realisedProfit),cost=round(rev-profit);doc.setFont('helvetica','normal');doc.setFontSize(7.5);colour(doc,doc.setTextColor,C.text);doc.text(typeof keyName==='function'?keyName(k):k,L+2,y+2);doc.text(gbp(rev),112,y+2,{align:'right'});doc.text(gbp(cost),151,y+2,{align:'right'});doc.setFont('helvetica','bold');colour(doc,doc.setTextColor,profit>0?C.green:profit<0?C.red:C.navy);doc.text((profit>0?'+':'')+gbp(profit),R-2,y+2,{align:'right'});y+=7;rule(doc,y-2.3);});
       }
       addFooter(doc,'Annual Statement · FY '+label);doc.save('RETRADE_FY'+String(label).replace('/','-')+'_Annual_Statement.pdf');toastSafe('Annual statement PDF downloaded');
     }catch(err){toastSafe(err.message||'Could not generate annual statement','error');}
@@ -319,8 +372,9 @@
       var account=accountById(accountId);if(!account)throw new Error('Partner account not found.');var tx=settlementById(account,settlementId);if(!tx)throw new Error('No settlement transaction found.');var allocations=Array.isArray(tx.items)?tx.items:[],allocated=round(allocations.reduce(function(s,a){return s+n(a&&a.amount);},0)),gross=round(tx.grossAmount||tx.grossPartnerAmount||allocated||tx.partnerAmount),credit=round(tx.accountAdjustmentAmount||tx.adjustmentAmount),cash=round(tx.partnerAmount!=null?tx.partnerAmount:Math.max(0,gross-credit)),status=tx.paid===true?'SETTLED':'UNPAID',ref=tx.ref||tx.reference||tx.id||('SET-'+String(tx.date||today()).replace(/-/g,''));
       var p=await startPdf(),doc=p.doc,y=shell(doc,p.logo,'SETTLEMENT SLIP',String(account.name||'Partner')+' · '+friendlyDate(tx.date),status);
       y=section(doc,'Settlement details',y);y=kv(doc,'Partner / supplier',account.name||'Partner',y);y=kv(doc,'Reference',ref,y);y=kv(doc,'Payment date',friendlyDate(tx.date),y);y=kv(doc,'Payment status',tx.paid===true?'Paid':'Unpaid',y);y+=5;y=section(doc,'Payment summary',y);y=kv(doc,'Total partner amount',gbp(gross),y);if(credit)y=kv(doc,'Credit used','-'+gbp(Math.abs(credit)),y);y=kv(doc,tx.paid===true?'AMOUNT PAID':'UNPAID AMOUNT',gbp(cash),y,true);
-      if(allocations.length){y+=6;y=section(doc,'Included items',y);y=tableHead(doc,[{label:'Item',x:L+2},{label:'Amount',x:R-2,align:'right'}],y);allocations.forEach(function(a){if(y>273)y=newPage(doc,p.logo,'SETTLEMENT SLIP · continued');var name=a.item||a.item_name||a.name||a.id||a.itemId||'Item';doc.setFont('helvetica','normal');doc.setFontSize(7.6);colour(doc,doc.setTextColor,C.text);var lines=clampLines(doc,name,138,2),h=Math.max(8,lines.length*3.4+3);doc.text(lines,L+2,y+2);doc.setFont('helvetica','normal');doc.text(gbp(a.amount),R-2,y+2,{align:'right'});y+=h;rule(doc,y);});}
-      if(tx.note)y=note(doc,'Note: '+tx.note,y+6);addFooter(doc,'Settlement Slip · '+String(account.name||'Partner')+' · '+ref);doc.save('RETRADE_Settlement_'+safe(account.name)+'_'+safe(ref)+'.pdf');toastSafe('Settlement slip downloaded');
+      if(allocations.length){y+=6;y=section(doc,'Included items',y);var columns=[{label:'Item',x:L+2},{label:'Amount',x:R-2,align:'right'}];y=tableHead(doc,columns,y);allocations.forEach(function(a){if(y>270)y=tableHead(doc,columns,newPage(doc,p.logo,'SETTLEMENT SLIP · continued'));var name=a.item||a.item_name||a.name||a.id||a.itemId||'Item';doc.setFont('helvetica','normal');doc.setFontSize(7.6);colour(doc,doc.setTextColor,C.text);var lines=clampLines(doc,name,138,2),h=Math.max(8,lines.length*3.4+3);doc.text(lines,L+2,y+2);doc.setFont('helvetica','normal');doc.text(gbp(a.amount),R-2,y+2,{align:'right'});y+=h;rule(doc,y-2.5);});}
+      if(tx.note)y=note(doc,'Note: '+tx.note,y+6,p.logo,'SETTLEMENT SLIP');
+      addFooter(doc,'Settlement Slip · '+String(account.name||'Partner')+' · '+ref);doc.save('RETRADE_Settlement_'+safe(account.name)+'_'+safe(ref)+'.pdf');toastSafe('Settlement slip downloaded');
     }catch(err){toastSafe(err.message||'Could not generate settlement slip','error');}
   }
 
@@ -361,7 +415,7 @@
   window.generateRetradeTaxSummary=taxSummary;
   window.generateRetradePeriodReport=periodReport;
   window.generateRetradeSettlementSlip=settlementSlip;
-  window.RETRADE_DOCUMENTS={colors:C,tagline:TAGLINE,bannerWords:BANNER_WORDS,ensurePdf:ensurePdf,logoDataUrl:logoDataUrl,brandBanner:brandBanner,statusStamp:statusStamp,addFooter:addFooter,safeFileName:safe,gbp:gbp,fitSingle:fitSingle,clampLines:clampLines};
+  window.RETRADE_DOCUMENTS={colors:C,section:section,tableHead:tableHead,bannerWords:BANNER_WORDS,ensurePdf:ensurePdf,logoDataUrl:logoDataUrl,brandBanner:brandBanner,statusStamp:statusStamp,addFooter:addFooter,safeFileName:safe,gbp:gbp,fitSingle:fitSingle,clampLines:clampLines};
 
   // Export actions live in these surfaces. KPI text updates elsewhere must not
   // trigger a full export-button repair on every animation frame.

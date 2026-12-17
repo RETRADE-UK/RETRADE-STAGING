@@ -174,7 +174,17 @@ async function bytes(download,page){
   assert.equal(process.env.RETRADE_CAPTURE_BLOBS,'1','Browser download failed: '+failure);
   return Buffer.from(await page.evaluate(async()=>Array.from(new Uint8Array(await window.__packBlob.arrayBuffer()))));
 }
-function workbook(buffer){return XLSX.read(buffer,{type:'buffer',cellNF:true});}
+// Re-open the downloaded bytes. SheetJS on its own discards in-memory cell colours.
+function workbook(buffer){
+  const book=XLSX.read(buffer,{type:'buffer',cellNF:true,cellStyles:true});
+  assert.equal(book.Props.Author,'RETRADE');
+  assert(book.Styles.Fonts.some(font=>font.name==='Inter'&&font.color?.rgb==='F2B33D'));
+  for(const name of book.SheetNames){
+    const headerOnly=['Items','Notes'].includes(name);
+    assert.equal(book.Sheets[name].A1.s?.fgColor?.rgb,headerOnly?'F2B33D':'0C1220',name+' first row');
+  }
+  return book;
+}
 function rows(book,name){return XLSX.utils.sheet_to_json(book.Sheets[name],{header:1});}
 function reportValue(book,name,label){return rows(book,name).find(r=>r[0]===label)?.[1];}
 function assertSheets(book){for(const name of ['Universal Credit','HMRC','Profit and Loss','Checks'])assert(book.SheetNames.includes(name),'Missing '+name+' worksheet');}
@@ -199,6 +209,8 @@ async function main(){
       assert(download.suggestedFilename().includes('Report_Pack_2026-05-01_to_2026-05-31'));assert(download.suggestedFilename().endsWith('.'+extension));
       if(extension==='xlsx'){
         const book=workbook(buffer);assertSheets(book);
+        const header=rows(book,'Universal Credit').findIndex(row=>row[0]==='Category');
+        assert.equal(book.Sheets['Universal Credit']['A'+(header+1)].s.fgColor.rgb,'F2B33D');
         assert.equal(reportValue(book,'Universal Credit','Income less expenses and paid deductions'),201.6);
         assert.equal(reportValue(book,'HMRC','Business profit / (loss)'),199.6);
         assert.equal(reportValue(book,'Profit and Loss','Net profit before tax'),141);
@@ -227,12 +239,34 @@ async function main(){
       pending=page.waitForEvent('download');
       await page.evaluate(kind=>{if(kind==='monthly')downloadMonthlyExcel('MAY-26');else if(kind==='annual')downloadAnnualExcel(2026);else downloadRangeExcel('2026-05-01','2026-06-30');},entry);
       const book=workbook(await bytes(await pending,page));assertSheets(book);
+      const summary=rows(book,'P&L Summary');
+      const format=label=>book.Sheets['P&L Summary']['B'+(summary.findIndex(row=>row[0]?.trim()===label)+1)].z;
+      assert(format('Returns & refunds').includes('£'),'Refund amounts retain pence');
+      assert.equal(format('Returns'),'0','The count stays an integer');
+      assert.equal(format('Net margin %'),'0.0"%"');
       assert(book.SheetNames.includes(entry==='annual'?'Sales Detail':'Sales'),'Legacy sales detail remains');
       if(entry==='monthly')assert.equal(reportValue(book,'Universal Credit','Income less expenses and paid deductions'),201.6);
       else assert(rows(book,'Universal Credit').some(r=>r[0]==='NOT AVAILABLE'),'Long range does not aggregate UC');
       if(entry==='annual'){
         assert.equal(reportValue(book,'HMRC','Period start'),'2026-04-06');assert.equal(reportValue(book,'HMRC','Period end (inclusive)'),'2027-04-05');
         assert(book.SheetNames.includes('Apr-Mar Sales Rollup'));assert(rows(book,'Apr-Mar Sales Rollup')[0][0].includes('2026-04-01 to 2027-03-31'),'Calendar-month rollup describes its own dates');
+      }
+    }
+    // Keep the importable Items schema on the very first row.
+    for(const entry of ['stock','items','template']){
+      pending=page.waitForEvent('download');
+      await page.evaluate(kind=>{
+        if(kind==='stock')downloadStockExcel();
+        else if(kind==='items')exportItemsAsExcel();
+        else downloadExcelTemplate();
+      },entry);
+      const book=workbook(await bytes(await pending,page));
+      if(entry==='stock'){
+        assert.equal(book.Sheets.Stock.A4.s.fgColor.rgb,'F2B33D');
+        assert.equal(book.Sheets.Stock.D5.t,'n');
+      }else{
+        assert.deepEqual(rows(book,'Items')[0],await page.evaluate(()=>_retradeExcelColumns()));
+        assert.equal(book.Sheets.Items.G2.t,'n');
       }
     }
     await page.evaluate(()=>{setTaxReportSelection('mode','custom');setTaxReportSelection('from','2026-05-01');setTaxReportSelection('to','2026-06-30');});

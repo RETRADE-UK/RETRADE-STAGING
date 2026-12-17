@@ -1,3 +1,23 @@
+# Account statements and report exports, 17 December 2026
+
+Both account navigation paths use `statement-action.js`. It loads the statement
+panel, accounting and adjustment modules from the site root in sequence. A
+retry keeps the completed modules. The active account and signed-in owner are
+checked before opening the panel. Paid on uses the original payment allocations.
+Month, Year and Custom use the existing adjustment-aware statement builder.
+
+`src/domain/report-engine.js` loads the PDF and Excel libraries listed in
+`config/assets.js` from the same origin on demand. The worker caches these
+versioned files on first use. Report data and generated documents stay out of
+the static cache. `_writeRetradeWorkbook` adds the shared workbook styles after
+SheetJS serialisation and preserves number formats and import column order.
+`src/features/exports/documents.js` owns the PDF banner, drawn from the app
+shield, and the text fallback. The annual summary continues onto a new page
+when needed. The legacy payment download uses the same settlement renderer.
+
+The partner-payment-statement, pdf-banners and report-pack browser tests cover
+module retry under /dashboard/, real file downloads and read-only exports.
+
 # Dashboard, Tax and payments, 17 December 2026
 
 Revenue uses amber in light mode and gold in dark mode. Positive profit

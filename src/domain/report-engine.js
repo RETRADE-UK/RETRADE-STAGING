@@ -219,34 +219,145 @@ function downloadStockSnapshot(){
 function _csvRowsToExcel(rows, sheetName, filename, opts){
   withExcel(() => _writeExcel(rows,sheetName,filename,opts));
 }
-// Apply one professional report style to every generated workbook sheet.
-// SheetJS CE may ignore some visual style properties in older builds, but the
-// structural polish (widths, freeze panes, number formats) still applies; newer
-// compatible builds also retain the font/fill styling below.
+// SheetJS CE writes number formats but drops cell.s. Add the brand only to
+// generated workbooks, keeping each number format and the import schema intact.
+// This path never processes uploaded workbooks.
+function _layoutRetradeSheet(ws,name){
+  const {decode_range,encode_col}=XLSX.utils;
+  const range=decode_range(ws['!ref']),last=range.e.c;
+  const headers=new Set(ws['!reportHeaders']||(name==='Statement'?[]:[0]));
+  const [firstHeader]=headers;
+  const cols=ws['!cols']=ws['!cols']||[],rows=ws['!rows']=ws['!rows']||[];
+  const merges=ws['!merges']=ws['!merges']||[],merged=new Map(merges.map(m=>[m.s.r,m]));
+  const letters=[],roles=[];
+  for(let c=0;c<=last;c++){
+    letters.push(encode_col(c));
+    const heading=firstHeader>=0?String(ws[letters[c]+(firstHeader+1)]?.v||''):'';
+    const minWidth=/^(item|description|reference|notes)$/i.test(heading)?32:16;
+    cols[c]={wch:Math.max(minWidth,cols[c]?.wch||0,Math.min(28,heading.length+4))};
+  }
+  for(let r=0;r<=range.e.r;r++){
+    const label=String(ws['A'+(r+1)]?.v??'').trim();
+    const solo=label&&letters.every((col,i)=>!i||!ws[col+(r+1)]);
+    if(solo&&last>0&&!merged.has(r)){
+      const merge={s:{r,c:0},e:{r,c:last}};
+      merges.push(merge);merged.set(r,merge);
+    }
+    const section=(solo&&/^[A-Z0-9 &/—()·-]+$/.test(label)&&label.length<65)||
+      /^(Selling costs|Overheads|Memo — cash & stock|ESTIMATED TAX\b.*)$/.test(label);
+    const total=/^(TOTALS?\b|GROSS PROFIT\b|OPERATING PROFIT\b|NET PROFIT\b|Business profit \/|Income less expenses and paid deductions|Still owed\b|Reconciliation difference)/i.test(label);
+    const role=headers.has(r)?'header':r===0?'title':section?'section':total?'total':r%2?'body':'stripe';
+    roles[r]=role;
+    let height=label?({title:32,header:26,section:24,total:23}[role]||20):9;
+    const merge=merged.get(r);
+    for(let c=0;c<=last;c++){
+      const cell=ws[letters[c]+(r+1)];if(!cell)continue;
+      if(cell.t==='n'&&!cell.z){
+        const amount=name==='Statement'&&!/^(Payments|Items sold)$/i.test(label);
+        if(amount||/£/.test(ws[letters[c]+'1']?.v||''))cell.z='£#,##0.00;[Red]-£#,##0.00';
+      }
+      if(cell.t!=='s')continue;
+      let width=cols[c].wch;
+      if(merge&&merge.s.c===c)for(let j=c+1;j<=merge.e.c;j++)width+=cols[j].wch;
+      const chars=Math.floor(width*(role==='title'?0.65:role==='header'?0.78:0.88));
+      const lines=String(cell.v).split(/\r?\n/).reduce((n,line)=>n+Math.max(1,Math.ceil(line.length/chars)),0);
+      height=Math.max(height,lines*(role==='title'?20:14)+6);
+    }
+    rows[r]={hpt:Math.min(409,Math.max(rows[r]?.hpt||0,height))};
+  }
+  return roles;
+}
+function _retradeExcelBytes(book){
+  const roles=book.SheetNames.map(name=>_layoutRetradeSheet(book.Sheets[name],name));
+  const zip=XLSX.CFB.read(new Uint8Array(XLSX.write(book,{type:'array',bookType:'xlsx'})),{type:'array'});
+  const decoder=new TextDecoder(),encoder=new TextEncoder();
+  function rewrite(path,transform){
+    const file=XLSX.CFB.find(zip,'/xl/'+path);
+    file.content=encoder.encode(transform(decoder.decode(file.content)));
+    file.size=file.content.length;
+  }
+  rewrite('styles.xml',source=>{
+    const xml=new DOMParser().parseFromString(source,'application/xml');
+    const fonts=xml.querySelector('fonts'),fills=xml.querySelector('fills'),formats=xml.querySelector('cellXfs');
+    function append(parent,tag,attrs={}){
+      const el=xml.createElementNS(xml.documentElement.namespaceURI,tag);
+      Object.entries(attrs).forEach(([k,v])=>el.setAttribute(k,v));
+      parent.appendChild(el);
+      return el;
+    }
+    function font(rgb,size,bold){
+      const id=fonts.childElementCount,node=append(fonts,'font');
+      append(node,'name',{val:'Inter'});if(bold)append(node,'b');
+      append(node,'color',{rgb:'FF'+rgb});append(node,'sz',{val:size});
+      return id;
+    }
+    function fill(rgb){
+      const id=fills.childElementCount,node=append(append(fills,'fill'),'patternFill',{patternType:'solid'});
+      append(node,'fgColor',{rgb:'FF'+rgb});append(node,'bgColor',{indexed:64});
+      return id;
+    }
+    const navy='0C1220',gold='F2B33D',ink=font(navy,10),bold=font(navy,10,true),dark=fill(navy);
+    const theme={
+      title:[font(gold,14,true),dark],header:[bold,fill(gold)],section:[font('FFFFFF',10,true),dark],
+      total:[bold,fill('FFF1D4')],body:[ink,0],stripe:[ink,fill('FAFAF7')]
+    };
+    const ids=new Map();
+    function style(role,base){
+      const key=role+base;
+      if(!ids.has(key)){
+        const [fontId,fillId]=theme[role],xf=formats.children[base].cloneNode(false);
+        xf.setAttribute('fontId',fontId);xf.setAttribute('fillId',fillId);
+        for(const apply of ['applyFont','applyFill','applyAlignment'])xf.setAttribute(apply,'1');
+        append(xf,'alignment',{vertical:'center',wrapText:1});
+        ids.set(key,formats.childElementCount);
+        formats.appendChild(xf);
+      }
+      return ids.get(key);
+    }
+    // Match only the cell attributes emitted by SheetJS. Avoid constructing a DOM
+    // for every transaction on mobile or re-serialising any user cell text.
+    roles.forEach((sheet,index)=>rewrite('worksheets/sheet'+(index+1)+'.xml',text=>{
+      const freeze=book.Sheets[book.SheetNames[index]]['!freeze']?.ySplit||0;
+      if(freeze)text=text.replace('<sheetView workbookViewId="0"/>','<sheetView workbookViewId="0"><pane ySplit="'+freeze+'" topLeftCell="A'+(freeze+1)+'" activePane="bottomLeft" state="frozen"/></sheetView>');
+      return text.replace(/(<c r="[A-Z]+(\d+)")(?: s="(\d+)")?/g,(_,tag,row,base)=>tag+' s="'+style(sheet[row-1],base||'0')+'"');
+    }));
+    for(const group of [fonts,fills,formats])group.setAttribute('count',group.childElementCount);
+    return new XMLSerializer().serializeToString(xml);
+  });
+  return XLSX.CFB.write(zip,{fileType:'zip',type:'array',compression:true});
+}
+function _writeRetradeWorkbook(book,filename){
+  book.Props={...book.Props,Author:'RETRADE',Title:filename.replace(/\.xlsx$/i,'').replace(/_/g,' ')};
+  let bytes;
+  try{bytes=_retradeExcelBytes(book);}
+  catch(error){
+    console.warn('RETRADE Excel styling unavailable. Saving the original workbook.',error);
+    return XLSX.writeFile(book,filename);
+  }
+  const blob=new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  const link=document.createElement('a'),url=URL.createObjectURL(blob);
+  link.href=url;link.download=filename;document.body.appendChild(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),30000);
+}
 function _styleReportSheet(ws,rows,opts){
   opts=opts||{}; rows=rows||[];
   if(!ws||!rows.length)return ws;
   const range=ws['!ref']?XLSX.utils.decode_range(ws['!ref']):null;
   if(!range)return ws;
-  const headerRows=new Set(opts.headerRows||[]);
+  ws['!reportHeaders']=(opts.headerRows||[]).filter(row=>row>=0);
   const moneyCols=new Set(opts.moneyCols||[]);
   const pctCols=new Set(opts.pctCols||[]);
   for(let r=range.s.r;r<=range.e.r;r++){
     const label=String((rows[r]&&rows[r][0])==null?'':rows[r][0]).trim();
-    const isSection=/^(INCOME|ALLOWABLE EXPENSES|TAXABLE PROFIT|ESTIMATED TAX|SELLING COSTS|OVERHEADS|MEMO|MONTHLY BREAKDOWN|EXPENSES BY CATEGORY|SA103)/i.test(label);
-    const isNet=/^NET PROFIT(?: BEFORE TAX)?$/i.test(label)||/^NET PROFIT(?: BEFORE TAX)? \(£\)$/i.test(label)||/^Net profit \/ \(loss\)/i.test(label);
-    const isTotal=/^(TOTAL|TOTALS|TOTAL FY|SALES TOTAL|EXPENSE TOTAL|STOCK COST TIED UP|TOTAL ALLOWABLE EXPENSES)/i.test(label);
     for(let c=range.s.c;c<=range.e.c;c++){
       const ref=XLSX.utils.encode_cell({r:r,c:c}),cell=ws[ref]; if(!cell)continue;
-      if(headerRows.has(r)){cell.s={font:{bold:true,color:{rgb:'FFFFFF'}},fill:{fgColor:{rgb:'273246'}},alignment:{vertical:'center'}};}
-      else if(r===0){cell.s={font:{bold:true,sz:15,color:{rgb:'D4880A'}}};}
-      else if(isNet){cell.s={font:{bold:true,sz:12,color:{rgb:'1A7A4A'}},fill:{fgColor:{rgb:'EAF4EE'}},border:{top:{style:'medium',color:{rgb:'1A7A4A'}},bottom:{style:'medium',color:{rgb:'1A7A4A'}}}};}
-      else if(isTotal){cell.s={font:{bold:true},fill:{fgColor:{rgb:'F5EBD8'}},border:{top:{style:'thin',color:{rgb:'A09880'}}}};}
-      else if(isSection){cell.s={font:{bold:true,color:{rgb:'5A5040'}},fill:{fgColor:{rgb:'F5F0E8'}}};}
       if(typeof cell.v==='number'){
         const _hdr=String((rows[opts.headerRows&&opts.headerRows[0]]||[])[c]||'');
-        const _isPctLabel=/(margin|roi|refund rate|rate %|margin %|roi %)/i.test(label)||/%/.test(_hdr)||pctCols.has(c);
-        const _isCountLabel=/(^|\b)(items sold|unsold items(?: sourced)?(?: in period)?|returns|number of sales|sales count|item count|stock count|count)(\b|$)/i.test(label)||/(items sold|returns|count|days held)/i.test(_hdr);
+        // Summaries use row labels for units. In tables, names in the
+        // first column can be arbitrary and only the column defines the unit.
+        const summary=opts.autoFilterRow==null;
+        const _isPctLabel=(summary&&/(margin|roi|refund rate|rate)\s*%$/i.test(label))||/%/.test(_hdr)||pctCols.has(c);
+        const _isCountLabel=(summary&&/^(items sold|unsold items(?: sourced)?(?: in period)?|returns|number of sales|sales count|item count|stock count|count)$/i.test(label))||/^(items sold|returns|count|days held)$/i.test(_hdr);
         // Percent values in RETRADE reports are stored as percentage points
         // (e.g. 19.1 means 19.1%), not Excel fractions (0.191). Use a literal
         // percent sign so Excel never turns 19.1 into 1,910%.
@@ -275,39 +386,12 @@ function _writeExcel(rows,sheetName,filename,opts){
     colWidths.push({wch:Math.min(40,Math.max(10,maxLen+2))});
   }
   ws['!cols']=colWidths;
-  // Freeze the header row (row 4 — after 3 meta rows: title + date + blank)
-  ws['!freeze']={xSplit:0,ySplit:4};
-  // Header row index in the sheet = 3 (0-indexed)
-  const headerRowIdx=3;
-  // Bold + bg for header cells
-  for(let ci=0;ci<colCount;ci++){
-    const cellRef=XLSX.utils.encode_cell({r:headerRowIdx,c:ci});
-    if(ws[cellRef]){
-      ws[cellRef].s={font:{bold:true,color:{rgb:'FFFFFF'}},fill:{fgColor:{rgb:'2A3340'}},alignment:{horizontal:'left'}};
-    }
-  }
-  // Bold the title row
-  const titleRef=XLSX.utils.encode_cell({r:0,c:0});
-  if(ws[titleRef])ws[titleRef].s={font:{bold:true,sz:14,color:{rgb:'D4880A'}}};
-  const dateRef=XLSX.utils.encode_cell({r:1,c:0});
-  if(ws[dateRef])ws[dateRef].s={font:{italic:true,color:{rgb:'888888'},sz:10}};
-  // Detect & bold the TOTALS row (last non-empty row matching /^TOTAL/i in col 0)
-  for(let ri=allRows.length-1;ri>=0;ri--){
-    const v=allRows[ri][0];
-    if(typeof v==='string'&&/^TOTAL/i.test(v)){
-      for(let ci=0;ci<colCount;ci++){
-        const cellRef=XLSX.utils.encode_cell({r:ri,c:ci});
-        if(ws[cellRef]){
-          ws[cellRef].s={font:{bold:true},fill:{fgColor:{rgb:'F4E4C1'}},border:{top:{style:'thin',color:{rgb:'888888'}}}};
-        }
-      }
-      break;
-    }
-  }
-  _styleReportSheet(ws,allRows,{headerRows:[headerRowIdx],freezeRow:4,autoFilterRow:headerRowIdx,moneyCols:opts.moneyCols||[]});
+  const tax=sheetName==='Tax summary';
+  _styleReportSheet(ws,allRows,{headerRows:tax?[allRows.findIndex(row=>row[0]==='Cost category')]:[3],
+    freezeRow:4,autoFilterRow:tax?null:3,moneyCols:opts.moneyCols||[]});
   const wb=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb,ws,sheetName);
-  XLSX.writeFile(wb,filename);
+  _writeRetradeWorkbook(wb,filename);
   toast('Downloaded '+filename);
 }
 function downloadMonthlyExcel(m){
@@ -404,7 +488,7 @@ function _writeMonthlyExcelBook(m,salesRows,expRows,summaryRows,pnl,reportPack){
     XLSX.utils.book_append_sheet(wb,ws3,'Stock Tied Up');
   }
   const filename='RETRADE_'+m+'_Statement.xlsx';
-  XLSX.writeFile(wb,filename);
+  _writeRetradeWorkbook(wb,filename);
   toast('Downloaded '+filename);
 }
 function downloadAnnualExcel(fyStart){
@@ -521,7 +605,7 @@ function _writeAnnualExcelBook(fyStart,label,salesRows,expRows,summaryRows,pnl,s
     XLSX.utils.book_append_sheet(wb,ws3,'Stock Tied Up');
   }
   const filename='RETRADE_FY'+label.replace('/','-')+'_Annual.xlsx';
-  XLSX.writeFile(wb,filename);
+  _writeRetradeWorkbook(wb,filename);
   toast('Downloaded '+filename);
 }
 function downloadStockExcel(){
@@ -725,8 +809,6 @@ function _reportPackExcelSheet(sheet){
     ws['!rows'][index]={hpt:Math.max(section?24:19,lines*13+6)};
     row.forEach(function(value,col){
       const cell=ws[XLSX.utils.encode_cell({r:index,c:col})];if(!cell)return;
-      cell.s=Object.assign({},cell.s||{},{alignment:{vertical:'top',wrapText:true}});
-      if(section)cell.s=Object.assign({},cell.s,{font:{bold:true,color:{rgb:index===0?'D4880A':'273246'}},fill:{fgColor:{rgb:'F5F0E8'}}});
       if(typeof value==='number')cell.z=(sheet.numberRows||[]).includes(index)?'0.##':'£#,##0.00;[Red]-£#,##0.00';
     });
   });
@@ -750,28 +832,27 @@ async function exportPeriodReport(format,source){
     if(report.basis==='pack'){
       // Both supported app shells use the same pinned SheetJS API. Keep this
       // feature compatible with the older lazy-loader during promotion.
-      await (typeof loadReportLibrary==='function'?loadReportLibrary('excel'):_ensurePeriodReportExcel());
+      await loadReportLibrary('excel');
       const book=XLSX.utils.book_new();
       _appendReportPackSheets(book,report);
-      XLSX.writeFile(book,filename+'.xlsx');
+      _writeRetradeWorkbook(book,filename+'.xlsx');
       toast('Universal Credit, HMRC and profit and loss sheets downloaded');
       return;
     }
     await loadReportLibrary('excel');
     const rows=report.rows,wb=XLSX.utils.book_new(),ws=XLSX.utils.aoa_to_sheet(rows);
-    _styleReportSheet(ws,rows,{headerRows:[0],freezeRow:5,moneyCols:[1]});
+    _styleReportSheet(ws,rows,{headerRows:[rows.findIndex(row=>row[0]==='Record reference')],freezeRow:5,moneyCols:[1]});
     ws['!cols']=[{wch:58},{wch:26},{wch:76}];
     ws['!merges']=[];
     rows.forEach(function(row,index){
       if(row.length===1&&String(row[0]).length>65)ws['!merges'].push({s:{r:index,c:0},e:{r:index,c:2}});
-      // The shared styler recognises the word "returns" as a count in sales
-      // tables; here it is a monetary expense category.
+      // Period reports use monetary values except for sales counts and miles.
       if(typeof row[1]==='number'&&ws['B'+(index+1)])ws['B'+(index+1)].z='£#,##0.00;[Red]-£#,##0.00';
       if(row[0]==='Recorded sales'&&ws['B'+(index+1)])ws['B'+(index+1)].z='0';
       if(row[0]==='Business miles'&&ws['B'+(index+1)])ws['B'+(index+1)].z='0.##';
     });
     XLSX.utils.book_append_sheet(wb,ws,report.basis==='uc'?'UC worksheet':'HMRC summary');
-    XLSX.writeFile(wb,filename+'.xlsx');
+    _writeRetradeWorkbook(wb,filename+'.xlsx');
   }else{
     const blob=new Blob(['\uFEFF'+_periodReportCsv(report.rows)],{type:'text/csv;charset=utf-8'});
     const link=document.createElement('a'),url=URL.createObjectURL(blob);
@@ -1138,7 +1219,7 @@ function downloadRangeExcel(from,to){
       XLSX.utils.book_append_sheet(wb,ws3,'Stock Tied Up');
     }
     const filename='RETRADE_Range_'+from+'_to_'+to+'.xlsx';
-    XLSX.writeFile(wb,filename);
+    _writeRetradeWorkbook(wb,filename);
     toast('Downloaded '+filename);
   };
   withExcel(build);
@@ -1337,13 +1418,6 @@ function _buildExcelTemplate(){
   const ws=XLSX.utils.aoa_to_sheet([cols,...examples]);
   // Column widths
   ws['!cols']=cols.map(function(c,i){return{wch:i===1?35:i===0||i===2?12:16};});
-  // Header row style
-  const range=XLSX.utils.decode_range(ws['!ref']);
-  for(let C=range.s.c;C<=range.e.c;C++){
-    const addr=XLSX.utils.encode_cell({r:0,c:C});
-    if(!ws[addr])continue;
-    ws[addr].s={font:{bold:true},fill:{fgColor:{rgb:'1A1A2E'}},alignment:{horizontal:'center'}};
-  }
   const wb=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb,ws,'Items');
   // Notes sheet
@@ -1372,7 +1446,7 @@ function _buildExcelTemplate(){
   const ws2=XLSX.utils.aoa_to_sheet(notes);
   ws2['!cols']=[{wch:20},{wch:12},{wch:60}];
   XLSX.utils.book_append_sheet(wb,ws2,'Notes');
-  XLSX.writeFile(wb,'RETRADE_Import_Template.xlsx');
+  _writeRetradeWorkbook(wb,'RETRADE_Import_Template.xlsx');
   toast('Template downloaded');
 }
 
@@ -1415,6 +1489,6 @@ function _buildItemsExcel(){
   const wb=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb,ws,'Items');
   const today=new Date().toISOString().split('T')[0];
-  XLSX.writeFile(wb,'RETRADE_Items_'+today+'.xlsx');
+  _writeRetradeWorkbook(wb,'RETRADE_Items_'+today+'.xlsx');
   toast('Items exported to Excel');
 }

@@ -14,8 +14,6 @@
 (function(){
   'use strict';
   if(window.__rtPartnerStatementAccountingV3Ready)return;
-  window.__rtPartnerStatementAccountingV3Ready=true;
-  window.__rtPartnerStatementAccountingV2Ready=true;
 
   var activeAccountId=null;
 
@@ -266,22 +264,28 @@
   }
   function generateExcel(){
     var s;try{s=currentStatement();}catch(err){try{toast(err.message||'Could not generate statement','error');}catch(_){}return;}
-    loadReportLibrary('excel').then(function(){var wb=XLSX.utils.book_new(),sr=summaryRows(s),ir=soldRows(s),pr=paymentRows(s),ws1=XLSX.utils.aoa_to_sheet(sr),ws2=XLSX.utils.aoa_to_sheet(ir),ws3=XLSX.utils.aoa_to_sheet(pr);ws1['!cols']=[{wch:54},{wch:34}];ws2['!cols']=[{wch:12},{wch:38},{wch:12},{wch:15},{wch:14},{wch:20},{wch:23},{wch:20},{wch:20},{wch:24},{wch:20},{wch:20},{wch:14},{wch:15},{wch:12}];ws3['!cols']=[{wch:13},{wch:22},{wch:46},{wch:13},{wch:20},{wch:17},{wch:48}];try{if(typeof _styleReportSheet==='function'){_styleReportSheet(ws1,sr,{moneyCols:[1],freezeRow:0});_styleReportSheet(ws2,ir,{headerRows:[0],moneyCols:[4,5,6,7,8,9,11],freezeRow:1});_styleReportSheet(ws3,pr,{headerRows:[0],moneyCols:[4,5],freezeRow:1});}}catch(_){}XLSX.utils.book_append_sheet(wb,ws1,'Statement');XLSX.utils.book_append_sheet(wb,ws2,'Sold Items');XLSX.utils.book_append_sheet(wb,ws3,'Payment Transactions');XLSX.writeFile(wb,'RETRADE_'+safeName(s.account.name)+'_Statement_'+s.period.slug+'.xlsx');try{toast('Partner statement Excel downloaded');}catch(_){} }).catch(function(){try{toast('Could not load the Excel exporter','error');}catch(_){}});
+    loadReportLibrary('excel').then(function(){var wb=XLSX.utils.book_new(),sr=summaryRows(s),ir=soldRows(s),pr=paymentRows(s),ws1=XLSX.utils.aoa_to_sheet(sr),ws2=XLSX.utils.aoa_to_sheet(ir),ws3=XLSX.utils.aoa_to_sheet(pr);ws1['!cols']=[{wch:54},{wch:34}];ws2['!cols']=[{wch:12},{wch:38},{wch:12},{wch:15},{wch:14},{wch:20},{wch:23},{wch:20},{wch:20},{wch:24},{wch:20},{wch:20},{wch:14},{wch:15},{wch:12}];ws3['!cols']=[{wch:13},{wch:22},{wch:46},{wch:13},{wch:20},{wch:17},{wch:48}];try{if(typeof _styleReportSheet==='function'){_styleReportSheet(ws1,sr,{moneyCols:[1],freezeRow:0});_styleReportSheet(ws2,ir,{headerRows:[0],moneyCols:[4,5,6,7,8,9,11],freezeRow:1});_styleReportSheet(ws3,pr,{headerRows:[0],moneyCols:[4,5],freezeRow:1});}}catch(_){}XLSX.utils.book_append_sheet(wb,ws1,'Statement');XLSX.utils.book_append_sheet(wb,ws2,'Sold Items');XLSX.utils.book_append_sheet(wb,ws3,'Payment Transactions');_writeRetradeWorkbook(wb,'RETRADE_'+safeName(s.account.name)+'_Statement_'+s.period.slug+'.xlsx');try{toast('Partner statement Excel downloaded');}catch(_){} }).catch(function(){try{toast('Could not load the Excel exporter','error');}catch(_){}});
   }
 
 
-  function writePdf(s){
-    var jsPDF=window.jspdf.jsPDF,doc=new jsPDF({orientation:'portrait',unit:'mm',format:'a4'}),navy=[12,20,36],gold=[247,183,55],muted=[101,110,126],line=[220,224,231],pale=[247,249,252],L=14,R=196,W=182,y=0;
+  function writePdf(s,logo){
+    var theme=window.RETRADE_DOCUMENTS,C=theme.colors;
+    var doc=new window.jspdf.jsPDF({orientation:'portrait',unit:'mm',format:'a4'});
+    var navy=C.navy,muted=C.muted,line=C.line,pale=C.pale,L=14,R=196,W=182,y=0;
     function colour(fn,c){fn.apply(doc,c);}
-    function brand(){colour(doc.setFillColor,navy);doc.rect(0,0,210,24,'F');doc.setFont('helvetica','bold');doc.setFontSize(18);colour(doc.setTextColor,gold);doc.text('RETRADE',L,15);doc.setFontSize(9);doc.setTextColor(255,255,255);doc.text('PARTNER STATEMENT',R,14,{align:'right'});}
-    function page(){doc.addPage();brand();y=32;}
+    function brand(){
+      theme.brandBanner(doc,logo);
+      doc.setFont('helvetica','bold');doc.setFontSize(y?9:18.5);colour(doc.setTextColor,navy);
+      doc.text(y?'PARTNER STATEMENT · continued':'PARTNER STATEMENT',L,49);
+    }
+    function page(){doc.addPage();brand();y=57;}
     function ensure(h){if(y+h>280)page();}
     function section(label){ensure(10);doc.setFont('helvetica','bold');doc.setFontSize(10);colour(doc.setTextColor,navy);doc.text(label,L,y);y+=5;}
     function rule(){colour(doc.setDrawColor,line);doc.line(L,y,R,y);}
     function row(label,value,bold){ensure(8);if(bold){colour(doc.setFillColor,pale);doc.rect(L,y-4,W,7,'F');}doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(8.5);colour(doc.setTextColor,navy);doc.text(label,L+2,y);doc.text(value,R-2,y,{align:'right'});y+=7;rule();}
 
-    brand();y=36;
-    doc.setFont('helvetica','bold');doc.setFontSize(19);colour(doc.setTextColor,navy);doc.text(String(s.account.name||'Partner'),L,y);y+=7;
+    brand();y=58;
+    doc.setFont('helvetica','bold');doc.setFontSize(13);colour(doc.setTextColor,navy);doc.text(theme.fitSingle(doc,s.account.name||'Partner',W),L,y);y+=7;
     doc.setFont('helvetica','normal');doc.setFontSize(9);colour(doc.setTextColor,muted);doc.text(s.period.label+'  ·  '+(s.mode==='mixed'?'Mixed arrangements':s.arrangementLabel),L,y);y+=10;
     section('Account summary');row('Revenue',gbp(s.totals.revenue));row(preLabel(s).replace(/_/g,' '),gbp(s.totals.preDistribution));row(partnerNoun(s),gbp(s.totals.partnerEarned));row('RETRADE earned',gbp(s.totals.retradeEarned));row('Paid in this period',gbp(s.paidInPeriod));row('Still owed',gbp(s.due),true);y+=5;
 
@@ -311,12 +315,11 @@
     }
     if(Math.abs(s.totals.reconciliationDifference)>0.01){y+=4;row('RECONCILIATION WARNING — statement rows differ from summary',signedGbp(s.totals.reconciliationDifference),true);}
 
-    var pages=doc.getNumberOfPages();
-    for(var i=1;i<=pages;i++){doc.setPage(i);doc.setFontSize(7);colour(doc.setTextColor,muted);doc.text('RETRADE · '+String(s.account.name||'Partner')+' · '+s.period.label,L,291);doc.text('Page '+i+' of '+pages,R,291,{align:'right'});}
+    theme.addFooter(doc,'Partner Statement · '+String(s.account.name||'Partner')+' · '+s.period.label);
     doc.save('RETRADE_'+safeName(s.account.name)+'_Statement_'+s.period.slug+'.pdf');try{toast('Partner statement PDF downloaded');}catch(_){}
   }
 
-  function generatePdf(){var s;try{s=currentStatement();}catch(err){try{toast(err.message||'Could not generate statement','error');}catch(_){}return;}loadReportLibrary('pdf').then(function(){writePdf(s);}).catch(function(){try{toast('Could not load the PDF exporter','error');}catch(_){}});}
+  function generatePdf(){var s;try{s=currentStatement();}catch(err){try{toast(err.message||'Could not generate statement','error');}catch(_){}return;}loadReportLibrary('pdf').then(function(){return window.RETRADE_DOCUMENTS.logoDataUrl();}).then(function(logo){writePdf(s,logo);}).catch(function(){try{toast('Could not load the PDF exporter','error');}catch(_){}});}
   var originalOpen=window.openPartnerStatement;
   if(typeof originalOpen==='function'){window.openPartnerStatement=function(accountId){activeAccountId=accountId;window.__rtPartnerStatementActiveAccountId=accountId;return originalOpen.apply(this,arguments);};}
 
@@ -325,5 +328,7 @@
   window._partnerStatementPdf=generatePdf;
   window._partnerStatementExcel=generateExcel;
   window._partnerStatementCsv=generateCsv;
+  window.__rtPartnerStatementAccountingV2Ready=true;
   console.info('[RETRADE] partner statement accounting v3.80 reconciled item earnings loaded');
+  window.__rtPartnerStatementAccountingV3Ready=true;
 })();

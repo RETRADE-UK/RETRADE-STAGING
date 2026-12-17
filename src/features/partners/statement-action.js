@@ -48,33 +48,46 @@
       document.head.appendChild(script);
     });
   }
-  async function loadStatements(done){
+  async function loadStatements(){
     if(!statementLoader)statementLoader=(async function(){
       await loadPart('rt-partner-statements-script','statements.js',function(){return typeof window.openPartnerStatement==='function';});
       await loadPart('rt-partner-statements-accounting-v3-script','statements-accounting-v3.js',function(){return window.__rtPartnerStatementAccountingV3Ready;});
       await loadPart('rt-partner-adjustment-statement-exporters','account-adjustment-statements.js',function(){return window.__rtPartnerAdjustmentStatementExportersReady;});
-    })();
-    try{await statementLoader;}
-    catch(err){
-      statementLoader=null;
-      console.warn('[RETRADE] partner statement module failed to load',err);
-      toast('Could not load partner statements. Please try again.','error');
-      return;
-    }
-    done();
+    })().catch(function(err){statementLoader=null;throw err;});
+    return statementLoader;
   }
 
-  // Restoring the previous item-navigation surface can retain its original button.
-  // Both click handlers must wait for the same final, adjustment-aware exporter.
-  window.__rtOpenStatementForAccount=function(accountId){
+  // Both the account page and a restored item-navigation button use this path.
+  // Don't let a late response open a statement for a different account or user.
+  var pendingOpen=null;
+  var openError='Could not open the statement. Please try again.';
+  window.__rtOpenStatementForAccount=async function(accountId){
+    var page=document.getElementById('p-item');
     var owner=typeof _currentUserId==='undefined'?null:_currentUserId;
-    loadStatements(function(){
-      var page=document.getElementById('p-item');
-      if(!isAccountDetail(page)||String(page.dataset.rtAccountId||activeAccountId)!==String(accountId))return;
-      if(typeof _currentUserId!=='undefined'&&owner!==_currentUserId)return;
-      try{window.openPartnerStatement(accountId);}
-      catch(err){console.warn('[RETRADE] partner statement open failed',err);toast('Could not open partner statement','error');}
-    });
+    var button=page&&page.querySelector('.rt-partner-statement-btn');
+    if(pendingOpen&&pendingOpen.owner===owner&&pendingOpen.id===accountId&&pendingOpen.button===button)return;
+    var request=pendingOpen={id:accountId,owner:owner,button:button};
+    function current(){
+      return pendingOpen===request&&isAccountDetail(page)
+        &&String(page.dataset.rtAccountId||activeAccountId)===String(accountId)
+        &&(typeof _currentUserId==='undefined'||owner===_currentUserId);
+    }
+    if(button){button.disabled=true;button.setAttribute('aria-busy','true');}
+    try{
+      await loadStatements();
+      if(!current())return;
+      window.openPartnerStatement(accountId);
+      var message=document.getElementById('toast');
+      if(message&&message.textContent===openError)message.classList.remove('on','err');
+    }catch(err){
+      console.warn('[RETRADE] partner statement failed',err);
+      if(current())toast(openError,'error');
+    }finally{
+      if(button&&(!pendingOpen||pendingOpen===request||pendingOpen.button!==button)){
+        button.disabled=false;button.removeAttribute('aria-busy');
+      }
+      if(pendingOpen===request)pendingOpen=null;
+    }
   };
 
   function makeButton(acct){var btn=document.createElement('button');btn.type='button';btn.className='btn btn-secondary rt-partner-statement-btn';btn.setAttribute('data-rt-statement-owner','v1500');btn.title='Payment by date or full account statement';btn.innerHTML='<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M4 2.5h5l3 3V13.5H4z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M9 2.5v3h3M6 8h4M6 10.5h4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg><span>Statement</span>';btn.addEventListener('click',function(ev){ev.preventDefault();ev.stopPropagation();window.__rtOpenStatementForAccount(btn.dataset.accountId);});btn.dataset.accountId=acct.id;return btn;}
