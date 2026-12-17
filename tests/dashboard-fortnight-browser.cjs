@@ -27,6 +27,9 @@ const engine=process.argv.includes('--webkit')?webkit:chromium;
     await periodButton.click();
     const options=page.getByRole('dialog',{name:'Reporting period'}).locator('.rd-period-option');
     assert.deepEqual(await options.evaluateAll(els=>els.slice(0,3).map(e=>e.value)),['7d','14d','30d']);
+    const anchor=await periodButton.boundingBox(),menu=await page.locator('.rd-period-sheet').boundingBox();
+    assert(Math.abs(menu.y-anchor.y-anchor.height-6)<2 && menu.x>=10 && menu.x+menu.width<=width-9,
+      'The period menu opens just below its button and fits the viewport');
     await page.locator('.rd-period-option[value="'+key+'"]').click();
    };
    const plot=page.locator('#p-summary .rd-plot.rd-columns');

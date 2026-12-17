@@ -54,7 +54,7 @@ window.__rtRegisterView("costs", {
     const ddId='dd-trip-'+origIdx;
     return `<div class="expense-item clickable" onclick="showTripBreakdown(${origIdx})">
       ${checkbox(t,'trip')}<div class="exp-dot trip"></div>
-      <div class="expense-main"><div class="expense-label">${esc(t.description||'Sourcing trip')}</div><div class="expense-meta">${metaParts.join('<span style="color:var(--border2)">&nbsp;·&nbsp;</span>')}</div></div>
+      <div class="expense-main"><div class="expense-label" title="${esc(t.description||'Sourcing trip')}">${esc(t.description||'Sourcing trip')}</div><div class="expense-meta">${metaParts.join('<span style="color:var(--border2)">&nbsp;·&nbsp;</span>')}</div></div>
       <div class="expense-right"><div class="expense-amount">${r.totalCost>0?fmt(r.totalCost):'<span style="color:var(--muted)">—</span>'}</div></div>
       <div class="expense-actions" onclick="event.stopPropagation()">
         <div class="ddwrap" id="${ddId}" style="position:relative">
@@ -70,9 +70,9 @@ window.__rtRegisterView("costs", {
   }
   const _expRow=function({e,idx}){
     const ddId='dd-exp-'+idx;
-    return `<div class="expense-item">
+    return `<div class="expense-item clickable" onclick="${COST_SELECTION_MODE?'':`editExpense(${idx})`}">
       ${checkbox(e,'exp')}<div class="exp-dot expense"></div>
-      <div class="expense-main"><div class="expense-label">${esc(e.description||'Expense')}</div><div class="expense-meta">${[e.date,e.category?esc(_expenseCanonLabel(e.category)):''].filter(Boolean).join('<span style="color:var(--border2)">&nbsp;·&nbsp;</span>')}</div></div>
+      <div class="expense-main"><div class="expense-label" title="${esc(e.description||'Expense')}">${esc(e.description||'Expense')}</div><div class="expense-meta">${[e.date,e.category?esc(_expenseCanonLabel(e.category)):''].filter(Boolean).join('<span style="color:var(--border2)">&nbsp;·&nbsp;</span>')}</div></div>
       <div class="expense-right"><div class="expense-amount">${e.amount<0?'<span style="color:var(--green);font-weight:700">+'+fmt(-e.amount)+'</span>':((e.amount||0)>0?fmt(e.amount):'<span style="color:var(--muted)">—</span>')}</div></div>
       <div class="expense-actions" onclick="event.stopPropagation()">
         <div class="ddwrap" id="${ddId}" style="position:relative">

@@ -31,13 +31,16 @@
       host.innerHTML='<div class="rd-no-sales">No sales or refunds in this period</div>';
       return;
     }
-    const forecast=bars && model.period==='current_fy' && model.partialLast
+    const forecast=model.period==='current_fy' && model.partialLast
       ? window.retradeMonthForecast?.(revenue,profit) : null;
     const top=scale(Math.max(1,...revenue,...profit,...refunds,forecast?.rev||0,forecast?.profit||0)/3)*3;
     const loss=Math.min(0,...profit,...revenue,forecast?.profit||0), bottom=loss<0?-scale(-loss):0;
     // One independently labelled interval for losses below the baseline.
     const y=v=>v>=0?(1-v/top)*(bottom?78:100):78+22*v/bottom;
-    const step=100/(bars?n:Math.max(n-1,1)), x=i=>n===1?50:(i+(bars ? .5 : 0))*step;
+    // Reserve space after the last actual point, without adding a fictitious month.
+    const tail=forecast&&!bars?Math.min(14,100/n):0;
+    const step=bars?100/n:n===1?100:(100-tail)/(n-1);
+    const x=i=>n===1?50:(i+(bars ? .5 : 0))*step;
     const axis=[top,top*2/3,top/3,0,...(bottom?[bottom]:[])].map(v=>
       `<div class="rd-gridline${v===0?' rd-zero':''}" style="top:${y(v)}%"><span class="${moneyTick(v).length>5?'rd-long-tick':''}">${moneyTick(v)}</span></div>`).join('');
     const colour=(id,value)=>'rd-'+id+(value<0?' rd-negative':'');
@@ -66,7 +69,11 @@
       const path=curve(pts);
       const fill=path+` L${x(n-1)*10} ${y(0)*3} L${x(0)*10} ${y(0)*3}Z`;
       // Clip the colour change to the axis. The path and its hit areas stay intact.
-      const signed=values.some(v=>v<0);
+      const projected=id==='income'?forecast?.rev:forecast?.profit;
+      const signed=values.some(v=>v<0)||projected<0;
+      const stroke=signed?'url(#rd-signed-'+id+')':'currentColor';
+      const extension=Number.isFinite(projected)&&Math.abs(projected-values[n-1])>=.01
+        ? `<path class="rd-forecast-line" d="M${pts[n-1].join(' ')} L1000 ${y(projected)*3}" fill="none" stroke="${stroke}" stroke-width="2.4" stroke-dasharray=".1 5" stroke-linecap="round" vector-effect="non-scaling-stroke"/>` : '';
       const split=signed?`<linearGradient id="rd-signed-${id}" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="0" y2="300">
         <stop offset="${y(0)}%" stop-color="currentColor"/>
         <stop offset="${y(0)}%" stop-color="var(--rd-chart-loss)"/>
@@ -79,8 +86,8 @@
           <stop offset="100%" stop-color="var(--rd-chart-loss)" stop-opacity=".13"/>`:''}
         </linearGradient></defs>
         <path d="${fill}" fill="url(#rd-grad-${id})"/>
-        <path d="${path}" fill="none" stroke="${signed?'url(#rd-signed-'+id+')':'currentColor'}" stroke-width="${id==='income'?2.6:2.2}" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>${marker(n-1,values[n-1],id+' rd-now')}`;
+        <path d="${path}" fill="none" stroke="${stroke}" stroke-width="${id==='income'?2.6:2.2}" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round"/>
+        ${extension}</svg>${marker(n-1,values[n-1],id+' rd-now')}`;
     };
     const labelText=i=>{
       const a=actions[i];
@@ -94,7 +101,12 @@
     const points=labels.map((label,i)=>{
       const description=[labelText(i),'Revenue '+fmt(revenue[i]),'Profit '+fmt(profit[i]),refunds[i]?'Refunds '+fmt(-refunds[i]):'',
         forecast&&i===n-1?'Month forecast, revenue '+fmt(forecast.rev)+', profit '+fmt(forecast.profit):''].filter(Boolean).join(', ');
-      return `<button type="button" class="rd-hit" data-index="${i}" tabindex="${i===n-1?0:-1}" aria-disabled="${!actions[i]}" style="left:${bars?i*step:x(i)}%;width:${step}%" aria-label="${esc(description)}"></button>`;
+      // A tap anywhere along the forecast still opens the current month's sales.
+      const left=x(i)-step/2;
+      const bounds=tail&&i===n-1
+        ? `left:${left}%;width:${100-left}%;transform:none;clip-path:none`
+        : `left:${bars?i*step:x(i)}%;width:${step}%`;
+      return `<button type="button" class="rd-hit" data-index="${i}" tabindex="${i===n-1?0:-1}" aria-disabled="${!actions[i]}" style="${bounds}" aria-label="${esc(description)}"></button>`;
     }).join('');
     host.innerHTML=`<div class="rd-plot${bars?' rd-columns':''}">${axis}${series(revenue,'income')}${series(profit,'profit')}
       ${bars?series(refunds,'refund'):refunds.map((v,i)=>v>0?marker(i,v,'refund'):'').join('')}

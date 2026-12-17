@@ -58,6 +58,27 @@ async function check(browser) {
     assert.equal(await caption(), 'Add');
     assert.equal(await addButton.getAttribute('aria-expanded'),'false');
     assert(await page.locator('#fab-dial-options').evaluate(el => el.inert));
+    // Shrink the viewport to exercise the space available above a phone keyboard.
+    for (const [action, field] of [['list','qa-item'],['sourced','sqa-title']]) {
+      await addButton.tap();
+      await page.locator('#fab-option-'+action).tap();
+      await page.setViewportSize({width:390,height:360});
+      await page.waitForFunction(() => innerHeight===360);
+      assert(await page.evaluate(id=>{
+        const panel=document.getElementById('slide-panel');
+        const name=document.getElementById(id);
+        const bounds=name.getBoundingClientRect();
+        return document.activeElement===name && panel.scrollTop===0 &&
+          document.querySelector('#panel-content input, #panel-content select')===name &&
+          panel.getBoundingClientRect().top>=0 && bounds.bottom<=innerHeight &&
+          bounds.top>=panel.querySelector('.panel-header').getBoundingClientRect().bottom;
+      },field), action+' opens at the top with the item name ready for typing');
+      await page.keyboard.type('Camera');
+      assert.equal(await page.locator('#'+field).inputValue(),'Camera');
+      await page.setViewportSize({width:390,height:844});
+      await page.locator('#slide-panel [aria-label="Close panel"]').tap();
+      await page.waitForFunction(()=>!document.querySelector('#slide-panel.on'));
+    }
     // A virtual click may open More without moving focus away from Add.
     await addButton.tap();
     await more.evaluate(button => button.click());

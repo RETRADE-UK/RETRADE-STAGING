@@ -71,16 +71,50 @@ const {open,settled}=require('./startup-browser.cjs');
      const labels=()=>Array.from(cats.querySelectorAll('[data-category] span'),el=>el.textContent);
      const rev=labels(),select=cats.querySelector('select');
      select.value='units';select.dispatchEvent(new Event('change'));
-     const all=window.showAllCategoriesModal;
+     const original=window.openPanel;
      let members;
      try{
-      window.showAllCategoriesModal=rows=>{members=rows.map(row=>row.cat);};
+      window.openPanel=(_,html)=>{
+       const content=document.createElement('div');content.innerHTML=html;
+       members=Array.from(content.querySelectorAll('.home-entry'),b=>[b.dataset.category,b.querySelector('small').textContent]);
+      };
       cats.querySelector('[data-category="5"]').click();
-     }finally{window.showAllCategoriesModal=all;}
+     }finally{window.openPanel=original;}
      return [rev.slice(-2),labels().slice(-2),members];
     });
-    assert.deepEqual(result,[['Other','2 more categories'],['Other','2 more categories'],['Category 5','Category 6']]);
+    assert.deepEqual(result,[['Other','2 more categories'],['Other','2 more categories'],[['Category 5','3.6%'],['Category 6','2.4%']]]);
     await page.selectOption('#p-summary .rd-cats select','revenue');
+   }
+   if(width===390||width===1440){
+    const detail=await page.evaluate(()=>{
+     const draw=window.renderRetradeHome,open=window.openPanel;
+     const byCat=[90,6,3,1].map((sold,i)=>({cat:'Group '+i,sold,totalRev:sold,totalProfit:sold/2}));
+     let text='',money=100;
+     try{
+      window.renderRetradeHome=(el,m)=>draw(el,{...m,stats:{...m.stats,byCat,
+       refundMoneyTotal:5,refundMoneyDenom:money,refundMoneyRate:5,refundDenom:2,refundedItemCount:1,refundItemRate:50}});
+      window.openPanel=(_,html)=>{const tmp=document.createElement('div');tmp.innerHTML=html;text=tmp.textContent;};
+      renderSummary();
+      const read=sel=>document.querySelector('#p-summary '+sel);
+      const refund=read('[data-metric="refund"]');
+      refund.click();
+      const category=read('.rd-category-list button:last-child span').textContent;
+      const centre=sel=>{const b=read(sel).getBoundingClientRect();return b.top+b.height/2;};
+      const aligned=Math.abs(centre('.rd-donut')-centre('.rd-category-list'))<2;
+      const section=read('.rd-more');
+      const collapsed=!section.open;
+      section.querySelector('summary').click();
+      const expanded=section.open;
+      money=0;renderSummary();
+      return {value:refund.querySelector('strong').textContent,text,category,aligned,collapsed,expanded,
+       empty:read('[data-metric="refund"] strong').textContent};
+     }finally{window.openPanel=open;window.renderRetradeHome=draw;renderSummary();}
+    });
+    assert.equal(detail.value,'5.0%');assert.equal(detail.empty,'—');
+    assert.match(detail.text,/1 of 2/);assert.match(detail.text,/£5.00/);assert.match(detail.text,/£100.00/);
+    assert.equal(detail.category,'2 more categories');
+    if(width===390)assert(detail.aligned,'Mobile legend and ring align vertically');
+    assert(detail.collapsed&&detail.expanded);
    }
    const fy=await chart.evaluate(host=>{
     const labels=['Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -148,7 +182,7 @@ const {open,settled}=require('./startup-browser.cjs');
    assert.deepEqual(await page.evaluate(()=>window.__openedRange.slice(1)),['2026-03-02','2026-03-02']);
    const projected=await chart.evaluate(host=>{
     const saved=window.retradeMonthForecast;
-    const model={labels:['May','Jun'],actions:[null,{fn:'showMonthSnapshot'}],period:'current_fy',
+    const model={labels:['May','Jun'],actions:[null,{fn:'showMonthSnapshot',args:['Jun']}],period:'current_fy',
      partialLast:true,revenue:[150,200],profit:[50,-40],refunds:[0,0]};
     const result=[];
     try{
@@ -160,11 +194,31 @@ const {open,settled}=require('./startup-browser.cjs');
       result.push(...Array.from(host.querySelectorAll(selector),el=>getComputedStyle(el).color));
      }
      result.push(getComputedStyle(host.querySelector('#rd-signed-profit stop:last-child')).stopColor);
+     const tails=Array.from(host.querySelectorAll('.rd-forecast-line'));
+     const last=host.querySelector('.rd-hit:last-of-type');
+     last.focus();
+     const tooltip=host.querySelector('.rd-tooltip').textContent;
+     const label=last.getAttribute('aria-label');
+     const original=window.showMonthSnapshot;
+     let opened;
+     try{
+      window.showMonthSnapshot=month=>{opened=month};
+      const box=host.querySelector('.rd-plot').getBoundingClientRect();
+      document.elementFromPoint(box.right-2,box.top+box.height/2).click();
+     }finally{window.showMonthSnapshot=original;}
+     const dotted=tails.map(path=>path.hasAttribute('stroke-dasharray')&&path.getBBox().width>0&&path.getPointAtLength(path.getTotalLength()).x>999);
+     host.querySelector('.rd-plot')._stop();
+     paintRevenueChart(host,{...model,partialLast:false},'line');
+     return {result,dotted,label,tooltip,opened,stale:host.querySelectorAll('.rd-forecast-line,[aria-label*="Month forecast"]').length};
     }finally{window.retradeMonthForecast=saved;}
-    return result;
    });
    const [income,,loss]=palettes.dark;
-   assert.deepEqual(projected,[income,loss,income,loss,loss],'Forecast, line endpoint and below-zero stroke');
+   assert.deepEqual(projected.dotted,[true,true],'Dotted revenue and profit reach month end');
+   assert.match(projected.label,/Month forecast, revenue £300.00, profit -£45.00/);
+   assert.match(projected.tooltip,/Month forecastRevenue£300.00Profit-£45.00/);
+   assert.equal(projected.opened,'Jun','Forecast taps open the actual month');
+   assert.equal(projected.stale,0,'No forecast after a completed period redraw');
+   assert.deepEqual(projected.result,[income,loss,income,loss,loss],'Forecast, line endpoint and below-zero stroke');
    console.log('PASS default grouped bars, line switch, signed values, refund and drill-down '+width+'px');
 
    // The public sandbox still uses the original SVG renderer. Exercise that

@@ -73,7 +73,20 @@
       +'<button type="button" class="rt-partner-v1503-choice" data-rt-v1503-action="listed"><span class="rt-partner-v1503-choice-icon">＋</span><span class="rt-partner-v1503-choice-copy"><strong>Add listed item</strong><span>Create a new listed item directly against this account.</span></span></button>'
       +'<button type="button" class="rt-partner-v1503-choice" data-rt-v1503-action="existing"><span class="rt-partner-v1503-choice-icon">↳</span><span class="rt-partner-v1503-choice-copy"><strong>Add existing item</strong><span>Assign stock that is already in RETRADE to this account.</span></span></button>';
     try{openPanel('Add item · '+escHtml(a.name||'Partner'),body);}catch(_){return;}
-    document.querySelectorAll('[data-rt-v1503-action]').forEach(function(btn){btn.addEventListener('click',function(){var action=btn.getAttribute('data-rt-v1503-action');try{closePanel();}catch(_){}setTimeout(function(){try{if(action==='stock'&&typeof openStockQuickAdd==='function')openStockQuickAdd(a.id);else if(action==='listed'&&typeof openQuickAdd==='function')openQuickAdd(a.id);else if(action==='existing'&&typeof openBulkAssignAccountModal==='function')openBulkAssignAccountModal(a.id);}catch(err){console.warn('[RETRADE] add item action failed',err);try{toast('Could not open that action','error');}catch(_){}}},30);});});
+    document.querySelectorAll('[data-rt-v1503-action]').forEach(function(btn){
+      btn.addEventListener('click',function(){
+        // Replace the chooser in place, keeping the original tap and scroll lock.
+        var action=btn.getAttribute('data-rt-v1503-action');
+        try{
+          if(action==='stock')openStockQuickAdd(a.id);
+          else if(action==='listed')openQuickAdd(a.id);
+          else if(action==='existing')openBulkAssignAccountModal(a.id);
+        }catch(err){
+          console.warn('[RETRADE] add item action failed',err);
+          toast('Could not open that action','error');
+        }
+      });
+    });
   }
 
   function openAdjustment(a){

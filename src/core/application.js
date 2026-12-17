@@ -10021,6 +10021,16 @@ function _quickAddPartnerPicked(val){
   }
 }
 
+// Keep focus in the opening tap so iOS can show the keyboard. Scroll only
+// the form, including after Save & add another at the bottom of a long panel.
+function _focusQuickAddName(){
+  const panel=document.getElementById('slide-panel');
+  const name=panel.querySelector('#qa-item,#sqa-title');
+  if(!name)return;
+  panel.scrollTop=0;
+  name.focus({preventScroll:true});
+}
+
 function openQuickAdd(accountId){
   _quickAddAccountId=accountId||null;
   _sourcedPartsCost = 0; // clear any carried-over parts cost from a sourced item
@@ -10030,9 +10040,7 @@ function openQuickAdd(accountId){
     SELECTED_MONTH=currentMonthKey();
   }
   const html=`
-    ${_quickAddAccountBanner(_quickAddAccountId)}
-    ${_quickAddPartnerPickerHTML()}
-    ${formHTML()}
+    ${formHTML(true)}
     <div id="qa-coming-soon-banner" class="qa-coming-soon-banner" style="display:none">
       <div class="qa-cs-icon">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
@@ -10061,10 +10069,7 @@ function openQuickAdd(accountId){
     if(_cost){_cost.value='0';_cost.readOnly=true;_cost.title='Consignment stock uses £0 acquisition cost';}
     if(typeof updateBPFPreview==='function')updateBPFPreview();
   }
-  // Focus the item name field immediately — must be synchronous within the
-  // tap gesture chain for mobile keyboard to fire reliably.
-  const qaItem=document.getElementById('qa-item');
-  if(qaItem)qaItem.focus();
+  _focusQuickAddName();
 }
 
 // ── Patch B — Sourced → Listed transition ────────────────────────────────────
@@ -10143,8 +10148,8 @@ function openListFromSourced(m, id){
   const qaPrice=document.getElementById('qa-price');
   if(qaPrice){
     if(i.estSalePrice!=null&&i.estSalePrice>0){ qaPrice.value=i.estSalePrice; updateBPFPreview(); }
-    qaPrice.focus();
   }
+  _focusQuickAddName();
 }
 
 // Module-level refs so partsHTML 'list-form' context can find the item
@@ -10346,16 +10351,16 @@ function openStockQuickAdd(accountId){
   _sqaSessionCount=0;
   const today=new Date().toISOString().split('T')[0];
   const html=`
+    <div class="fg">
+      <label for="sqa-title">Item name <span style="color:var(--text-secondary);font-weight:400;font-size:11px;">(optional)</span></label>
+      <input type="text" id="sqa-title" placeholder="e.g. Camera, Lego set" autocomplete="off">
+    </div>
     ${!_quickAddAccountId?'<label class="stock-purchase-choice"><input id="sqa-multiple" type="checkbox" onchange="_switchStockQuickAddToPurchase(this)"><span><strong>Multiple items in one purchase</strong><span class="fg-hint">Record one payment and allocate the cost across separate stock items.</span></span></label>':''}
     ${_quickAddAccountBanner(_quickAddAccountId)}
     ${_quickAddPartnerPickerHTML()}
     <div class="fg">
       <label>Date sourced</label>
       <input type="date" id="sqa-date" value="${today}">
-    </div>
-    <div class="fg">
-      <label>Title <span style="color:var(--text-secondary);font-weight:400;font-size:11px;">(optional)</span></label>
-      <input type="text" id="sqa-title" placeholder="e.g. Camera, Lego set" autocomplete="off">
     </div>
     ${_stockDetailsFieldsHTML('sqa')}
     <div class="cost-pair-row" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
@@ -10426,8 +10431,7 @@ function openStockQuickAdd(accountId){
     if(_ce){_ce.value='0';_ce.readOnly=true;_ce.title='Consignment stock uses £0 acquisition cost';}
     _sqaMarkConsignCost();
   }
-  const titleEl2=document.getElementById('sqa-title');
-  if(titleEl2)titleEl2.focus();
+  _focusQuickAddName();
 }
 
 function _sqaIsConsignment(){
@@ -10565,8 +10569,7 @@ async function submitStockQuickAdd(closeAfter){
     _afterContextQuickAddDone();
     return;
   }
-  const _titleEl=document.getElementById('sqa-title');
-  if(_titleEl){_titleEl.focus();try{_titleEl.setSelectionRange(0,0);}catch(e){}}
+  _focusQuickAddName();
   try{toast(_savedName+' saved','success');}catch(e){}
 }
 
@@ -10801,15 +10804,16 @@ function getNextGID(){
   return max+1;
 }
 
-function formHTML(){
+function formHTML(newItem=false){
   return`
+    <div class="fg">
+      <label for="qa-item">Item name</label>
+      <input type="text" id="qa-item" placeholder="e.g. Vintage watch">
+    </div>
+    ${newItem?_quickAddAccountBanner(_quickAddAccountId)+_quickAddPartnerPickerHTML():''}
     <div class="fg">
       <label>Date Listed</label>
       <input type="date" id="qa-date" value="${new Date().toISOString().split('T')[0]}">
-    </div>
-    <div class="fg">
-      <label>Item Name</label>
-      <input type="text" id="qa-item" placeholder="e.g. Vintage watch">
     </div>
     <div class="fg">
       <label>Listed on</label>
