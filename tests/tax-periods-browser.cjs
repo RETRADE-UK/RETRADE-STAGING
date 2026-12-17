@@ -1,6 +1,6 @@
 /* Period reports use the real app with synthetic records and all external requests blocked. */
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const {chromium}=require('playwright'),XLSX=require('../assets/vendor/sheetjs-0.20.3/xlsx.full.min.js');
+const {chromium,webkit}=require('playwright'),XLSX=require('../assets/vendor/sheetjs-0.20.3/xlsx.full.min.js');
 const {open,settled}=require('./startup-browser.cjs');
 
 async function chooseReportFormat(page,label,context,consoleErrors){
@@ -341,7 +341,8 @@ async function chooseMonth(page,value){
 
 (async()=>{
   if(process.env.RETRADE_CAPTURE)fs.mkdirSync(process.env.RETRADE_CAPTURE,{recursive:true});
-  const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_EXECUTABLE?{executablePath:process.env.CHROMIUM_EXECUTABLE}:{}),...(process.env.RETRADE_CAPTURE?{downloadsPath:process.env.RETRADE_CAPTURE}:{}),args:['--no-sandbox','--disable-dev-shm-usage']});
+  const safari=process.argv.includes('--webkit');
+  const browser=await (safari?webkit:chromium).launch({headless:true,...(!safari&&process.env.CHROMIUM_EXECUTABLE?{executablePath:process.env.CHROMIUM_EXECUTABLE}:{}),...(process.env.RETRADE_CAPTURE?{downloadsPath:process.env.RETRADE_CAPTURE}:{}),args:safari?[]:['--no-sandbox','--disable-dev-shm-usage']});
   try{
     for(const mobile of [false,true]){
       const {page,context,errors}=await open(browser,{signedIn:true,mobile,timezoneId:mobile?'America/Los_Angeles':'Europe/London'});await settled(page);await page.evaluate(()=>window.__rtEnsureView('tax'));
@@ -350,13 +351,16 @@ async function chooseMonth(page,value){
       await page.evaluate(()=>window.dispatchEvent(new Event('retrade:data-ready')));
       if(!mobile){await purchasePaymentCases(page);await listingFeeCases(page);await financialCases(page);}
       else await page.evaluate(()=>{DB={'MAY-26':[{id:'own',item:'Period test camera',state:'sold',dateSourced:'2026-05-10',dateListed:'2026-05-11',dateSold:'2026-05-20',salePrice:200,costPrice:80,postage:0,shippingCost:10,packagingCost:2,promoPercent:0,listingFee:0,salePlatform:'fb',parts:[],returnHistory:[],refreshHistory:[]}],trips:[],expenses:[{id:'e',date:'2026-05-31',category:'Other',amount:8}],cashLedger:[],_taxYear:2026,_taxMethod:'actual_manual',_motorMethod:'mileage'};_accounts=[];});
-      await page.evaluate(()=>{goToTab('tax');renderTax();setTaxWorkspaceView('reports');});
+      await page.evaluate(()=>goToTab('tax'));
+      await page.locator('#tax-report-panel-pnl').waitFor();
+      assert.deepEqual(await page.locator('[data-tax-report-tab]').allTextContents(),['Profit & Loss','HMRC','Universal Credit']);
+      assert.equal(await page.locator('[data-tax-report-tab][aria-selected=true]').getAttribute('data-tax-report-tab'),'pnl');
       await chooseMonth(page,'2024-02');
       assert.deepEqual(await page.evaluate(()=>[window._taxPeriodReports.hmrc.from,window._taxPeriodReports.hmrc.to]),['2024-02-01','2024-02-29']);
       await page.locator('#tax-report-next').click();assert.equal(await page.locator('#tax-report-month').inputValue(),'2024-03');
       await page.locator('#tax-report-previous').click();assert.equal(await page.locator('#tax-report-month').inputValue(),'2024-02');
       await chooseMonth(page,'2026-05');
-      assert(await page.locator('#tax-report-panel-uc').isVisible(),'Universal Credit opens first');
+      assert(await page.locator('#tax-report-panel-pnl').isVisible(),'Profit & Loss opens first and stays selected across date changes');
       await page.locator('#tax-report-tab-hmrc').click();
       assert(await page.locator('#tax-report-panel-hmrc').isVisible());
       assert(await page.locator('#tax-report-panel-uc').isHidden());
@@ -365,8 +369,11 @@ async function chooseMonth(page,value){
       await page.locator('#tax-hmrc-form-short').click();
       assert.equal(await page.locator('#tax-hmrc-form-short').getAttribute('aria-pressed'),'true');
       await page.locator('#tax-report-tab-hmrc').focus();await page.keyboard.press('ArrowRight');
-      assert(await page.locator('#tax-report-panel-pnl').isVisible(),'Keyboard selects the next report');
-      await page.locator('#tax-report-tab-uc').click();
+      assert(await page.locator('#tax-report-panel-uc').isVisible(),'Keyboard follows the visible order');
+      await page.keyboard.press('Home');
+      assert(await page.locator('#tax-report-panel-pnl').isVisible());
+      await page.keyboard.press('End');
+      assert(await page.locator('#tax-report-panel-uc').isVisible());
       await page.evaluate(()=>setTaxReportSelection('taxPaid',-1));
       assert(await page.locator('#tax-report-taxPaid').isVisible(),'An invalid deduction remains editable');
       assert.equal(await page.locator('#tax-report-taxPaid').inputValue(),'-1');
@@ -436,6 +443,12 @@ async function chooseMonth(page,value){
       assert(await packButton.isDisabled(),'Reversed range cannot download');
       await chooseMonth(page,'2026-05');assert.equal(await page.locator('#tax-assessment-confirmed').isChecked(),false,'Changing dates resets assessment confirmation');
       assert.equal(await page.evaluate(()=>window._taxPeriodReports.uc.taxPaid),0,'Changing dates resets period-specific paid amounts');
+      await page.evaluate(()=>{setTaxWorkspaceView('overview');goToTab('summary');});
+      await page.locator('#p-summary.on:not([aria-busy])').waitFor();
+      await page.evaluate(()=>goToTab('tax'));
+      await page.locator('#p-tax.on:not([aria-busy])').waitFor();
+      assert(await page.locator('#tax-report-panel-pnl').isVisible(),'Returning from another page resets both the section and the report');
+      assert.equal(await page.locator('#tax-report-month').inputValue(),'2026-05','The reporting dates are preserved');
       assert.deepEqual(errors,[]);await context.close();
       console.log('PASS period controls, report tabs, date validation, legacy exports and immutable snapshots',mobile?'mobile':'desktop');
     }

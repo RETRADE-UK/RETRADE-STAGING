@@ -1,9 +1,10 @@
 /* Tax regressions run the real application with isolated auth/data/network. */
 const assert=require('node:assert/strict'),fs=require('node:fs');
-const {chromium}=require('playwright');
+const {chromium,webkit}=require('playwright');
 const {open,settled}=require('./startup-browser.cjs');
 (async()=>{
- const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_EXECUTABLE?{executablePath:process.env.CHROMIUM_EXECUTABLE}:{}),args:['--no-sandbox','--disable-dev-shm-usage']});
+ const safari=process.argv.includes('--webkit');
+ const browser=await (safari?webkit:chromium).launch({headless:true,...(!safari&&process.env.CHROMIUM_EXECUTABLE?{executablePath:process.env.CHROMIUM_EXECUTABLE}:{}),args:safari?[]:['--no-sandbox','--disable-dev-shm-usage']});
  try{
   const {page,context,errors}=await open(browser,{signedIn:true,timezoneId:'Europe/London'});await settled(page);await page.evaluate(()=>window.__rtEnsureView('tax'));
   const results=await page.evaluate(()=>{

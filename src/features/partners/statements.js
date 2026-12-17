@@ -2,7 +2,7 @@
  * Clear account statements for non-accountants.
  *
  * - Opened from the top-right Statement button on a partner account.
- * - Periods: month, calendar year, or custom date range.
+ * - Paid on a single date, or a full statement by month, year or date range.
  * - Excel: Statement + Sold Items + Payments & Adjustments worksheets.
  * - CSV: the same information as readable sections in one file.
  *
@@ -309,44 +309,61 @@
     withExcel(() => _psWriteWorkbook(s));
   }
 
+  function _psUpdatePreview(){
+    var paid=_psState.mode==='paid',preview=document.getElementById('ps-preview'),empty=false;
+    if(!preview)return;
+    if(paid){
+      try{
+        var s=window.__rtPartnerPaidOn(_psState.accountId,document.getElementById('ps-paid-date').value);
+        var count=s.payments.length,items=s.payments.reduce(function(n,p){return n+p.allocations.length;},0);
+        empty=!count;
+        preview.textContent=count?_psFmt(s.paidInPeriod)+' paid · '+count+' payment'+(count===1?'':'s')+(items?' · '+items+' item'+(items===1?'':'s'):''):'No payments recorded on this date.';
+      }catch(err){empty=true;preview.textContent=err.message;}
+    }else preview.textContent='Includes sales, earnings, returns, payments and adjustments for the selected period.';
+    document.querySelectorAll('#ps-exports button').forEach(function(btn){btn.disabled=empty;});
+  }
+  var modes={paid:'Paid on',month:'Month',year:'Year',custom:'Custom'};
   function _psSetMode(mode){
-    if(['month','year','custom'].indexOf(mode)<0)return;_psState.mode=mode;
-    ['month','year','custom'].forEach(function(m){
+    if(!Object.hasOwn(modes,mode))return;
+    _psState.mode=mode;
+    Object.keys(modes).forEach(function(m){
       var b=document.getElementById('ps-mode-'+m),box=document.getElementById('ps-fields-'+m);
-      if(b){b.classList.toggle('btn-primary',m===mode);b.classList.toggle('btn-secondary',m!==mode);}
+      if(b){b.classList.toggle('btn-primary',m===mode);b.classList.toggle('btn-secondary',m!==mode);b.setAttribute('aria-pressed',String(m===mode));}
       if(box)box.style.display=m===mode?'':'none';
     });
+    _psUpdatePreview();
   }
 
   function openPartnerStatement(accountId){
-    var acct=_psAccount(accountId);if(!acct){try{toast('Partner not found','error');}catch(_){}return;}
-    _psState.accountId=acct.id;_psState.mode='month';
+    var acct=_psAccount(accountId);if(!acct){toast('Partner not found','error');return;}
+    _psState.accountId=acct.id;
     var now=new Date(),first=_psISO(new Date(now.getFullYear(),now.getMonth(),1)),today=_psISO(now),years=_psAvailableYears(acct);
     var yearOptions=years.map(function(y){return '<option value="'+y+'"'+(y===now.getFullYear()?' selected':'')+'>'+y+'</option>';}).join('');
-    var html=''
-      +'<div style="font-size:13px;color:var(--text-secondary);line-height:1.55;margin-bottom:14px;">Choose the period you want to explain to <strong style="color:var(--text);">'+_psEsc(acct.name)+'</strong>. The statement groups revenue, costs and who earned what, then lists every sale separately.</div>'
-      +'<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:14px;">'
-        +'<button type="button" id="ps-mode-month" class="btn btn-primary" onclick="_partnerStatementSetMode(\'month\')">Month</button>'
-        +'<button type="button" id="ps-mode-year" class="btn btn-secondary" onclick="_partnerStatementSetMode(\'year\')">Year</button>'
-        +'<button type="button" id="ps-mode-custom" class="btn btn-secondary" onclick="_partnerStatementSetMode(\'custom\')">Custom</button>'
-      +'</div>'
-      +'<div id="ps-fields-month" class="fg"><label>Month</label><input type="month" id="ps-month" value="'+_psCurrentMonth()+'"></div>'
-      +'<div id="ps-fields-year" class="fg" style="display:none;"><label>Year</label><select id="ps-year">'+yearOptions+'</select></div>'
-      +'<div id="ps-fields-custom" style="display:none;">'
-        +'<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">'
-          +'<div class="fg"><label>From</label><input type="date" id="ps-from" value="'+first+'"></div>'
-          +'<div class="fg"><label>To</label><input type="date" id="ps-to" value="'+today+'"></div>'
-        +'</div>'
-      +'</div>'
-      +'<div style="padding:11px 12px;margin:12px 0 14px;border:1px solid var(--border);border-radius:10px;background:var(--surface2);font-size:12px;line-height:1.5;color:var(--text-secondary);">'
-        +'<strong style="color:var(--text);">Easy to read:</strong> the first sheet shows totals for Revenue, Costs and Who earned what. Partner share is shown as both a percentage and a £ amount. Excel also includes separate <strong>Sold Items</strong> and <strong>Payments & Adjustments</strong> sheets.'
-      +'</div>'
-      +'<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">'
-        +'<button type="button" class="btn btn-primary" style="width:100%;" onclick="_partnerStatementExcel()">Generate Excel</button>'
-        +'<button type="button" class="btn btn-secondary" style="width:100%;" onclick="_partnerStatementCsv()">Generate CSV</button>'
+    var html='<h3 style="margin:0 0 14px">'+_psEsc(acct.name)+'</h3>'
+      +'<div role="group" aria-label="Statement period" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:14px;">'
+      +Object.keys(modes).map(function(m){
+        return '<button type="button" class="btn" id="ps-mode-'+m+'" style="padding-inline:3px;min-height:44px">'+modes[m]+'</button>';
+      }).join('')+'</div>'
+      +'<div id="ps-fields-paid" class="fg"><label for="ps-paid-date">Payment date</label><input type="date" id="ps-paid-date" value="'+today+'" max="'+today+'"></div>'
+      +'<div id="ps-fields-month" class="fg"><label for="ps-month">Month</label><input type="month" id="ps-month" value="'+_psCurrentMonth()+'"></div>'
+      +'<div id="ps-fields-year" class="fg"><label for="ps-year">Year</label><select id="ps-year">'+yearOptions+'</select></div>'
+      +'<div id="ps-fields-custom"><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;">'
+        +'<div class="fg"><label for="ps-from">From</label><input type="date" id="ps-from" value="'+first+'"></div>'
+        +'<div class="fg"><label for="ps-to">To</label><input type="date" id="ps-to" value="'+today+'"></div>'
+      +'</div></div>'
+      +'<p id="ps-preview" role="status" style="margin:12px 0 16px;line-height:1.5;color:var(--text-secondary)"></p>'
+      +'<div id="ps-exports" role="group" aria-label="Download statement" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;">'
+        +'<button type="button" class="btn btn-primary" id="ps-export-pdf" aria-label="Generate PDF">PDF</button>'
+        +'<button type="button" class="btn btn-secondary" id="ps-export-excel" aria-label="Generate Excel">Excel</button>'
+        +'<button type="button" class="btn btn-secondary" id="ps-export-csv" aria-label="Generate CSV">CSV</button>'
       +'</div>';
-    if(typeof openPanel==='function')openPanel('Partner statement',html);
-    else alert('Statement panel is unavailable.');
+    openPanel('Partner statement',html);
+    Object.keys(modes).forEach(function(m){document.getElementById('ps-mode-'+m).onclick=function(){_psSetMode(m);};});
+    document.getElementById('ps-paid-date').oninput=_psUpdatePreview;
+    document.getElementById('ps-export-pdf').onclick=window._partnerStatementPdf;
+    document.getElementById('ps-export-excel').onclick=window._partnerStatementExcel;
+    document.getElementById('ps-export-csv').onclick=window._partnerStatementCsv;
+    _psSetMode((acct.settlements||[]).some(function(tx){return tx&&tx.paid===true&&tx.date===today;})?'paid':'month');
   }
 
   window.openPartnerStatement=openPartnerStatement;

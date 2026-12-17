@@ -5393,6 +5393,20 @@ svg.rt-chart-draw .rt-chart-refund-event{
 .expense-amount-chip:hover,.expense-amount-chip.active{border-color:var(--accent);color:var(--text);background:var(--accent-dim);}
 .expense-amount-chip:active{transform:scale(.97);}
 
+/* Match dashboard and sales chart keys, tooltip dots and marks without
+   changing the status colours used by the surrounding stock controls. */
+html[data-theme="light"] body.rt:not([data-preview]) :is(#p-summary .summary-hero-chart,#p-summary .summary-chart-card,#p-monthly .monthly-profitability-card){
+  --state-listed:#c87f00;--profit:#07835e;--red:#ce4c54;
+}
+html[data-theme="dark"] body.rt:not([data-preview]) :is(#p-summary .summary-hero-chart,#p-summary .summary-chart-card,#p-monthly .monthly-profitability-card){
+  --state-listed:#f2b33d;--profit:#4bc89f;--red:#ff8588;
+}
+html[data-theme="light"] body.rt:not([data-preview]) :is(#p-summary,#p-monthly) .rt-chart-scrub-tip{background:var(--surface-1)}
+body.rt:not([data-preview]) #p-summary .rt-chart-primary-bar:not(.rt-chart-primary-bar--partial),
+body.rt:not([data-preview]) #p-summary .rt-chart-actual-overlay{fill-opacity:1}
+body.rt:not([data-preview]) #p-summary .rt-chart-forecast-shell{stroke-opacity:1!important}
+body.rt:not([data-preview]) #p-monthly .monthly-legend-refund-line{opacity:1}
+
 .legend-event-mark{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--red);flex:none;}
 .monthly-legend-refund-line{display:inline-block;width:12px;height:0;border-top:2px solid var(--red);border-radius:999px;opacity:.58;flex:none;}
 

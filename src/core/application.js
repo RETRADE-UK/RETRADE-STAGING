@@ -5139,6 +5139,7 @@ function _withRealLoadingSeed(renderFn){
 
 function showRealLayoutLoading(tab,msg){
   const safe=_activateBootPage(tab);
+  if(safe==='tax')_prepareTaxEntry();
   _realLayoutLoading=true;
   _realLayoutLoadingTab=safe;
   _realLayoutLoadingStartedAt=(window.performance&&performance.now)?performance.now():Date.now();
@@ -5754,6 +5755,16 @@ function _queueInteractionRender(fn){
   });
 }
 
+// The loading view, report tabs and keyboard navigation share the same order.
+const _taxReportTabs={pnl:'Profit & Loss',hmrc:'HMRC',uc:'Universal Credit'};
+const _taxReportKeys=Object.keys(_taxReportTabs);
+function _prepareTaxEntry(){
+  // Reset only at page entry. Date edits and refreshes keep the active sheet.
+  delete _scrollMap.tax;
+  setTaxWorkspaceView('reports');
+  window._rtSetTaxReportSheet?.(_taxReportKeys[0]);
+}
+
 // A navigation tap gets a paintable destination before deferred computation.
 // Reuse populated content for refreshes; only empty/new layouts need a skeleton.
 function _routeSkeletonMarkup(name,yearly){
@@ -5804,8 +5815,10 @@ function _routeSkeletonMarkup(name,yearly){
       body=body.slice(0,body.indexOf('<div class="tax-layout'))+overview+'<button disabled class="btn btn-primary tax-export-bottom">Download tax summary</button>';
     }
     if(view==='reports'){
-      const pendingStatement='<article class="tax-report-card tax-entry-card"><header><div><h2>Figures for your UC report</h2><p>Income and expenses for one assessment period.</p></div><span class="tax-report-badge">Check assessment dates</span></header><div class="tax-entry-layout"><div class="tax-entry-main">'+['Income to report','Business expenses','Business miles to enter'].map(function(label){return '<section class="tax-entry-section"><h3>'+label+'</h3>'+rows('tax-report-lines')+'</section>';}).join('')+'</div><aside class="tax-entry-calculation"><h3>Your calculation</h3>'+['Business income','Cash expenses','Calculated mileage allowance','Total business expenses'].map(function(label){return '<div class="tax-report-line"><span>'+label+'</span><strong>'+value+'</strong></div>';}).join('')+'<div class="tax-report-result"><span>Income after deductions</span><strong>'+value+'</strong></div></aside></div></article>';
-      body=segments(['Reports','Annual overview','Filing guide','Monthly breakdown'],'tax-view-switch')+'<div class="tax-layout tax-layout-reports"><div class="tax-main"><section><section class="tax-period-toolbar"><div class="tax-period-heading"><div><h2>Choose your dates</h2><p>Every sheet uses the same reporting period.</p></div><div class="tax-period-switch">'+button('Monthly')+button('Custom dates')+'</div></div><div class="tax-period-controls"><div class="tax-report-month-picker">'+button('←')+'<label>Calendar month<input type="month" disabled></label>'+button('→')+'</div><div class="tax-period-caption"><strong>'+foot+'</strong><span>Both dates are included</span></div></div></section><section class="tax-pack-download"><div><h2>One complete report pack</h2><p>UC, HMRC and Profit &amp; Loss, with the checks behind your figures.</p></div><button disabled class="btn btn-primary tax-report-download">Download report pack</button><small>Excel has separate sheets. PDF and CSV include the same sections.</small></section><div class="tax-report-tabs" role="tablist" aria-label="Report sheets">'+['Universal Credit','HMRC','Profit & loss'].map(function(label,index){return '<button disabled role="tab" aria-selected="'+(index===0)+'">'+label+'</button>';}).join('')+'</div>'+pendingStatement+'</section></div></div>';
+      const pendingStatement='<article class="tax-report-card tax-entry-card"><header><div><h2>Profit &amp; Loss</h2><p>'+foot+'</p></div><span class="tax-report-badge">Sales basis</span></header>'
+        +'<div class="tax-entry-layout"><div class="tax-entry-main"><section class="tax-entry-section"><h3>Trading statement</h3>'+rows('tax-report-lines')+'</section></div>'
+        +'<aside class="tax-entry-calculation"><h3>Net trading result</h3><div class="tax-report-result"><span>Net profit</span><strong>'+value+'</strong></div></aside></div></article>';
+      body=segments(['Reports','Annual overview','Filing guide','Monthly breakdown'],'tax-view-switch')+'<div class="tax-layout tax-layout-reports"><div class="tax-main"><section><section class="tax-period-toolbar"><div class="tax-period-heading"><div><h2>Choose your dates</h2><p>Every sheet uses the same reporting period.</p></div><div class="tax-period-switch">'+button('Monthly')+button('Custom dates')+'</div></div><div class="tax-period-controls"><div class="tax-report-month-picker">'+button('←')+'<label>Calendar month<input type="month" disabled></label>'+button('→')+'</div><div class="tax-period-caption"><strong>'+foot+'</strong><span>Both dates are included</span></div></div></section><section class="tax-pack-download"><div><h2>One complete report pack</h2><p>Profit &amp; Loss, HMRC and Universal Credit, with the checks behind your figures.</p></div><button disabled class="btn btn-primary tax-report-download">Download report pack</button><small>Excel has separate sheets. PDF and CSV include the same sections.</small></section><div class="tax-report-tabs" role="tablist" aria-label="Report sheets">'+Object.values(_taxReportTabs).map(function(label,index){return '<button disabled role="tab" aria-selected="'+(index===0)+'">'+label+'</button>';}).join('')+'</div>'+pendingStatement+'</section></div></div>';
     }
   }else if(name==='cash'){
     header=heading(button('Reconcile')+button('Add',true));
@@ -5949,6 +5962,7 @@ function goToTab(name,sourceEl,entryOptions){
   handleNavResize();
   _saveTabScroll();
   if(name==='monthly'&&!_monthOpenFromContext)delete _scrollMap.monthly;
+  if(name==='tax')_prepareTaxEntry();
   _saveUIState();
   window.scrollTo(0,0);
   if(typeof window._resetNavScrollState==='function')window._resetNavScrollState();
@@ -12485,6 +12499,8 @@ function _setupChartScrub(svgEl,ctx){
   const {W,pad,innerW,n,sx,sy,revData,profitData,labels}=ctx;
   const primaryColor=ctx.primaryColor||'var(--state-listed)';
   const secondaryColor=ctx.secondaryColor||'var(--profit)';
+  const signedBars=!!svgEl.closest('#p-summary')&&!!svgEl.querySelector('.rt-chart-profit-bar');
+  const profitColour=value=>signedBars&&value<0?'var(--red)':secondaryColor;
   const primaryLabel=ctx.primaryLabel||'Revenue';
   const secondaryLabel=ctx.secondaryLabel||'Gross Profit';
   const tertiaryData=Array.isArray(ctx.tertiaryData)?ctx.tertiaryData:null;
@@ -12544,7 +12560,7 @@ function _setupChartScrub(svgEl,ctx){
     const r=revData[idx]||0,p=profitData[idx]||0;
     if(r>0){sRev.setAttribute('cx',cx.toFixed(1));sRev.setAttribute('cy',sy(r).toFixed(1));sRev.style.display='';}
     else{sRev.style.display='none';}
-    if(p!==0){sProf.setAttribute('cx',cx.toFixed(1));sProf.setAttribute('cy',sy(p).toFixed(1));sProf.style.display='';}
+    if(p!==0){sProf.setAttribute('fill',profitColour(p));sProf.setAttribute('cx',cx.toFixed(1));sProf.setAttribute('cy',sy(p).toFixed(1));sProf.style.display='';}
     else{sProf.style.display='none';}
     const tv=tertiaryData?(tertiaryData[idx]||0):0;
     if(sTert){
@@ -12559,13 +12575,13 @@ function _setupChartScrub(svgEl,ctx){
     tip.innerHTML=
       '<div class="tip-period">'+esc(labels[idx])+(showForecast?' · Actual so far':'')+'</div>'
       +'<div class="tip-row"><span class="tip-dot" style="background:'+primaryColor+'"></span>'+primaryLabel+' <strong>'+fmtMoneyTip(actualR)+'</strong></div>'
-      +'<div class="tip-row"><span class="tip-dot" style="background:'+secondaryColor+'"></span>'+secondaryLabel+' <strong>'+fmtMoneyTip(actualP)+'</strong></div>'
+      +'<div class="tip-row"><span class="tip-dot" style="background:'+profitColour(actualP)+'"></span>'+secondaryLabel+' <strong>'+fmtMoneyTip(actualP)+'</strong></div>'
       +(extraTooltipData?'<div class="tip-row"><span class="tip-dot" style="background:'+extraTooltipColor+'"></span>'+extraTooltipLabel+' <strong>'+fmtMoneyTip(extraTooltipData[idx]||0)+'</strong></div>':'')
       +(tertiaryData&&tv!==0?'<div class="tip-row"><span class="tip-dot" style="background:'+tertiaryColor+'"></span>'+tertiaryLabel+(tertiaryCounts&&Number(tertiaryCounts[idx])>0?' ('+Number(tertiaryCounts[idx])+')':'')+' <strong>−'+fmtMoneyTip(tv)+'</strong></div>':'');
     if(showForecast){
       tip.innerHTML+='<div class="tip-forecast"><div class="tip-period">Forecast · month end</div>'
         +'<div class="tip-row"><span class="tip-dot tip-dot--forecast" style="color:'+primaryColor+'"></span><span>'+esc(primaryLabel)+'</span><strong>'+fmtMoneyTip(forecast.rev)+'</strong></div>'
-        +'<div class="tip-row"><span class="tip-dot tip-dot--forecast" style="color:'+secondaryColor+'"></span><span>'+esc(secondaryLabel)+'</span><strong>'+fmtMoneyTip(forecast.profit)+'</strong></div>'
+        +'<div class="tip-row"><span class="tip-dot tip-dot--forecast" style="color:'+profitColour(forecast.profit)+'"></span><span>'+esc(secondaryLabel)+'</span><strong>'+fmtMoneyTip(forecast.profit)+'</strong></div>'
         +(forecast.note?'<div class="tip-note">'+esc(forecast.note)+'</div>':'')+'</div>';
     }
     tip.style.display='block';

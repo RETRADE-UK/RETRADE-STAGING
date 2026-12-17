@@ -41,6 +41,7 @@
         '<button type="button" class="btn btn-primary" id="settlement-save-details">Save date &amp; note</button>'+
         '<p class="rt-transaction-help">To change the items or allocation amounts, open the partner account. A payment recorded in error can be reversed; its allocation will remain unpaid.</p>'+
         '<button type="button" class="btn btn-secondary'+(tx.paid?' danger':'')+'" id="settlement-paid-action">'+(tx.paid?'Reverse payment':'Mark paid')+'</button></div></details>'+
+      (tx.paid===true?'<button type="button" id="settlement-pdf" class="btn btn-primary" style="width:100%;margin-top:16px">Download payment PDF</button>':'')+
       '<div class="rt-transaction-actions"><button type="button" class="btn btn-secondary" id="settlement-view-account">Open partner account</button><button type="button" class="btn btn-secondary" onclick="closePanel()">Close</button></div>';
     openPanel('Payment details',html);
     document.querySelectorAll('#panel-content [data-settlement-item]').forEach(function(button){
@@ -53,6 +54,15 @@
         else openAccountItemPage(record.month,record.item.id,accountId);
       };
     });
+    var download=document.getElementById('settlement-pdf');
+    if(download)download.onclick=function(){
+      var current=acct(accountId);
+      if(!current||!(current.settlements||[]).some(function(t){return t&&String(t.id)===String(settlementId)&&t.paid===true;})){
+        toast('This payment has changed. Reopen the account.','error');return;
+      }
+      if(typeof window.generateRetradeSettlementSlip!=='function'){toast('Payment PDF is still loading. Please try again.');return;}
+      window.generateRetradeSettlementSlip(accountId,settlementId);
+    };
     document.getElementById('settlement-view-account').onclick=function(){closePanel();openAccountPage(accountId);};
     document.getElementById('settlement-paid-action').onclick=function(){if(tx.paid)_reverseSettlementPayment(accountId,settlementId);else _markSettlementPaid(accountId,settlementId);};
     var originalDate=tx.date,originalNote=tx.note;
