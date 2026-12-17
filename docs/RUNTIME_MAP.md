@@ -1,3 +1,25 @@
+## Dashboard layout and Add button, 17 December 2026
+
+The installed iPhone header and search share the top inset in
+`assets/styles/application.css`. In portrait, the 52px control row clears
+the status bar shading by up to 28px. The bottom bar reserves the native
+home indicator once. Zero-inset devices receive no extra space.
+
+`assets/styles/retrade/navigation.css` places Add over the central phone slot.
+Above 600px the app keeps a 50px circular button 28–36px from the corner
+and leaves room beside the final column. The button opens the existing
+page actions, including starting or resuming a sourcing run on Home.
+The navigation browser test covers device insets, keyboard dismissal and
+the switch between mobile and desktop.
+
+The signed-in dashboard uses the styles in `assets/styles/retrade/`.
+The scripts in `src/retrade/` render the existing summary and handle Add,
+metric detail and local thumbnail fallbacks. The site asset allowlist
+and script order are in `config/assets.js`. Bar and line views share
+the period data from core, the daily series from `motion.js` and the
+financial year projection from `polish.js`. The launch guard and the
+isolated staging project binding still run before core starts.
+
 # Account statements and report exports, 17 December 2026
 
 Both account navigation paths use `statement-action.js`. It loads the statement
@@ -20,7 +42,7 @@ module retry under /dashboard/, real file downloads and read-only exports.
 
 # Dashboard, Tax and payments, 17 December 2026
 
-Revenue uses amber in light mode and gold in dark mode. Positive profit
+Revenue uses deep indigo in light mode and periwinkle in dark mode. Positive profit
 uses green, with losses and refunds shown in coral. Theme changes apply to
 the chart, keys and forecast. Core resets Tax to Profit & Loss on entry.
 Changing dates or refreshing data keeps the chosen report open.

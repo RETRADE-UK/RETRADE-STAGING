@@ -170,6 +170,10 @@
       label:label
     };
   }
+  // Keep the month-end projection calculation shared with the standalone chart.
+  window.retradeMonthForecast=function(revenue,profit){
+    return buildForecast(revenue,profit,{partialLast:true,drawKey:'current_fy'});
+  };
   function installStyles(){
     var old=document.getElementById('rt-chart-polish-v1438');if(old)old.remove();
     if(document.getElementById('rt-chart-polish-v1439'))return;

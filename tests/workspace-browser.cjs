@@ -145,8 +145,8 @@ const {open,settled}=require('./startup-browser.cjs');
      assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),tab+' fits '+width);
      if(width<=390&&['summary','yearly','accounts'].includes(tab)){
       const geometry=await page.evaluate(()=>{
-       const p=document.querySelector('.page.on');const title=p.querySelector('.summary-title,.page-title');
-       const controls=p.querySelector('.summary-period-sel,.page-actions,.page-header>.btn');
+       const p=document.querySelector('.page.on');const title=p.querySelector('.rd-heading h1,.summary-title,.page-title');
+       const controls=p.querySelector('.rd-period,.summary-period-sel,.page-actions,.page-header>.btn');
        const r=document.createRange();r.selectNodeContents(title);const t=r.getBoundingClientRect(),c=controls.getBoundingClientRect();
        return {overlap:t.right>c.left+1,sameRow:t.top<c.bottom&&t.bottom>c.top};
       });

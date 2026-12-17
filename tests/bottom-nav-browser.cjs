@@ -1,4 +1,4 @@
-/* Isolated phone navigation with synthetic authentication and stock. */
+/* Isolated navigation with synthetic authentication and stock. */
 const assert = require('node:assert/strict');
 const {chromium, webkit} = require('playwright');
 const {open, settled} = require('./startup-browser.cjs');
@@ -9,25 +9,65 @@ async function check(browser) {
     await settled(page);
     const nav = page.locator('#bottom-nav');
     const more = nav.locator('#bnt-more');
-    const marker = nav.locator('.bnt-indicator');
-    const duration = () => marker.evaluate(el => getComputedStyle(el).transitionDuration);
+    const addButton = page.locator('#fab-dial .fab-main');
+    const plus = addButton.locator('.rt-action-plus');
+    const duration = () => plus.evaluate(el => parseFloat(getComputedStyle(el).transitionDuration));
     async function expectTab(tab, expanded = false) {
       const active = nav.locator('.bnt.on');
       assert.equal(await active.count(), 1);
       assert.equal(await active.evaluate(el => el.dataset.tab || el.id), tab);
       assert.equal(await more.getAttribute('aria-expanded'), String(expanded));
       assert.equal((await more.innerText()).trim(), expanded ? 'Close' : 'More');
-      // Compare centres after the marker travels, including the gap for Add.
-      await page.waitForFunction(() => {
-        const center = el => { const rect = el.getBoundingClientRect(); return rect.x + rect.width / 2; };
-        return Math.abs(center(document.querySelector('#bottom-nav .bnt.on')) -
-          center(document.querySelector('#bottom-nav .bnt-indicator'))) < 1;
-      });
+      // The new indicator belongs to the active button. It stays centred without
+      // sliding across Add or briefly highlighting two destinations.
+      const indicators = await nav.locator('.bnt').evaluateAll(buttons => buttons.flatMap(button => {
+        const style = getComputedStyle(button, '::after');
+        if (style.display === 'none' || style.backgroundColor === 'rgba(0, 0, 0, 0)' || style.position !== 'absolute') return [];
+        const center = parseFloat(style.left) + parseFloat(style.width) / 2 + new DOMMatrix(style.transform).m41;
+        return [{tab:button.dataset.tab || button.id, centred:Math.abs(center-button.clientWidth/2)<1,
+          height:parseFloat(style.height), colour:style.backgroundColor}];
+      }));
+      assert.deepEqual(indicators, [{tab, centred:true, height:2, colour:'rgb(242, 179, 61)'}]);
     }
+    await expectTab('summary');
+    assert.equal(await page.locator('#p-summary [onclick*="openStartRunModal"],#p-summary .rd-run').count(),0);
+    const circle = addButton.locator('.rt-add-circle');
+    for(const theme of ['light','dark']){
+      await page.evaluate(theme => _applyResolvedTheme(theme), theme);
+      await page.waitForFunction(() => getComputedStyle(document.querySelector('.rt-add-circle')).backgroundColor === 'rgb(242, 179, 61)');
+      assert.deepEqual(await circle.evaluate(el => {
+        const box=el.getBoundingClientRect();
+        return [box.width,box.height,getComputedStyle(el).borderRadius,getComputedStyle(el.querySelector('path')).fill];
+      }), [46,46,'50%','rgb(12, 18, 32)']);
+    }
+    const target = await addButton.boundingBox();
+    const bar = await nav.boundingBox();
+    assert(target.width >= 44 && target.height >= 44);
+    assert(target.y < bar.y && target.y + target.height < bar.y + bar.height);
+    assert(Math.abs(target.x + target.width/2 - (bar.x + bar.width/2)) < 1);
+    const caption = () => addButton.evaluate(el => getComputedStyle(el, '::before').content.replace(/["']/g, ''));
+    assert.equal(await caption(), 'Add');
+    assert((await duration()) > 0, 'The plus rotates when motion is enabled');
+    // The caption and the raised circle share the same button and focus target.
+    await addButton.tap({position:{x:target.width/2, y:target.height-7}});
+    assert.equal(await caption(), 'Close');
+    assert.equal(await addButton.getAttribute('aria-expanded'),'true');
+    assert.equal(await addButton.getAttribute('aria-label'),'Close menu');
+    assert.equal(await page.locator('#fab-option-sourcerun').innerText(),'Start sourcing run');
+    await addButton.tap({position:{x:target.width/2, y:7}});
+    assert.equal(await caption(), 'Add');
+    assert.equal(await addButton.getAttribute('aria-expanded'),'false');
+    assert(await page.locator('#fab-dial-options').evaluate(el => el.inert));
+    // A virtual click may open More without moving focus away from Add.
+    await addButton.tap();
+    await more.evaluate(button => button.click());
+    await expectTab('bnt-more', true);
+    assert.equal(await addButton.getAttribute('aria-expanded'), 'false');
+    assert(await page.locator('#fab-dial-options').evaluate(el => el.inert));
+    await more.tap();
     await nav.locator('[data-tab="stock"]').tap();
     await page.locator('#p-stock.on').waitFor();
     await expectTab('stock');
-    assert.equal(await duration(), '0.2s');
     await more.tap();
     await expectTab('bnt-more', true);
     assert.equal(await page.locator('#more-sheet [aria-current="page"]').count(), 0);
@@ -79,22 +119,83 @@ async function check(browser) {
     await page.reload({waitUntil:'domcontentloaded'});
     await settled(page);
     const installed = await measure();
-    assert.equal(installed.inset, ordinary.inset, 'No extra buffer above the system inset');
+    assert.equal(installed.inset, ordinary.inset, 'No extra space on a zero-inset device');
     assert.equal(installed.row, 52, 'Compact installed header');
     assert.equal(await page.locator('meta[name="apple-mobile-web-app-status-bar-style"]').getAttribute('content'), 'default');
-    await page.evaluate(() => document.documentElement.style.setProperty('--m-top-inset', '47px'));
-    await page.waitForFunction(() => document.getElementById('mobile-top-bar').offsetHeight === 99);
-    assert.deepEqual(await measure(), {inset:47, row:52, content:99, height:99, buttons:[true,true,true]});
+    await page.setViewportSize({width:402,height:874});
+    await page.evaluate(() => {
+      const style=document.documentElement.style;
+      style.setProperty('--m-device-top','62px');
+      style.setProperty('--m-device-bottom','34px');
+    });
+    await page.waitForFunction(() => document.getElementById('mobile-top-bar').offsetHeight === 142);
+    assert.deepEqual(await measure(), {inset:90, row:52, content:142, height:142, buttons:[true,true,true]});
+    const shieldTop=await header.locator('.mtb-brand svg').first().evaluate(svg=>svg.getBoundingClientRect().top);
+    assert(shieldTop>=98,'Installed logo clears the shaded iPhone edge');
+    assert.equal((await nav.boundingBox()).height,98,'Bottom bar keeps the 34px home-indicator inset once');
     await header.getByRole('button', {name:'Search items'}).tap();
     await page.locator('#nav-search-expand.open').waitFor({state:'visible'});
+    await page.waitForFunction(() => {
+      const r=document.getElementById('global-search-mobile').getBoundingClientRect();
+      return r.top>=98 && r.height>=44;
+    });
+    await page.evaluate(() => {
+      toggleNavSearch();
+      // Return from the simulated installed phone to a desktop browser.
+      const root=document.documentElement;
+      root.style.removeProperty('--m-device-top');
+      root.style.removeProperty('--m-device-bottom');
+      delete root.dataset.appleInstalled;
+    });
+    // Reduced motion must update the heading and figures with the background.
+    for(const theme of ['light','dark']){
+      const inks=await page.evaluate(theme=>{
+        _applyResolvedTheme(theme);
+        const colour=selector=>getComputedStyle(document.querySelector(selector)).color;
+        return ['.rd-dash','.rd-heading h1','.rd-kpi strong'].map(colour);
+      },theme);
+      assert.deepEqual(inks,Array(3).fill(theme==='light'?'rgb(26, 29, 36)':'rgb(246, 247, 250)'));
+    }
+    for (const [width,height] of [[601,700],[768,390],[1440,900]]) {
+      await page.setViewportSize({width,height});
+      await page.waitForFunction(w => innerWidth===w && document.querySelector('#bottom-nav').offsetHeight === 0, width);
+      await page.evaluate(async()=>{
+        await document.fonts.ready;
+        await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      });
+      const floating = await addButton.boundingBox();
+      assert.equal(await addButton.evaluate(el => !!el.closest('#nav,#side-nav')), false);
+      assert.equal(await page.locator('#fab-dial').evaluate(el => getComputedStyle(el).position),'fixed');
+      const right=width-floating.x-floating.width,bottom=height-floating.y-floating.height;
+      assert(right>=28 && right<=60 && bottom>=28 && bottom<=36,'Floating Add sits in from the corner');
+      assert(floating.width >= 44 && floating.width === floating.height);
+      // Below 701px .rd-grid uses display:contents, so measure its visible children.
+      const clearance=await page.evaluate(()=>{
+        const add=document.querySelector('#fab-dial .fab-main').getBoundingClientRect();
+        const cards=[...document.querySelectorAll('#p-summary .rd-grid > section')];
+        return add.left-Math.max(...cards.map(card=>card.getBoundingClientRect().right));
+      });
+      assert(Number.isFinite(clearance)&&clearance>=8, 'Dashboard clearance at '+width+'px was '+clearance+'px');
+      await addButton.tap();
+      const menu = await page.locator('#fab-dial-options').boundingBox();
+      const headerBottom = await page.locator('#nav').evaluate(el => el.getBoundingClientRect().bottom);
+      assert(menu.y >= headerBottom && menu.y + menu.height < floating.y);
+      await page.keyboard.press('Escape');
+      assert.equal(await addButton.getAttribute('aria-expanded'), 'false');
+      await addButton.focus();
+      await page.keyboard.press('Enter');
+      assert.equal(await addButton.getAttribute('aria-expanded'), 'true');
+      await page.keyboard.press('Tab');
+      assert.equal(await addButton.getAttribute('aria-expanded'), 'false');
+    }
     assert.deepEqual(errors, []);
     assert.deepEqual(missingAssets, []);
-    console.log('PASS single bottom navigation indicator', browser.browserType().name());
+    console.log('PASS navigation indicator and floating Add', browser.browserType().name());
   } finally { await context.close(); }
 }
 
 (async () => {
-  for (const engine of [chromium, webkit]) {
+  for (const engine of process.argv.includes('--webkit') ? [webkit] : [chromium, webkit]) {
     const browser = await engine.launch(engine === chromium && process.env.CHROMIUM_EXECUTABLE
       ? {executablePath:process.env.CHROMIUM_EXECUTABLE} : {});
     try { await check(browser); } finally { await browser.close(); }

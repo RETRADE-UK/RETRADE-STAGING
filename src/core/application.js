@@ -1443,6 +1443,8 @@ function toggleMoreSheet(){
   const isOpen=sheet._msOpen;
   if(!isOpen) closeAllDropdowns();
   if(isOpen){closeMoreSheet();return;}
+  closeFabDial();
+  if(document.getElementById('nav-search-expand')?.classList.contains('open'))toggleNavSearch();
   // Theme label lives in the settings pane — refresh handled by moreSheetShowSettings
   // Still refresh for legacy references
   const theme=document.documentElement.getAttribute('data-theme')||'light';
@@ -6784,6 +6786,8 @@ function toggleNavSearch(){
     const inp=document.getElementById('global-search-mobile');
     if(inp)inp.value='';
   } else {
+    closeFabDial();
+    if(document.getElementById('more-sheet')?._msOpen)closeMoreSheet();
     const inp=document.getElementById('global-search-mobile');
     if(inp){inp.value='';inp.focus();}
     expand.classList.add('open');
@@ -7219,7 +7223,7 @@ function _fabAccountContext(){
 function _fabOptionsForPage(pageId){
   const acct=_fabAccountContext();
   if(pageId==='p-item') return acct?['account-sourced','account-list']:_FAB_ALL_OPTIONS.slice();
-  if(pageId==='p-runs'&&_activeSourcingRun)return ['sourced','endrun'];
+  if(pageId==='p-runs'&&_activeSourcingRun)return ['sourced','sourcerun','endrun'];
   return (_FAB_PAGE_OPTIONS[pageId]||_FAB_ALL_OPTIONS).slice();
 }
 
@@ -7294,7 +7298,7 @@ function runFabOption(id){
   if(id==='sourced') return openStockQuickAdd();
   if(id==='account-list') return acct?openQuickAdd(acct.id):openQuickAdd();
   if(id==='account-sourced') return acct?openStockQuickAdd(acct.id):openStockQuickAdd();
-  if(id==='sourcerun') return openStartRunModal();
+  if(id==='sourcerun') return _activeSourcingRun?openActiveRunPage():openStartRunModal();
   if(id==='endrun') return endSourcingRun();
   if(id==='expense') return addExpense();
   if(id==='trip') return addTrip();
@@ -7303,42 +7307,35 @@ function runFabOption(id){
   console.warn('Unknown FAB action:', id);
 }
 
-// Build & inject option pills for the active page. Order in _FAB_PAGE_OPTIONS
-// is rendered top-down (top = most-used), so we reverse for DOM since the dial
-// is flex-column-bottom-aligned and the FAB sits at the bottom.
 function buildFabOptions(){
   const wrap=document.getElementById('fab-dial-options');
   if(!wrap)return;
   const activePage=(document.querySelector('.page.on')||{id:''}).id;
   if(_FAB_HIDDEN_PAGES.has(activePage)){ wrap.innerHTML=''; return; }
-  let ids=_fabOptionsForPage(activePage);
-  // Patch C: swap sourcerun↔endrun depending on whether a run is active
-  if(_activeSourcingRun){
-    ids=ids.map(function(id){return id==='sourcerun'?'endrun':id;});
-  }
-  // Horizontal row layout: render each option as an icon button with a short
-  // label beneath. --i drives the staggered reveal (see .fab-dial-item CSS).
-  // Short labels keep the row compact; full label stays as title/aria-label.
-  const SHORT={list:'List',sourced:'Stock','account-list':'List','account-sourced':'Stock',sourcerun:'Run',endrun:'End run',expense:'Expense',trip:'Trip',cash:'Money',account:'Partner'};
-  // Canonical left→right order, tuned for thumb reach from the centre FAB:
-  // most-used (List) sits centre, frequent actions (Stock, Run) to the right,
-  // occasional ones (Expense, Trip) to the left. Pages with fewer options keep
-  // this relative order. endrun shares Run's slot.
-  const DISPLAY_ORDER=['trip','expense','cash','list','account-list','sourced','account-sourced','account','sourcerun','endrun'];
-  const ordered=ids.slice().sort(function(a,b){
-    return DISPLAY_ORDER.indexOf(a)-DISPLAY_ORDER.indexOf(b);
-  });
-  wrap.innerHTML=ordered.map(function(id,idx){
+  const ids=_fabOptionsForPage(activePage);
+  // Compute the run summary only when its menu is requested.
+  const currentRun=_activeSourcingRun;
+  // One target per action, in the order defined for this page.
+  const labels={list:'List an item',sourced:'Add unlisted stock','account-list':'List for partner','account-sourced':'Add stock for partner'};
+  wrap.innerHTML=ids.map(function(id){
     const o=_FAB_OPTION_DEFS[id]; if(!o)return '';
-    return '<div class="fab-dial-item" style="--i:'+idx+'">'
-      +'<button class="fab-dial-btn '+o.cls+'" onclick="runFabOption(\''+id+'\')" title="'+o.title+'" aria-label="'+o.label+'">'+o.svg+'</button>'
-      +'<span class="fab-dial-label">'+(SHORT[id]||o.label)+'</span>'
-      +'</div>';
+    let label=labels[id]||o.label,title=o.title,detail='';
+    if(id==='sourcerun'&&currentRun){
+      const purchases=_runItems(currentRun.id);
+      const spent=purchases.reduce((total,item)=>total+(item.costPrice||0)+calcPartsCost(item),0);
+      label='Resume sourcing run';
+      title=label;
+      detail='<small>'+esc(currentRun.name)+'</small><small>'+purchases.length+' '+(purchases.length===1?'item':'items')+' · '+fmt(spent)+' spent</small>';
+    }
+    return `<button type="button" id="fab-option-${id}" class="fab-dial-btn ${o.cls}" onclick="runFabOption('${id}')" title="${esc(title)}">${o.svg}<span>${esc(label)}${detail}</span></button>`;
   }).join('');
 }
 
 function onFabClick(){
-  closeMoreSheet();
+  if(document.getElementById('nav-search-expand')?.classList.contains('open'))toggleNavSearch();
+  closeNavMore();
+  closeAllDropdowns();
+  closeSideNavSettings();
   const activePage=(document.querySelector('.page.on')||{id:''}).id;
   // Hidden-page guard: shouldn't happen (FAB is hidden on these pages by
   // refreshActivePage), but if it does, fall through to nothing.
@@ -7353,24 +7350,35 @@ function onFabClick(){
     runFabOption(ids[0]);
     return;
   }
-  // Multi-option: build options for current page, then toggle dial open.
-  buildFabOptions();
   const dial=document.getElementById('fab-dial');
   if(!dial)return;
   if(dial.classList.contains('open')){ closeFabDial(); }
   else {
+    buildFabOptions();
     dial.classList.add('open');
     document.getElementById('fab-dial-options').inert=false;
-    dial.querySelector('.fab-main').setAttribute('aria-expanded','true');
+    _updateAddControl(dial);
     const bd=document.getElementById('fab-backdrop');
     if(bd){ bd.style.display='block'; bd.style.pointerEvents='auto'; requestAnimationFrame(function(){ bd.style.opacity='1'; }); }
   }
+}
+function _updateAddControl(dial){
+  const button=dial?.querySelector('.fab-main');
+  if(!button)return;
+  const open=dial.classList.contains('open');
+  const page=document.querySelector('.page.on')?.id;
+  const action=getFabTapAction(page);
+  const label=open?'Close menu':action==='speed-dial'?'Add new':_FAB_OPTION_DEFS[action]?.label||'Add new';
+  button.title=label;
+  button.setAttribute('aria-label',label);
+  if(action==='speed-dial')button.setAttribute('aria-expanded',String(open));
+  else button.removeAttribute('aria-expanded');
 }
 function closeFabDial(){
   const dial=document.getElementById('fab-dial');
   if(dial){
     dial.classList.remove('open');
-    dial.querySelector('.fab-main').setAttribute('aria-expanded','false');
+    _updateAddControl(dial);
   }
   const options=document.getElementById('fab-dial-options');
   if(options)options.inert=true;
@@ -7403,6 +7411,7 @@ function _syncFabVisibility(){
   // One owner resets both visual and accessibility state on every route.
   const searchFab=document.getElementById('search-fab');
   [dial,searchFab].forEach(function(el){if(el){clearTimeout(el.__rtFabHideTimer);el.classList.remove('rt-fab-motion-hidden');}});
+  _updateAddControl(dial);
   const noContextActions=_fabOptionsForPage(activePage).length===0;
   const selecting=(activePage==='p-stock'&&STOCK_SELECTION_MODE)||(activePage==='p-monthly'&&SELECTION_MODE)||(activePage==='p-expenses'&&COST_SELECTION_MODE);
   const hidden=_FAB_HIDDEN_PAGES.has(activePage)||noContextActions||selecting;
@@ -7572,7 +7581,7 @@ function openActiveRunPageFromRuns(){
 
 function openActiveRunPage(){
   if(!_activeSourcingRun){
-    toast('No active run \u2014 start one from the FAB','error');
+    toast('Use the + button on Home to start a sourcing run.','error');
     goToTab('stock',document.querySelector('[data-tab="stock"]'),{stockState:'sourced'});
     return;
   }
@@ -7980,13 +7989,7 @@ function _refreshNav(){
   _refreshSideNavStockCount();
   // V2 nav chrome — mobile FAB pulse ring + slot label state, body-class driven
   document.body.classList.toggle('rt-run-active', !!_activeSourcingRun);
-  // Keep the FAB's accessible name aligned with the visible label
-  const _fm=document.querySelector('.fab-main');
-  if(_fm){
-    _fm.setAttribute('aria-label', _activeSourcingRun
-      ? 'Add item to current sourcing run'
-      : 'Add new item');
-  }
+  _updateAddControl(document.getElementById('fab-dial'));
 }
 
 // Drop 4 — Compute active-stock count (matches Stock page semantics:
@@ -11949,6 +11952,11 @@ function closeAllCategoriesModal(){
 // window.__chartClickHandlers array, dispatched through one delegated
 // listener on the <svg>. Chart.js CDN and _summaryChart global removed.
 // ============================================================================
+// Chart labels describe calendar dates, independent of the viewer's time zone.
+function _dashboardDayLabel(iso){
+  const month=MONTH_NAMES[MONTHS[Number(iso.slice(5,7))-1]];
+  return month?Number(iso.slice(8,10))+' '+month.slice(0,3):iso;
+}
 function renderSummaryChart(labels,revData,profitData,returnData,returnCounts,partialLast){
   const handlers=window.__chartClickHandlers||[];
   const n=labels.length;
@@ -12632,6 +12640,7 @@ function _setupChartScrub(svgEl,ctx){
 function renderSummary(){
   const el=document.getElementById('p-summary');
   if(!el) return;
+  el.querySelector('.rd-plot')?._stop?.();
   try{
     const stats=calcSummaryStats();
     const deltas=calcSummaryDeltas(stats);
@@ -12669,12 +12678,11 @@ function renderSummary(){
         <section class="card" aria-labelledby="onboarding-title" style="max-width:760px;margin:24px auto 0;padding:clamp(20px,5vw,34px);border:1px solid var(--border);background:var(--surface);box-shadow:0 10px 34px var(--shadow);">
           <div style="display:flex;align-items:flex-start;gap:14px;margin-bottom:22px">
             <div style="width:42px;height:42px;border-radius:12px;background:var(--accent-dim);color:var(--accent);display:flex;align-items:center;justify-content:center;flex-shrink:0">${icon('cat_other',20)}</div>
-            <div><h2 id="onboarding-title" style="font-size:clamp(20px,5vw,28px);line-height:1.1;letter-spacing:-.03em;margin:0 0 6px">Start your RETRADE workspace</h2><p style="margin:0;color:var(--text-secondary);font-size:13px;line-height:1.55">Add the stock you already own, record a live listing, or start a sourcing run. Home will build itself from your real numbers.</p></div>
+            <div><h2 id="onboarding-title" style="font-size:clamp(20px,5vw,28px);line-height:1.1;letter-spacing:-.03em;margin:0 0 6px">Start your RETRADE workspace</h2><p style="margin:0;color:var(--text-secondary);font-size:13px;line-height:1.55">Add your stock or record a listing to see your figures here. Use the gold + button for more actions.</p></div>
           </div>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px">
             <button class="btn btn-primary" onclick="openStockQuickAdd()" style="min-height:48px;justify-content:flex-start">${icon('add',16)} Add stock</button>
             <button class="btn btn-secondary" onclick="openQuickAdd()" style="min-height:48px;justify-content:flex-start">${icon('list',16)} List an item</button>
-            <button class="btn btn-secondary" onclick="openStartRunModal()" style="min-height:48px;justify-content:flex-start">${icon('trip',16)} Start sourcing run</button>
           </div>
           <div style="display:flex;gap:8px;align-items:flex-start;margin-top:18px;padding-top:16px;border-top:1px solid var(--border);color:var(--muted);font-size:11px;line-height:1.5"><span aria-hidden="true">·</span><span>No setup checklist to complete. RETRADE only asks for details when they affect your stock, profit or tax records.</span></div>
         </section>`;
@@ -12719,6 +12727,7 @@ function renderSummary(){
         return {
           id:ev.item.id,item:ev.item.item,month:ev.month,category:ev.item.category,
           saleNo:Math.max(1,Number(ev.sale)||1),saleDate:ev.saleDate||'',
+          amount:Number(b.salePrice)||0,sourceItem:ev.item,
           profit:Number(b.netProfit)||0,roi:ev.roi,margin:ev.margin,platform:b.platform||''
         };
       });
@@ -12728,9 +12737,6 @@ function renderSummary(){
     // however many exist.
     const top=sold.slice(0,6);
     const _topFlipsHidden=Math.max(0,sold.length-6);
-    const addDays=function(ds,n){const d=new Date(ds);d.setDate(d.getDate()+n);return d.toISOString().split('T')[0];}
-    const fmtShort=function(ds){const d=new Date(ds);return SUMMARY_PERIOD==='14d'?d.toLocaleDateString('en-GB',{day:'numeric',month:'short'}):(d.getMonth()+1)+'/'+d.getDate();}
-    const isDaily=SUMMARY_PERIOD==='7d';
     // v2.21.13 — the trend INCLUDES today again so it agrees with the KPI
     // totals (which count today); the current incomplete day/period is rendered
     // as a distinct "so far" point (dashed final segment + hollow dot + label)
@@ -12760,17 +12766,16 @@ function renderSummary(){
         chartClickHandlers.push(events.length===0?null:{fn:'showMonthSnapshot',args:[k]});
       });
     } else {
-      const buckets=[]; let cur=range.from;
-      const _summarySpanDays=Math.max(1,Math.round((Date.parse(range.to)-Date.parse(range.from))/86400000)+1);
-      if(_summarySpanDays<=14){
-        while(cur<=range.to){buckets.push({from:cur,to:cur,label:fmtShort(cur)});cur=addDays(cur,1);}
-      } else {
-        let bucketDays=_summarySpanDays<=65?7:(_summarySpanDays<=100?14:30);
-        while(cur<=range.to){
-          const end = addDays(cur,bucketDays-1)<=range.to ? addDays(cur,bucketDays-1) : range.to;
-          buckets.push({from:cur,to:end,label:fmtShort(cur)});
-          cur=addDays(cur,bucketDays);
-        }
+      // Advance whole ISO dates from a UTC anchor. Mutating local dates at
+      // midnight can repeat the same ISO day when the UK clocks go forward.
+      const buckets=[];
+      const start=Date.parse(range.from);
+      const span=(Date.parse(range.to)-start)/86400000+1;
+      const step=span<=14?1:span<=65?7:span<=100?14:30;
+      const dateAt=i=>new Date(start+i*86400000).toISOString().slice(0,10);
+      for(let i=0;i<span;i+=step){
+        const from=dateAt(i),to=dateAt(Math.min(i+step,span)-1);
+        buckets.push({from,to,label:_dashboardDayLabel(from)});
       }
       const chartEvents=_summaryRangeEvents;
       const bData=buckets.map(function(b){
@@ -12795,6 +12800,17 @@ function renderSummary(){
     }
     window.__chartClickHandlers=chartClickHandlers;
 
+    // Each layout shares the accounting engine, date buckets and drill-downs.
+    if(document.documentElement.dataset.home==='retrade' && window.renderRetradeHome){
+      window.__summaryByCat=stats.byCat||[];
+      window.renderRetradeHome(el,{
+        period:SUMMARY_PERIOD,periods,range,stats,deltas,grossStats,grossDeltas,sold,
+        activeStockCount,activeStockVal,listedInPeriod,sumAgeBuckets,
+        labels:chartLabels,revenue:chartRev,profit:chartProfit,refunds:chartReturns,actions:chartClickHandlers,
+        returnCounts:chartReturnCounts,partialLast:_chartPartialLast
+      });
+      return;
+    }
     const topRows=top.length ? top.map((i,idx)=>{
       const profitCol=(i.profit||0)>=0?'var(--green)':'var(--red)';
       const saleMeta='Sale '+i.saleNo+' · '+(i.saleDate||'')+(i.platform?' · '+esc(i.platform):'');
@@ -21205,6 +21221,9 @@ function closeNavMore(){
 function handleNavResize(){
   const w=window.innerWidth;
   const isMobile =w<=600;
+  if(!isMobile&&document.getElementById('nav-search-expand')?.classList.contains('open'))toggleNavSearch();
+  if(!isMobile&&document.getElementById('more-sheet')?._msOpen&&
+      document.getElementById('more-sheet-add-policy')?.style.display!=='block')closeMoreSheet();
   const isDesktop=w>=1000;
   const isTablet =!isMobile && !isDesktop;
   const nav    =document.getElementById('nav');

@@ -1,14 +1,19 @@
 /* Runtime asset contract. Ordered classic scripts: do not alphabetise.
  * Shared by the browser loader, service worker and validation tools. */
 globalThis.RT_ASSETS = Object.freeze({
-  "build": "20261217-account-reports-1-staging",
+  "build": "20261217-edge-2-staging",
   "environment": "staging",
   "entry": [
     "src/platform/local-recovery.js",
     "src/platform/workspace-cache.js",
     "src/domain/accounting-engine.js",
     "src/domain/report-engine.js",
-    "src/platform/view-loader.js"
+    "src/platform/view-loader.js",
+    "src/retrade/item-photo.js",
+    "src/retrade/quick-add.js",
+    "src/retrade/home.js",
+    "src/retrade/performance.js",
+    "src/retrade/dashboard.js"
   ],
   "core": "src/core/application.js",
   "launch": "src/platform/launch.js",
@@ -88,7 +93,12 @@ globalThis.RT_ASSETS = Object.freeze({
     "assets/styles/responsive.css",
     "assets/styles/workspaces.css",
     "assets/styles/monitors.css",
-    "assets/styles/brand.css"
+    "assets/styles/brand.css",
+    "assets/styles/retrade/home.css",
+    "assets/styles/retrade/navigation.css",
+    "assets/styles/retrade/item-photo.css",
+    "assets/styles/retrade/dashboard.css",
+    "assets/styles/retrade/studio.css"
   ],
   "reportLibraries": {
     "excel": "assets/vendor/sheetjs-0.20.3/xlsx.full.min.js",
@@ -114,7 +124,9 @@ globalThis.RT_ASSETS = Object.freeze({
     "assets/landing/open.js"
   ],
   "images": [
-    "assets/brand/pdf-logo-dark-v1.png"
+    "assets/brand/pdf-logo-dark-v1.png",
+    "assets/brand/products.webp",
+    "assets/brand/extras.webp"
   ],
   "icons": [
     "assets/icons/app-180.png",

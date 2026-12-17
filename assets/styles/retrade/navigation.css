@@ -1,0 +1,110 @@
+/* RETRADE navigation. Keep the existing safe area
+   and the five equal touch zones, including the in-flow slot for Add. */
+body.rt{
+  --rt-paper:var(--rd-panel);--rt-line:var(--rd-line);
+  --rt-hit:color-mix(in srgb,var(--rd-ink) 6%,var(--rd-panel))
+}
+body.rt #mobile-top-bar .mtb-search{
+  background:transparent;box-shadow:none;border:none;color:var(--rd-ink);
+  display:grid;place-items:center;width:44px;height:44px;padding:0;border-radius:50%
+}
+body.rt #mobile-top-bar .mtb-search svg{width:22px;height:22px}
+body.rt #bottom-nav .bnt{color:var(--rd-weak);font-size:.75rem;gap:4px;font-weight:500}
+body.rt #bottom-nav .bnt svg{width:22px;height:22px;transform:none;stroke-width:1.8}
+body.rt #bottom-nav .bnt.on,body.rt #bottom-nav .bnt.on svg{color:var(--rd-gold);font-weight:650}
+body.rt #bottom-nav .bnt-indicator{display:none!important}
+/* One floating action, above the bottom bar on phones and at the
+   lower-right edge of the workspace on larger screens. */
+body.rt{--add-size:50px;--add-offset:clamp(28px,2.5vw,36px)}
+body.rt #fab-dial.fab-dial{
+  position:fixed;width:var(--add-size);height:var(--add-size);
+  right:max(var(--add-offset),env(safe-area-inset-right,0px));
+  bottom:calc(var(--add-offset) + var(--rt-safe-bottom))
+}
+body.rt #fab-dial.fab-dial .fab-main{
+  width:100%!important;height:100%!important;min-width:0;padding:0;gap:4px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  border:0;border-radius:50%;background:transparent!important;box-shadow:none!important;
+  color:var(--on-brand)!important;touch-action:manipulation;transform:none!important
+}
+body.rt #fab-dial .rt-add-circle{
+  display:block;flex:none;width:var(--add-size);height:var(--add-size);border-radius:50%;
+  background:var(--brand-fill);box-shadow:0 4px 12px #07102128,0 1px 3px #07102113;
+  pointer-events:none;transition:background-color .14s ease,transform .14s ease
+}
+body.rt #fab-dial .rt-action-plus{transform-origin:center;transform-box:view-box;transition:transform .18s ease}
+body.rt #fab-dial.open .rt-action-plus{transform:rotate(45deg)}
+@media(hover:hover){
+  body.rt #fab-dial .fab-main:hover .rt-add-circle{background:var(--brand-hover);transform:translateY(-1px)}
+}
+body.rt #fab-dial .fab-main:active .rt-add-circle{background:var(--brand-press);transform:scale(.94)}
+.rt #fab-dial .fab-main::after{display:none}
+body.rt #fab-dial #fab-dial-options{
+  position:absolute;bottom:calc(100% + 13px);display:flex;flex-direction:column;align-items:stretch;
+  width:min(310px,calc(100vw - 32px));gap:0;padding:6px 18px;
+  background:var(--rt-paper);border:1px solid var(--rt-line);box-shadow:0 10px 36px #080e202b;
+  border-radius:12px;max-height:calc(100dvh - 106px - var(--rt-safe-bottom) - var(--rt-safe-top));overflow-y:auto;overscroll-behavior:contain
+}
+.rt #fab-dial #fab-dial-options .fab-dial-btn{
+  flex:none;justify-content:flex-start;gap:14px;min-height:50px;width:100%;height:auto;padding:10px 1px;
+  color:var(--text-primary);font:550 15.5px/1.3 var(--font-body);letter-spacing:-.015em;text-align:left;
+  background:none;border:0;border-radius:0;box-shadow:none;transform:none
+}
+.rt #fab-dial #fab-dial-options .fab-dial-btn+.fab-dial-btn{border-top:1px solid var(--rt-line)}
+.rt #fab-dial .fab-dial-btn svg{flex:none;color:var(--text-secondary)}
+@media(max-width:600px){
+  body.rt #fab-dial.fab-dial{
+    --add-size:46px;--add-offset:10px;
+    height:calc(var(--add-size) + 18px);left:calc(50% - var(--add-size)/2)!important;
+    bottom:calc(var(--rt-safe-bottom) + var(--add-offset))!important
+  }
+  body.rt #fab-dial.fab-dial .fab-main{border-radius:10px}
+  body.rt #fab-dial .fab-main:before{content:"Add";order:1;font:600 12px/14px var(--font-body);color:var(--rd-label)}
+  body.rt #fab-dial.open .fab-main:before{content:"Close"}
+  body.rt #fab-dial #fab-dial-options{bottom:calc(100% + 18px)}
+}
+@media(min-width:601px){
+  body.rt #fab-dial #fab-dial-options{right:0;left:auto;transform:none}
+}
+@media(min-width:601px) and (max-width:999px){
+  body.rt #fab-dial #fab-dial-options{max-height:calc(100dvh - 176px - var(--rt-safe-top) - var(--rt-safe-bottom))}
+}
+
+body.rt #fab-dial #fab-dial-options{
+  padding:8px;gap:0;border-radius:18px;box-shadow:0 14px 54px #0108162b,0 3px 10px #0207130a
+}
+body.rt #fab-dial #fab-dial-options .fab-dial-btn{
+  font:600 .9375rem/1.3 var(--font-body);border:0;gap:12px;padding:9px 12px;border-radius:11px;min-height:49px
+}
+body.rt #fab-dial #fab-dial-options .fab-dial-btn svg{color:var(--rd-gold);width:20px;height:20px}
+body.rt #fab-dial:not(.open) #fab-dial-options{visibility:hidden;pointer-events:none}
+body.rt #fab-dial.open #fab-dial-options{visibility:visible;pointer-events:auto}
+body.rt #fab-dial .fab-main{pointer-events:auto}
+body.rt #fab-dial #fab-dial-options .fab-dial-btn{opacity:1;pointer-events:auto;position:static}
+body.rt #fab-dial #fab-dial-options .fab-dial-btn:hover{background:var(--rt-hit)}
+body.rt #fab-dial :is(.fab-main,.fab-dial-btn):focus-visible{outline:2px solid var(--rd-ink);outline-offset:3px}
+body.rt #mobile-top-bar{background:var(--rd-bg);border-bottom:0;backdrop-filter:none;-webkit-backdrop-filter:none}
+@media(prefers-reduced-motion:reduce){body.rt #fab-dial,body.rt #fab-dial *{transition:none!important;animation:none!important}}
+html[data-theme] body.rt{
+  & #bottom-nav{background:var(--rd-panel);border-top-color:transparent;box-shadow:0 -4px 18px #0208160c;backdrop-filter:none;-webkit-backdrop-filter:none}
+  & #bottom-nav .bnt.on{background:none;position:relative}
+  & #bottom-nav .bnt.on:after{content:"";display:block;height:2px;width:26px;position:absolute;top:-1px;left:50%;transform:translateX(-50%) skew(-24deg);background:#f2b33d}
+  & #fab-dial .fab-main:focus-visible{outline-offset:3px;outline-color:var(--rd-ink)}
+  & #fab-dial #fab-dial-options .fab-dial-btn span{min-width:0}
+  & #fab-dial #fab-option-sourcerun small{
+    color:var(--rd-label);display:block;font-size:.85rem;letter-spacing:-.01em;font-weight:450;
+    margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap
+  }
+  &.rt-run-active #fab-dial:not(.open) .fab-main:after{
+    content:"";display:block;position:absolute;inset:0 0 auto auto;width:10px;height:10px;
+    margin:0;border:2px solid var(--rd-bg);background:var(--rd-gain);opacity:1;animation:none;border-radius:50%
+  }
+}
+@media(min-width:601px){
+  /* Keep rows clear of Add, including a scrollbar up to 16px wide. */
+  html[data-theme][data-home=retrade] body.rt #main-content > .page{
+    --outside:max(0px,(100% - 1500px)/2);
+    padding-right:max(clamp(22px,3vw,58px),var(--add-size) + max(var(--add-offset),env(safe-area-inset-right,0px)) + 24px - var(--outside))!important
+  }
+}
+body.rt #nav-search-expand #global-search-mobile{min-height:44px}

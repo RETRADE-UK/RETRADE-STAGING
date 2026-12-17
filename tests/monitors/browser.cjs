@@ -301,7 +301,9 @@ const checkBatches = require("./batch-browser.cjs");
       await dialog.waitFor({state:"detached"});
       assert.deepEqual(monitors.find(x=>x.id.startsWith('1111')).recipe.customModels,['vintage camera']);
       assert.deepEqual(monitors.find(x=>x.id.startsWith('1111')).recipe.models,['600D']);
-      const searchLink = new URL(await page.getByRole('link',{name:'Search Canon on Vinted ↗'}).first().getAttribute('href'));
+      // Both Canon searches can be present. Check the edited monitor regardless of card order.
+      const editedMonitor=page.locator('.monitor-card').filter({has:page.locator('[data-action="edit"][data-id="11111111-1111-4111-8111-111111111111"]')});
+      const searchLink = new URL(await editedMonitor.getByRole('link',{name:'Search Canon on Vinted ↗'}).getAttribute('href'));
       assert.equal(searchLink.searchParams.get('price_from'),'51.00');
       // Saved URLs are parsed on the server; category-only searches keep exact filters and price gaps.
       const countBeforeUrl=monitors.length;
