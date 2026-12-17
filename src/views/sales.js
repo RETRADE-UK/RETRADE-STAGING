@@ -11,6 +11,9 @@ window.__rtRegisterView("sales", {
   // sale-event attribution (dateSold / resaleDateSold), NOT by listing month.
   const stats=_performanceMonthStats(m);
   const events=getSaleEventsInMonth(m);
+  // The month picker already visits each cycle. Keep personal history in
+  // its own list so it can never be selected for a business payout or export.
+  const personal=[];
 
   // Counts for chips — sale events landing in this month.
   const cSold=events.filter(e=>!e.isReturnAdjustment).length;
@@ -82,7 +85,10 @@ window.__rtRegisterView("sales", {
               const fySet=new Set();
               const _pickerActivity=new Map();
               const _pickerSlot=function(k){
-                if(!_pickerActivity.has(k))_pickerActivity.set(k,{soldCount:0,eventCount:0});
+                if(!_pickerActivity.has(k)){
+                  _pickerActivity.set(k,{soldCount:0,eventCount:0,personalCount:0});
+                  fySet.add(keyYear(k)-(MONTHS.indexOf(keyCode(k))<3?1:0));
+                }
                 return _pickerActivity.get(k);
               };
               // One lightweight history pass: no fees, P&L, trip tiers or expense
@@ -92,13 +98,23 @@ window.__rtRegisterView("sales", {
                 if(mo>=0)fySet.add(mo>=3?yr:yr-1);
                 (DB[src]||[]).forEach(function(i){
                   if((i.item||'').trim().toUpperCase()==='MONTH END')return;
+                  const privateItem=_isPersonalSale(i);
                   _saleCycleNumbers(i).forEach(function(n){
                     const c=_saleCycleSnapshot(i,n),mk=c&&c.date?_monthKeyFromDate(c.date):null;
-                    if(!mk)return;const a=_pickerSlot(mk);a.soldCount++;a.eventCount++;
+                    if(!mk)return;
+                    const a=_pickerSlot(mk);
+                    if(privateItem){
+                      a.personalCount++;
+                      if(mk===m)personal.push({item:i,month:src,date:c.date,kind:'Sold',amount:c.price});
+                    }else{a.soldCount++;a.eventCount++;}
                   });
                   (i.returnHistory||[]).forEach(function(r){
                     const d=_returnEventDate(r),mk=d?_monthKeyFromDate(d):null;
-                    if(mk)_pickerSlot(mk).eventCount++;
+                    if(!mk)return;
+                    if(privateItem){
+                      _pickerSlot(mk).personalCount++;
+                      if(mk===m)personal.push({item:i,month:src,date:d,kind:'Refund',amount:-(Number(r.refundAmount)||0)});
+                    }else _pickerSlot(mk).eventCount++;
                   });
                 });
               });
@@ -109,21 +125,22 @@ window.__rtRegisterView("sales", {
                 const isCur=fy===curFY;
                 // Pre-filter the keys for this FY so we can skip empty FYs.
                 const visibleEntries=keys.map(k=>{
-                  const a=_pickerActivity.get(k)||{soldCount:0,eventCount:0};
+                  const a=_pickerActivity.get(k)||{soldCount:0,eventCount:0,personalCount:0};
                   const listedCount=(DB[k]||[]).filter(function(i){
-                    return (i.item||'').trim().toUpperCase()!=='MONTH END'&&!i.scrappedAt&&!i.isReturned&&!i.dateSold&&!i.resaleSalePrice;
+                    return (i.item||'').trim().toUpperCase()!=='MONTH END'&&!i.scrappedAt&&!i.isReturned&&!i.dateSold&&!i.resaleSalePrice&&!_isPersonalSale(i);
                   }).length;
                   const hasActivity=a.soldCount>0||listedCount>0||a.eventCount>0;
                   const isActiveSel=k===m;        // currently viewing this month
                   const isLiveMonth=k===liveMonthKey;
-                  if(!hasActivity&&!isActiveSel&&!isLiveMonth)return null;
-                  return {k,soldCount:a.soldCount,listedCount,hasActivity,isLiveMonth};
+                  if(!hasActivity&&!a.personalCount&&!isActiveSel&&!isLiveMonth)return null;
+                  return {k,soldCount:a.soldCount,personalCount:a.personalCount,listedCount,hasActivity,isLiveMonth};
                 }).filter(Boolean);
                 if(visibleEntries.length===0)return; // skip empty FYs
                 out+='<div class="month-picker-fy-header">FY '+_getFYLabelHTML(fy)+(isCur?' · Current':'')+'</div>';
-                visibleEntries.forEach(({k,soldCount,listedCount,hasActivity,isLiveMonth})=>{
+                visibleEntries.forEach(({k,soldCount,personalCount,listedCount,hasActivity,isLiveMonth})=>{
                   const sub=hasActivity
                     ?'<span class="month-picker-option-sub">'+soldCount+' sold · '+listedCount+' active</span>'
+                    :personalCount?'<span class="month-picker-option-sub">Personal only</span>'
                     :'<span class="month-picker-option-sub" style="opacity:0.4">'+(isLiveMonth?'this month':'no activity')+'</span>';
                   out+='<div class="month-picker-option'+(k===m?' active':'')+'" onclick="pickMonth(\''+k+'\')">'
                     +MONTH_NAMES[keyCode(k)]+sub+'</div>';
@@ -161,7 +178,17 @@ window.__rtRegisterView("sales", {
       </div>
     </div>
 
-    <div class="rt-list-controls">
+    ${personal.length&&!SELECTION_MODE?`
+      <details class="personal-sales"${cAll?'':' open'}>
+        <summary>Personal sales${personal.some(e=>e.kind==='Refund')?' and refunds':''} · ${personal.length}</summary>
+        <p>These sales and refunds are separate from business totals and reports.</p>
+        ${personal.sort((a,b)=>b.date.localeCompare(a.date)).map(e=>`
+          <button type="button" data-month="${esc(e.month)}" data-item-id="${esc(e.item.id)}" onclick="openItemPage(this.dataset.month,this.dataset.itemId,'p-monthly')">
+            <span>${esc(e.item.item||'Untitled')}<small>${e.kind} · ${esc(fmtDate(e.date.slice(0,10)))}</small></span>
+            <strong class="num">${fmt(e.amount)}</strong>
+          </button>`).join('')}
+      </details>`:''}
+    <div class="rt-list-controls"${personal.length&&!cAll&&!SELECTION_MODE?' hidden':''}>
     ${cAll>0?_inlistSearchHTML('month'): ''}
     <div class="filter-row" style="gap:8px;">
       <div class="filter-chips">
@@ -201,7 +228,7 @@ window.__rtRegisterView("sales", {
         ${SELECTION_MODE?_bulkSelectionToolbarHTML('month'):`<button class="select-toggle" ${visible.length?'':'disabled'} onclick="toggleSelectionMode()">Select</button>`}
       </div>
     </div>
-    ${cAll===0?`
+    ${personal.length&&!cAll?'':cAll===0?`
       <div class="empty-state">
         <div class="empty-state-icon"><svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg></div>
         <div class="empty-state-text">No sales in ${keyName(m)}</div>
@@ -264,7 +291,7 @@ window.__rtRegisterView("sales", {
     const yr=keyYear(mk),fy=mo>=3?yr:yr-1;
     if(fy<=currentFY)fySet.add(fy);
   });
-  (DB.expenses||[]).concat(DB.trips||[],allItems().map(function(i){return {date:i.scrappedAt};})).forEach(function(e){
+  (DB.expenses||[]).concat(DB.trips||[],_businessItems(allItems()).map(function(i){return {date:i.scrappedAt};})).forEach(function(e){
     const k=e.date&&_monthKeyFromDate(String(e.date).slice(0,10));if(!k)return;
     const year=keyYear(k)-(MONTHS.indexOf(keyCode(k))<3?1:0);if(year<=currentFY)fySet.add(year);
   });
@@ -320,7 +347,7 @@ window.__rtRegisterView("sales", {
         // but listedCount stays as listing-month inventory (kept in the bySale
         // helper for this exact use).
         const ms=monthStats(k);
-        const hasItems=(DB[k]||[]).length>0||ms.soldCount>0||ms.eventCount>0||ms.hasCosts;
+        const hasItems=(DB[k]||[]).some(i=>!_isPersonalSale(i))||ms.soldCount>0||ms.eventCount>0||ms.hasCosts;
         const hasActivity=ms.soldCount>0||ms.listedCount>0||ms.eventCount>0;
         const isCurrent=k===curMonthKey;
         // Truly empty: no items at all AND no sale events AND not current month

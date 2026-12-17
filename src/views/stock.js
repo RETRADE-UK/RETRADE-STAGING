@@ -22,6 +22,10 @@ window.__rtRegisterView("stock", {
   const _listedLots=_activeLotsNow.filter(function(l){return l.status==='listed';});
   const _buildingLots=_activeLotsNow.filter(function(l){return l.status==='building';});
   const allOnHand=[...allListed,...allStock,...allReturned];
+  // All physical items stay searchable and counted. Monetary totals use
+  // business stock only, including month headers and age filter breakdowns.
+  const businessListed=_businessItems(allListed),businessStock=_businessItems(allStock),businessReturned=_businessItems(allReturned);
+  const hasPersonal=businessListed.length+businessStock.length+businessReturned.length<allOnHand.length;
   const isAllView=STOCK_STATE_FILTER==='all';
   const isStockOnly=STOCK_STATE_FILTER==='sourced'; // UI label: Unlisted
   const isListedOnly=STOCK_STATE_FILTER==='listed';
@@ -151,11 +155,12 @@ window.__rtRegisterView("stock", {
     orderedKeys.forEach(k=>{
       const groupItems=items.filter(i=>i.month===k).sort(sortCmp);
       if(groupItems.length===0)return;
-      const groupValue=groupItems.reduce((s,i)=>s+(i.salePrice||0),0);
+      const businessGroup=_businessItems(groupItems);
+      const groupValue=businessGroup.reduce((s,i)=>s+(i.salePrice||0),0);
       // E3 — use calcEstProfit not calcGrossProfit so grouped stock totals
       // match the row-level "est. profit" semantics (lifetime-if-sold for
       // relisted items, ordinary gross for everything else).
-      const groupProfit=groupItems.reduce((s,i)=>s+(calcEstProfit(i)||0),0);
+      const groupProfit=businessGroup.reduce((s,i)=>s+(calcEstProfit(i)||0),0);
       const groupStale=groupItems.filter(i=>i.dateListed&&daysBetween(i.dateListed,today)>=90).length;
       const isCollapsed=STOCK_COLLAPSED.has(k);
       groupedHTML+='<div class="stock-group'+(isCollapsed?' collapsed':'')+'" id="stock-group-'+k+'" style="margin-bottom:18px;">'
@@ -179,20 +184,6 @@ window.__rtRegisterView("stock", {
     });
   }
 
-  // Avg listing age (listed items only — sourced items have no dateListed)
-  const _datedListedAgeEntities=_listedAgeEntities.filter(function(i){return !!i.dateListed;});
-  const avgListingAge=_datedListedAgeEntities.length?Math.round(_datedListedAgeEntities.reduce((s,i)=>s+daysBetween(i.dateListed,today),0)/_datedListedAgeEntities.length):0;
-  // Capital tied up in 90d+ listings, including listed Job Lots as one unit.
-  const capitalStale=_datedListedAgeEntities.filter(i=>daysBetween(i.dateListed,today)>=90).reduce((s,i)=>s+(i.salePrice||0),0);
-  // Avg days to list — rolling historical avg across items that have transitioned
-  const ttlValues=[];
-  allDBKeys().forEach(k=>(DB[k]||[]).forEach(i=>{
-    if((i.item||'').trim().toUpperCase()==='MONTH END')return;
-    if(i.state==='sourced')return;
-    const t=_timeToList(i);
-    if(t!==null) ttlValues.push(t);
-  }));
-  const avgDaysToList=ttlValues.length?Math.round(ttlValues.reduce((s,v)=>s+v,0)/ttlValues.length):null;
   // Longest sitting sourced item
   let longestSittingDays=null,longestSittingName='';
   _unlistedAgeEntities.forEach(i=>{
@@ -206,7 +197,7 @@ window.__rtRegisterView("stock", {
   _listedAgeEntities.forEach(i=>{
     if(!i.dateListed)return;
     const d=daysBetween(i.dateListed,today);
-    const v=i.salePrice||0;
+    const v=_isPersonalSale(i)?0:i.salePrice||0;
     if(d<=30){ageBuckets.fresh++;ageBucketsValue.fresh+=v;}
     else if(d<=60){ageBuckets.maturing++;ageBucketsValue.maturing+=v;}
     else if(d<90){ageBuckets.slow++;ageBucketsValue.slow+=v;}
@@ -217,30 +208,34 @@ window.__rtRegisterView("stock", {
   // Est. potential — sum of real net (est − fee − cost − parts − median fulfilment drag) for sourced items with an estimate
   let estPotential=0;
   let cWithEstimate=0;
-  allStock.forEach(function(i){ const _n=_estPotentialNet(i); if(_n!=null){estPotential+=_n;cWithEstimate++;} });
+  businessStock.forEach(function(i){ const _n=_estPotentialNet(i); if(_n!=null){estPotential+=_n;cWithEstimate++;} });
   _buildingLots.forEach(function(l){const _n=_jobLotEstimatedNetProfit(l);if(_n!=null){estPotential+=_n;cWithEstimate++;}});
 
-  // Value KPI: sourced items contribute cost; listed items contribute asking price
-  let totalValue=0;
-  pop.forEach(i=>{ if(i.state==='sourced'||i.isReturned)totalValue+=(i.costPrice||0); else totalValue+=(i.salePrice||0); }); // returned-and-back valued at COST (matches _cashStockTied)
-  const potentialProfit=pop.reduce((s,i)=>s+(calcEstProfit(i)||0),0);
-  const avgAsking=allListed.length?(allListed.reduce((s,i)=>s+(i.salePrice||0),0)/allListed.length):0;
-
   // v2.20.5 — companion numbers so each KPI card carries a second metric (cost / ROI / velocity)
-  const _capCost=function(i){return (Number(i.costPrice)||0)+(typeof calcPartsCost==='function'?(Number(calcPartsCost(i))||0):0);};
-  const listedCost=+(allListed.reduce(function(s,i){return s+_capCost(i);},0)+_listedLots.reduce(function(s,l){return s+_jobLotCost(l.id,false);},0)).toFixed(2);
-  const sourcedCost=+(allStock.reduce(function(s,i){return s+_capCost(i);},0)+_buildingLots.reduce(function(s,l){return s+_jobLotCost(l.id,false);},0)).toFixed(2);
-  const returnedCost=+allReturned.reduce(function(s,i){return s+_capCost(i);},0).toFixed(2);
-  const listedAsking=+(allListed.reduce(function(s,i){return s+(Number(i.salePrice)||0);},0)+_listedLots.reduce(function(s,l){return s+(Number(l.salePrice)||0);},0)).toFixed(2);
-  const listedPotentialProfit=+(allListed.reduce(function(s,i){return s+(calcEstProfit(i)||0);},0)+_listedLots.reduce(function(s,l){return s+(_jobLotEstimatedNetProfit(l)||0);},0)).toFixed(2);
+  const cashDay=_cashToday();
+  const _capCost=function(i,snapshot){
+    const parts=_cashPartsThrough(i,cashDay);
+    if(_alreadyOwned(i)||(!i.accountId&&_cashIsFuture(_itemPurchasePaymentDate(i).date,cashDay)))return parts;
+    // Keep the locked bundle cost basis, less parts due after today.
+    if(snapshot!=null&&snapshot!==''&&Number.isFinite(Number(snapshot)))return Number(snapshot)-calcPartsCost(i)+parts;
+    return (Number(i.costPrice)||0)+parts;
+  };
+  const _lotCapital=function(l){
+    return _jobLotMembers(l.id,false).reduce((sum,x)=>_isPersonalSale(x.item)?sum:sum+_capCost(x.item,x.membership.costBasisAtAdd),0);
+  };
+  const listedCost=+(businessListed.reduce(function(s,i){return s+_capCost(i);},0)+_listedLots.reduce(function(s,l){return s+_lotCapital(l);},0)).toFixed(2);
+  const sourcedCost=+(businessStock.reduce(function(s,i){return s+_capCost(i);},0)+_buildingLots.reduce(function(s,l){return s+_lotCapital(l);},0)).toFixed(2);
+  const returnedCost=+businessReturned.reduce(function(s,i){return s+_capCost(i);},0).toFixed(2);
+  const listedAsking=+(businessListed.reduce(function(s,i){return s+(Number(i.salePrice)||0);},0)+_listedLots.reduce(function(s,l){return s+(Number(l.salePrice)||0);},0)).toFixed(2);
+  const listedPotentialProfit=+(businessListed.reduce(function(s,i){return s+(calcEstProfit(i)||0);},0)+_listedLots.reduce(function(s,l){return s+(_jobLotEstimatedNetProfit(l)||0);},0)).toFixed(2);
   const allPotentialProfit=+(listedPotentialProfit+estPotential).toFixed(2);
   const listedMarkup=listedCost>0?Math.round((listedAsking/listedCost-1)*100):0;
   const listedROI=listedCost>0?Math.round(listedPotentialProfit/listedCost*100):null;
   const sourcedROI=sourcedCost>0?Math.round(estPotential/sourcedCost*100):null;
-  const _agedListed=allListed.filter(function(i){const d=i.dateListed;return d&&daysBetween(d,today)>=90;});
+  const _agedListed=businessListed.filter(function(i){const d=i.dateListed;return d&&daysBetween(d,today)>=90;});
   const _agedListedLots=_listedLots.filter(l=>l.dateListed&&daysBetween(l.dateListed,today)>=90);
-  const agedCost=+(_agedListed.reduce(function(s,i){return s+_capCost(i);},0)+_agedListedLots.reduce((sum,l)=>sum+_jobLotCost(l.id),0)).toFixed(2);
-  const agedCount=_agedListed.length+_agedListedLots.length;
+  const agedCost=+(_agedListed.reduce(function(s,i){return s+_capCost(i);},0)+_agedListedLots.reduce((sum,l)=>sum+_lotCapital(l),0)).toFixed(2);
+  const agedCount=ageBuckets.stale;
   let _stStats={}; try{ _stStats=calcYearlyStats('all')||{}; }catch(e){}
   const stSellThrough=(_stStats.sellThrough!=null)?Math.round(_stStats.sellThrough):null;
   const stAvgDays=(_stStats.avgDays!=null)?_stStats.avgDays:null;
@@ -271,7 +266,7 @@ window.__rtRegisterView("stock", {
   } else if(isListedOnly){
     kpis=[
       {cls:'b',label:'Capital in<br>listings', val:fmtK(listedCost), sub:fmtK(listedAsking)+' asking'+(listedMarkup>0?' · '+listedMarkup+'% markup':'')},
-      {cls:'g',label:'Estimated<br>profit',    val:fmtK(listedPotentialProfit), sub:listedROI!=null?listedROI+'% ROI if sold':'If every item sells'},
+      {cls:'g',label:'Estimated<br>profit',    val:fmtK(listedPotentialProfit), sub:listedROI!=null?listedROI+'% ROI if sold':'If all business stock sells'},
       {cls:'p',label:'Aged<br>capital',        val:agedCount>0?fmtK(agedCost):'£0', sub:agedCount>0?agedCount+' of '+cAllListed+' stale (90d+)':(cAllListed?'None stale — all moving':'—'), click:cStale>0?"openDashboardStock('stale')":''},
       {cls:'', label:'Sell-<br>through',       val:stSellThrough!=null?stSellThrough+'%':'—', sub:stAvgDays!=null?stAvgDays+'d avg to sell':'Listed that sold'}
     ];
@@ -279,9 +274,9 @@ window.__rtRegisterView("stock", {
     const totalCapital=listedCost+sourcedCost+returnedCost;
     const attentionCapital=sourcedCost+returnedCost+agedCost;
     kpis=[
-      {cls:'b',label:'Capital tied up',  val:fmtK(totalCapital), sub:'Purchase and parts costs across all stock'},
+      {cls:'b',label:'Capital tied up',  val:fmtK(totalCapital), sub:'Business purchases and parts on hand'},
       {cls:'g',label:'Potential profit', val:fmtK(allPotentialProfit), sub:'Listed + estimated unlisted · after partner shares'},
-      {cls:'', label:'Listed asking',    val:fmtK(listedAsking), sub:'Asking value currently on sale'},
+      {cls:'', label:'Listed asking',    val:fmtK(listedAsking), sub:'Asking value of listed business stock'},
       {cls:'p',label:'Needs attention',  val:fmtK(attentionCapital), sub:'Capital in unlisted, returned or 90d+ listings'}
     ];
   }
@@ -299,7 +294,7 @@ window.__rtRegisterView("stock", {
         <div style="min-width:0;flex:1;">
           ${_stockFromSummary?`<button class="btn btn-secondary" onclick="goToTab('summary',document.querySelector('[data-tab=\\'summary\\']'));_stockFromSummary=false;" style="margin-bottom:10px;font-size:13px">← Dashboard</button>`:''}
           <div class="page-title">Stock</div>
-          <div class="page-subtitle">Listed, unlisted and returned stock — everything physically on hand.</div>
+          <div class="page-subtitle">${hasPersonal?'Personal sales stay in the list. Money totals cover business stock only.':'Listed, unlisted and returned stock — everything physically on hand.'}</div>
         </div>
         <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
           <button class="btn btn-secondary" style="padding:7px 9px;font-size:12px;white-space:nowrap;" onclick="goToTab('scrapped',null)" title="Open archive">${icon('inbox',13)}<span class="btn-label-hide-xs"> Archive</span>${cAllRemoved?` <span style="font-size:10px;color:var(--muted)">${cAllRemoved}</span>`:''}</button>
@@ -340,7 +335,7 @@ window.__rtRegisterView("stock", {
         _unlistedAgeEntities.forEach(i=>{
           const b=_sourcedBucket(i);
           sCounts[b]++;
-          sCostVal[b]+=(i.costPrice||0);
+          if(!_isPersonalSale(i))sCostVal[b]+=(i.costPrice||0);
         });
         const tot=_unlistedAgeEntities.length||1;
         const barHTML=sBuckets.map(s=>{

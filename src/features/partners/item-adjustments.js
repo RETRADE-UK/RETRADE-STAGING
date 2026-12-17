@@ -218,7 +218,7 @@
       try{
         (typeof allDBKeys==='function'?allDBKeys():[]).forEach(function(m){
           (DB[m]||[]).forEach(function(i){
-            if(!i||(i.item||'').trim().toUpperCase()==='MONTH END')return;
+            if(!i||_isPersonalSale(i)||(i.item||'').trim().toUpperCase()==='MONTH END')return;
             var sourced=i.dateSourced||i.dateListed||null;
             (Array.isArray(i.parts)?i.parts:[]).forEach(function(p,idx){
               var cost=Number(p&&p.cost)||0;

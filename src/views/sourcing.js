@@ -10,12 +10,7 @@ window.__rtRegisterView("sourcing", {
     toast('No active run','error');
     return;
   }
-  const runItems=[];
-  allDBKeys().forEach(function(k){
-    (DB[k]||[]).forEach(function(i){
-      if(i.sourcingRunId===run.id) runItems.push(Object.assign({},i,{_month:k}));
-    });
-  });
+  const runItems=_runItems(run.id);
   runItems.sort(function(a,b){
     const da=a.dateSourced||'',db=b.dateSourced||'';
     if(da!==db) return da<db?1:-1;

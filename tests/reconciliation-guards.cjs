@@ -16,6 +16,8 @@ const c={console,JSON,Object,Array,Number,String,Date,DB:{'NOV-26':rows},_curren
   _findItemRecordById:id=>{const i=rows.find(i=>i.id===id);return i?{item:i,month:'NOV-26'}:null;},
   allDBKeys:()=>['NOV-26'],toast:message=>{c.lastToast=message;},saveDB:()=>{c.saves++;},saves:0};
 c.window=c;vm.createContext(c);
+const engine=fs.readFileSync(path.join(root,'src/domain/accounting-engine.js'),'utf8');
+vm.runInContext(engine.slice(engine.indexOf('function _itemFundingSource('),engine.indexOf('function _cashToday(')),c);
 if(source.includes('function _saleReconciliationReason('))vm.runInContext(take('_saleReconciliationReason'),c);
 vm.runInContext(take('_saleChangeReason')+'\n'+take('_stockPurchaseSplitAvailable'),c);
 vm.runInContext(source.slice(source.indexOf('function _saleReconcileToRow('),source.indexOf('\nasync function saveSaleReconciliationToSupabase(')),c);
@@ -61,6 +63,14 @@ function guardWithoutMutation(allocation,allowed){
   const beforeItems=JSON.stringify(c.DB);
   const start=source.indexOf('async function confirmLinkToSale('),end=source.indexOf('\n// Bulk platform change',start);
   assert(start>=0&&end>start);vm.runInContext(source.slice(start,end),c);
+  for(const row of [rows[0],rows[2]]){
+    row.refreshHistory.push({type:'acquisition_funding',source:'personal_sale',date:'2026-11-05'});
+    assert.equal(c.purchaseCanSplit(row),false);
+    await c.confirmLinkToSale('target');
+    assert.equal(c._saleReconciliations.length,0,'Neither side of a business order may be personal');
+    assert.match(c.lastToast,/personal/i);
+    row.refreshHistory.pop();
+  }
   await c.confirmLinkToSale('target');
   const produced=c._saleReconciliations[0];assert(Array.isArray(produced.resultingAllocation));
   assert.equal(produced.resultingAllocation[0].itemId,'target');assert.equal(produced.resultingOrderTotal,80);

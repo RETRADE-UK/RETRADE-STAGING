@@ -234,7 +234,7 @@
         var keys=typeof allDBKeys==='function'?allDBKeys():[];
         keys.forEach(function(k){
           (DB[k]||[]).forEach(function(i){
-            if(!i)return;
+            if(!i||_isPersonalSale(i))return;
             var manual=[];
             (i.refreshHistory||[]).forEach(function(e,idx){
               if(!e||e.type!=='relist'||e._fromReturn)return;

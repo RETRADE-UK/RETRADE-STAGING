@@ -4,6 +4,12 @@ const MONTH_NAMES={JAN:'January',FEB:'February',MAR:'March',APR:'April',MAY:'May
 // DB keys are now 'MMM-YY' e.g. 'APR-25', 'JAN-26'. These helpers keep all
 // lookups consistent and allow full Apr–Mar tax year grouping on Calendar.
 
+function _rtUKSaleDate(){
+  const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/London',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
+  const values=Object.fromEntries(parts.map(p=>[p.type,p.value]));
+  return values.year+'-'+values.month+'-'+values.day;
+}
+
 // Current FY start year (Apr-based UK tax year)
 function _currentFYStart(){
   const now=new Date(); const m=now.getMonth(); const y=now.getFullYear();
@@ -4035,6 +4041,7 @@ function undoActivity(logId){
   const before = log.before;
   const currentRec=(typeof _findItemRecordById==='function')?_findItemRecordById(log.itemId):null;
     const currentItem=currentRec&&currentRec.item;
+    if(currentItem&&_itemFundingSource(currentItem)!==_itemFundingSource(before)){toast('Stock type has changed. Review this item first.','err');return;}
     if(_itemHasGroupedSale(before)||_itemHasGroupedSale(currentItem)){toast('Grouped order — reverse from the order or item workflow','err');return;}
     if(typeof _activeJobLotMembership==='function'&&_activeJobLotMembership(log.itemId)){toast('Item is currently in a Job Lot','err');return;}
     const targetMonth = log.month || _findItemMonth(log.itemId) || allDBKeys().slice(-1)[0];
@@ -4081,6 +4088,7 @@ function _activityUndoState(r,latestActive){
   const rec=(typeof _findItemRecordById==='function')?_findItemRecordById(r.itemId):null;
   const cur=rec&&rec.item;
   const before=r.before||{};
+  if(cur&&_itemFundingSource(cur)!==_itemFundingSource(before))return {ok:false,reason:'Stock type has changed'};
   const grouped=!!(before.bundleId||before.resaleBundleId||(cur&&(cur.bundleId||cur.resaleBundleId)));
   if(grouped)return {ok:false,reason:'Grouped order — reverse from the order or item workflow'};
   try{if(cur&&typeof _activeJobLotMembership==='function'&&_activeJobLotMembership(cur.id))return {ok:false,reason:'Item is currently in a Job Lot'};}catch(e){}
@@ -5435,28 +5443,6 @@ function _setItemPurchaseCost(i,value){
   else i.costPrice=+Math.max(0,Number(value)||0).toFixed(2);
   if(i.accountId)_reconcileItemTermsPayment(i);
 }
-function _ipCostEditorHTML(m,i){
-  const a=(_accounts||[]).find(function(x){return x.id===i.accountId;});
-  const recorded=_ipHasRecordedPayment(i),hasPartner=!!i.accountId;
-  const agreed=_fixedAccountAmount(i),fixed=agreed!=null,share=hasPartner&&!fixed;
-  const percent=i.accountSplitPercent!=null?i.accountSplitPercent:(a&&a.defaultSplitPercent!=null?a.defaultSplitPercent:0);
-  let h='<section class="ip-cost-card" id="ip-costs"><div class="ip-card-heading"><h2>Cost &amp; profit</h2></div>'
-    +'<details class="ip-owner-details"><summary>'+esc(a?a.name:'Own stock')+' · change owner</summary><label class="ip-control" for="ip-partner">Stock owner / partner<select id="ip-partner" onchange="ipAssignAccount(\''+m+'\',\''+i.id+'\',this.value)"'+(recorded?' disabled':'')+'>'+_accountSelectOptionsHTML(i.accountId||null)+'</select></label></details>'
-    +'<form class="ip-cost-form" oninput="ipPreviewCosts(\''+m+'\',\''+i.id+'\')" onsubmit="return ipSaveCosts(event,\''+m+'\',\''+i.id+'\')">'
-    +'<label class="ip-control ip-item-cost" for="ip-buy-cost">Item cost (£)'
-    +'<input id="ip-buy-cost" type="number" inputmode="decimal" min="0" step="0.01" required oninput="ipSyncCostFields(\'cost\')" value="'+(fixed?agreed:share?0:(Number(i.costPrice)||0))+'"'+(share?' readonly':'')+' aria-describedby="ip-cost-help"></label>'
-    +'<p class="ip-form-note" id="ip-cost-help">'+(share?'Profit share uses £0 item cost. Set the partner percentage in the terms below.':hasPartner?'Linked to the fixed amount in this item’s terms. Counted once.':'Your purchase amount. Parts are shown separately in the breakdown.')+'</p>';
-  if(hasPartner){
-    h+='<fieldset class="ip-item-terms"><legend>Terms for this item</legend><p class="ip-form-note">Changes apply to this item only.</p>'
-      +'<label class="ip-control" for="ip-partner-method">Agreement<select id="ip-partner-method" onchange="ipCostMethodChanged()"><option value="percent"'+(!fixed?' selected':'')+'>Profit share</option><option value="fixed"'+(fixed?' selected':'')+'>Fixed cost</option></select></label>'
-      +'<label class="ip-control" id="ip-percent-wrap" for="ip-partner-percent"'+(fixed?' hidden':'')+'>Partner share (%)<input id="ip-partner-percent" type="number" inputmode="decimal" min="0" max="100" step="0.01" required value="'+percent+'"'+(fixed?' disabled':'')+'></label>'
-      +'<label class="ip-control" id="ip-fixed-wrap" for="ip-partner-fixed"'+(!fixed?' hidden':'')+'>Fixed amount (£)<input id="ip-partner-fixed" type="number" inputmode="decimal" min="0" step="0.01" required oninput="ipSyncCostFields(\'terms\')" value="'+(fixed?agreed:0)+'"'+(!fixed?' disabled':'')+'></label></fieldset>';
-  }
-  h+='<p class="ip-form-note" id="ip-cost-preview" aria-live="polite">Parts and selling costs are separate.</p>';
-  if(recorded)h+='<p class="ip-form-note">Recorded payment transactions stay unchanged. Manage payments in Accounts.</p>';
-  h+='<div class="ip-cost-footer"><span id="ip-cost-save-status" role="status"></span><button class="btn btn-primary" type="submit">Save costs &amp; terms</button></div></form></section>';
-  return h;
-}
 function ipSyncCostFields(source){
   const method=document.getElementById('ip-partner-method');if(!method)return;
   const buy=document.getElementById('ip-buy-cost'),terms=document.getElementById('ip-partner-fixed');
@@ -5504,6 +5490,18 @@ function ipPreviewCosts(m,id){
   if(costToken)costToken.textContent=fmt(total);
   document.getElementById('ip-cost-preview').textContent='Preview · total item / partner cost '+fmt(total)+' · your profit '+fmt(profit)+'. Save to apply.';
 }
+function _canSetPersonalSale(i){
+  return !!i&&!i.accountId&&!i.purchasePaidDate&&!i.purchaseGroupId&&!_ipHasRecordedPayment(i)
+    &&!_hasSettlementHistoryForItem(i.id)&&!_activeJobLotMembership(i.id)&&!_itemHasGroupedSale(i)
+    &&!_saleReconciliationReason(i.id)&&!(i.refreshHistory||[]).some(h=>h&&h.type==='verified_cash_events'&&h.status==='active');
+}
+function _storeStockType(i,source){
+  if(_itemFundingSource(i)===source)return true;
+  if(!['personal_sale','business','already_owned'].includes(source)||i.accountId||i.purchasePaidDate||i.purchaseGroupId||_ipHasRecordedPayment(i)
+      ||(source==='personal_sale'&&!_canSetPersonalSale(i)))return false;
+  i.refreshHistory=(i.refreshHistory||[]).concat({type:'acquisition_funding',date:_cashToday(),source:source});
+  return true;
+}
 function ipSaveCosts(event,m,id){
   event.preventDefault();
   const i=(DB[m]||[]).find(function(x){return x.id===id;});if(!i)return false;
@@ -5512,6 +5510,10 @@ function ipSaveCosts(event,m,id){
   if(method){
     const el=document.getElementById(method.value==='fixed'?'ip-partner-fixed':'ip-partner-percent');
     if(el.value===''||!el.checkValidity()){el.reportValidity();return false;}
+  }
+  const funding=document.getElementById('ip-acquisition');
+  if(funding&&!_storeStockType(i,funding.value)){
+    toast('Check linked purchases, orders and payments before changing the stock type.','error');return false;
   }
   _ipApplyCostDraft(i);
   if(i.accountId)_reconcileItemTermsPayment(i);
@@ -6345,7 +6347,9 @@ function markRelisted(m,id){
 function undoLastMaintenance(m,id){
   const i=(DB[m]||[]).find(x=>x.id===id);
   if(!i||!i.refreshHistory||!i.refreshHistory.length)return;
-  const removed=i.refreshHistory.pop();
+  const pos=i.refreshHistory.map(r=>r&&r.type).findLastIndex(t=>t==='refresh'||t==='relist');
+  if(pos<0)return;
+  const removed=i.refreshHistory.splice(pos,1)[0];
   if(removed.type==='relist'){
     // Re-point _lastRelistAt to the prior relist (if any), else clear it.
     const priorRelist=i.refreshHistory.slice().reverse().find(e=>e.type==='relist');
@@ -6399,7 +6403,7 @@ function _medianFulfilmentDrag(){
   const drags=[];
   allDBKeys().forEach(function(k){
     (DB[k]||[]).forEach(function(i){
-      if(!i.salePrice||i.salePrice<=0||i.state==='sourced')return;
+      if(_isPersonalSale(i)||!i.salePrice||i.salePrice<=0||i.state==='sourced')return;
       drags.push((i.shippingCost||0)+(i.packagingCost||0)-(i.postage||0));
     });
   });
@@ -6416,7 +6420,7 @@ function _avgPromoRate(){
   const rates=[];
   allDBKeys().forEach(function(k){
     (DB[k]||[]).forEach(function(i){
-      if(!i.salePrice||i.salePrice<=0||i.state==='sourced')return;
+      if(_isPersonalSale(i)||!i.salePrice||i.salePrice<=0||i.state==='sourced')return;
       rates.push(i.promoPercent||0);
     });
   });
@@ -6527,7 +6531,7 @@ function searchAllItems(q){
         (i.category||'').toLowerCase(),
         (i.gid||'').toLowerCase(),
         (i.source||'').toLowerCase(),
-        (i.notes||'').toLowerCase()
+        (i.notes||'').toLowerCase(),_isPersonalSale(i)?'personal sale':''
       ].join(' ');
       if(terms.every(t=>haystack.includes(t))){
         results.push({...i,month:k});
@@ -6813,7 +6817,7 @@ function renderSearchResults(q){
   if(!q){page.innerHTML='<div style="padding:40px;text-align:center;color:var(--muted)">No search query</div>';return;}
   const results=searchAllItems(q);
   const total=results.length;
-  const soldItems=results.filter(i=>(i.dateSold||i.resaleSalePrice)&&!i.isReturned);
+  const soldItems=_businessItems(results).filter(i=>(i.dateSold||i.resaleSalePrice)&&!i.isReturned);
   const totalRevenue=soldItems.reduce((s,i)=>s+calcItemRevenue(i),0);
   const totalProfit=soldItems.reduce((s,i)=>s+calcGrossProfit(i),0);
 
@@ -6826,7 +6830,7 @@ function renderSearchResults(q){
       <div class="item-main">
         <div class="item-header">
           <div class="item-name">${catGlyph} ${esc(i.item)}</div>
-          <div class="item-badge ${status}">${status}</div>
+          <div class="item-badge ${status}">${status}</div>${_personalLabel(i)}
           ${i.gid?`<div style="font-size:12px;color:var(--muted);font-family:monospace">${i.gid}</div>`:''}
         </div>
         <div class="item-meta">
@@ -7860,7 +7864,7 @@ function deleteRun(runId){
 // Called after any Quick Add (stock or list) to tag item to active run.
 // Also called in submitListFromSourced — preserves existing tag.
 function _autoTagToActiveRun(item){
-  if(_activeSourcingRun && !item.sourcingRunId){
+  if(_activeSourcingRun && !item.sourcingRunId&&!_isPersonalSale(item)){
     item.sourcingRunId=_activeSourcingRun.id;
   }
 }
@@ -7881,7 +7885,7 @@ function _runItems(runId){
   const items=[];
   allDBKeys().forEach(function(k){
     (DB[k]||[]).forEach(function(i){
-      if(i.sourcingRunId===runId) items.push(Object.assign({},i,{_month:k}));
+      if(i.sourcingRunId===runId&&!_isPersonalSale(i)) items.push(Object.assign({},i,{_month:k}));
     });
   });
   return items;
@@ -9436,7 +9440,7 @@ function openBulkAssignAccountModal(accountId){
     allDBKeys().forEach(function(k){
       (DB[k]||[]).forEach(function(i){
         if((i.item||'').trim().toUpperCase()==='MONTH END')return;
-        if(i.accountId===accountId)return; // already tagged — hide from picker
+        if(_isPersonalSale(i)||i.accountId===accountId)return; // already tagged — hide from picker
         all.push(Object.assign({},i,{_month:k}));
       });
     });
@@ -9529,7 +9533,7 @@ function openBulkAssignAccountModal(accountId){
     _baAcctSelected.forEach(function(id){
       let found=null;
       allDBKeys().forEach(function(k){const x=(DB[k]||[]).find(y=>y.id===id);if(x)found=x;});
-      if(!found)return;
+      if(!found||_isPersonalSale(found))return;
       found.accountId=accountId;
       // If the user never touched the field, _baAcctSplits[id] is undefined but
       // the input was visually pre-filled with the account default — honour that.
@@ -9605,7 +9609,7 @@ function openBulkAssignModal(runId){
     allDBKeys().forEach(function(k){
       (DB[k]||[]).forEach(function(i){
         if((i.item||'').trim().toUpperCase()==='MONTH END')return;
-        if(i.sourcingRunId===runId)return; // already in this run — hide from picker
+        if(_isPersonalSale(i)||i.sourcingRunId===runId)return; // already in this run — hide from picker
         // v2.19.26 — items tagged to a DIFFERENT run are hidden by default.
         // Adding one here doesn't copy it, it MOVES it: the other run silently
         // loses an item and its spend and profit both change. Opt in.
@@ -9937,7 +9941,13 @@ function _quickAddAccountBanner(accountId){
     +'<div style="font-size:11px;color:var(--text-secondary);margin-top:2px;text-transform:capitalize;">'+esc(type)+split+'</div>'+costNote+'</div></div>';
 }
 function _applyQuickAddAccount(item,accountId){
-  if(!item||!accountId)return item;
+  if(!item)return item;
+  if(!accountId){
+    const source=document.getElementById('qa-partner')?.value;
+    if(source==='personal_sale'||source==='already_owned')
+      item.refreshHistory=[{type:'acquisition_funding',source:source,date:_cashToday()}];
+    return item;
+  }
   _assignItemAccountCore(item,accountId);
   return item;
 }
@@ -9956,7 +9966,8 @@ function _accountTypeDisplay(a){
   if(t==='hybrid')return 'Hybrid'+(a.defaultSplitPercent!=null?' · '+a.defaultSplitPercent+'%':'');
   return 'Supplier';
 }
-function _accountSelectOptionsHTML(selectedId){
+function _accountSelectOptionsHTML(selectedId,item){
+  if(_isPersonalSale(item))return '<option value="">Personal sale</option>';
   let html='<option value="">Own stock — no partner</option>';
   _quickAddPartnerOptions().forEach(function(a){
     html+='<option value="'+esc(a.id)+'"'+(a.id===selectedId?' selected':'')+'>'+esc(a.name||'Partner')+' — '+esc(_accountTypeDisplay(a))+'</option>';
@@ -9964,7 +9975,7 @@ function _accountSelectOptionsHTML(selectedId){
   return html;
 }
 function _assignItemAccountCore(item,accountId){
-  if(!item)return {account:null,zeroed:false};
+  if(!item||_isPersonalSale(item))return {account:null,zeroed:false};
   const a=accountId?(_accounts||[]).find(function(x){return x.id===accountId;}):null;
   item.partnerAgreedAmount=null;item.arrangementModelOverride=null;
   if(!a){
@@ -9991,6 +10002,7 @@ function _accountPickerCostMode(accountId,costInputId,item){
 }
 function _saveExistingItemAccount(m,id,accountId,origin){
   const item=(DB[m]||[]).find(function(x){return x.id===id;});if(!item)return;
+  if(_isPersonalSale(item)){toast('Change the stock type before assigning a partner.','error');return;}
   const before=item.accountId||null;if(before===(accountId||null))return;
   if(_ipHasRecordedPayment(item)){toast('Review recorded partner payments in Partners before changing the account','err');return;}
   const result=_assignItemAccountCore(item,accountId||null);
@@ -10008,12 +10020,12 @@ function ipAssignAccount(m,id,accountId){_saveExistingItemAccount(m,id,accountId
 function panelAssignAccount(m,id,accountId){_saveExistingItemAccount(m,id,accountId,'panel');}
 function _quickAddPartnerPickerHTML(){
   if(_quickAddAccountId)return '';
-  const accts=_quickAddPartnerOptions();
-  return '<div class="fg"><label>Partner / Account <span style="color:var(--text-secondary);font-weight:400;font-size:11px;">(optional)</span></label>'
-    +'<select id="qa-partner" onchange="_quickAddPartnerPicked(this.value)">'+_accountSelectOptionsHTML(null)+'</select>'
-    +'<div id="qa-partner-note" class="fg-hint" style="font-size:11px;color:var(--text-secondary);margin-top:4px;">'
-      +(accts.length?'Leave as own stock, or assign it to a partner account now.':'No partner accounts yet — this item will be your own stock.')
-    +'</div></div>';
+  const accounts=_quickAddPartnerOptions().map(a=>'<option value="'+esc(a.id)+'">'+esc(a.name||'Partner')+' · '+esc(_accountTypeDisplay(a))+'</option>').join('');
+  return '<div class="fg"><label for="qa-partner">Stock type</label>'
+    +'<select id="qa-partner" aria-describedby="qa-partner-note" onchange="_quickAddPartnerPicked(this.value)">'
+    +'<option value="">Business purchase</option><option value="already_owned">Already owned</option><option value="personal_sale">Personal sale</option>'
+    +(accounts?'<optgroup label="Partner accounts">'+accounts+'</optgroup>':'')+'</select>'
+    +'<div id="qa-partner-note" class="fg-hint" aria-live="polite">Include the purchase and sale in business figures.</div></div>';
 }
 function _quickAddPartnerPicked(val){
   const a=val?(_accounts||[]).find(function(x){return x.id===val;}):null;
@@ -10022,7 +10034,9 @@ function _quickAddPartnerPicked(val){
   const note=document.getElementById('qa-partner-note');
   if(note){
     if(a)note.innerHTML='Assigning to <strong style="color:var(--text)">'+esc(a.name||'')+'</strong> · '+esc(_accountTypeDisplay(a))+(((a.accountType||'supplier')==='consignment')?' · cost set to £0':'');
-    else note.textContent='Own stock — no partner account attached.';
+    else note.textContent=val==='personal_sale'?'Track this item separately. Its costs, fees, proceeds and refunds stay out of business figures.'
+      :val==='already_owned'?'Keep the original price for item profit. Proceeds and fees still count towards the business.'
+      :'Include the purchase and sale in business figures.';
   }
 }
 
@@ -10542,6 +10556,8 @@ async function submitStockQuickAdd(closeAfter){
     const el=document.getElementById(id);
     if(el){el.value='';el.disabled=false;}
   });
+  const owner=document.getElementById('qa-partner');
+  if(owner&&!_quickAddAccountId&&owner.value){owner.value='';_quickAddPartnerPicked('');}
   _sqaMarkConsignCost();
   _sqaParts=[];
   const _pl=document.getElementById('sqa-parts-list');
@@ -11237,7 +11253,7 @@ function autoCategory(name){
 function showCategoryItems(cat,_fromBack){
   let items=[];
   allDBKeys().forEach(k=>{(DB[k]||[]).forEach(i=>{
-    if((i.item||'').trim().toUpperCase()==='MONTH END')return;
+    if(_isPersonalSale(i)||(i.item||'').trim().toUpperCase()==='MONTH END')return;
     if((i.category||'Other')===cat)items.push({...i,month:k});
   });});
   const sold=items.filter(i=>(i.dateSold||i.resaleSalePrice)&&!i.isReturned);
@@ -11327,7 +11343,7 @@ function _inSummaryPeriod(dateStr){
 function showROIItems(){
   let items=[];
   allDBKeys().forEach(k=>{(DB[k]||[]).forEach(i=>{
-    if((i.item||'').trim().toUpperCase()==='MONTH END')return;
+    if(_isPersonalSale(i)||(i.item||'').trim().toUpperCase()==='MONTH END')return;
     if((i.dateSold||i.resaleSalePrice)&&!i.isReturned){
       const saleDate=i.resaleSalePrice?i.resaleDateSold:i.dateSold;
       if(!_inSummaryPeriod(saleDate))return;
@@ -11362,7 +11378,7 @@ function showROIItems(){
 function showMarginItems(){
   let items=[];
   allDBKeys().forEach(k=>{(DB[k]||[]).forEach(i=>{
-    if((i.item||'').trim().toUpperCase()==='MONTH END')return;
+    if(_isPersonalSale(i)||(i.item||'').trim().toUpperCase()==='MONTH END')return;
     if((i.dateSold||i.resaleSalePrice)&&!i.isReturned){
       const saleDate=i.resaleSalePrice?i.resaleDateSold:i.dateSold;
       if(!_inSummaryPeriod(saleDate))return;
@@ -11396,7 +11412,7 @@ function showListedInPeriodItems(){
   const range=_periodDateRange(SUMMARY_PERIOD);
   let items=[];
   allDBKeys().forEach(k=>{(DB[k]||[]).forEach(i=>{
-    if((i.item||'').trim().toUpperCase()==='MONTH END')return;
+    if(_isPersonalSale(i)||(i.item||'').trim().toUpperCase()==='MONTH END')return;
     if(i.dateListed&&i.dateListed>=range.from&&i.dateListed<=range.to)
       items.push({...i,month:k});
   });});
@@ -11585,7 +11601,7 @@ function showFilteredItems(filter){
     });
   }else{
     allDBKeys().forEach(function(k){(DB[k]||[]).forEach(function(i){
-      if((i.item||'').trim().toUpperCase()==='MONTH END')return;
+      if(_isPersonalSale(i)||(i.item||'').trim().toUpperCase()==='MONTH END')return;
       const onHand=!i.scrappedAt&&(i.isReturned||(!i.dateSold&&!i.resaleSalePrice));
       if(filter==='unrealised'&&onHand&&!i.isReturned)items.push(Object.assign({},i,{month:k}));
       else if(filter==='sourced'&&onHand&&!i.isReturned)items.push(Object.assign({},i,{month:k}));
@@ -11749,7 +11765,7 @@ function showSellThroughBreakdown(){
   const sales=_snapshotSoldItems();
   const active=[];
   allDBKeys().forEach(function(k){(DB[k]||[]).forEach(function(i){
-    if((i.item||'').trim().toUpperCase()==='MONTH END'||i.scrappedAt||i.isReturned||i.dateSold||i.resaleSalePrice)return;
+    if(_isPersonalSale(i)||(i.item||'').trim().toUpperCase()==='MONTH END'||i.scrappedAt||i.isReturned||i.dateSold||i.resaleSalePrice)return;
     const listed=i._lastRelistAt||i.dateListed;if(!listed||!inRange(listed))return;
     active.push(Object.assign({},i,{month:k,_listedDate:listed,_daysActive:daysBetween(listed,today)}));
   });});
@@ -12641,7 +12657,7 @@ function renderSummary(){
     const deltas=calcSummaryDeltas(stats);
     const grossStats=calcSummaryGrossStats();
     const grossDeltas=calcSummaryGrossDeltas(grossStats);
-    const _summaryItems=allItems();
+    const inventory=allItems(),_summaryItems=_businessItems(inventory);
     // Delta chip: green ▲ when good, red ▼ when bad. `invert` flips good/bad for
     // metrics where lower is better (refund rate). `pp` formats as points (margin,
     // refund) vs % (revenue, profit, sold). Returns '' when no baseline.
@@ -12664,7 +12680,7 @@ function renderSummary(){
     ];
     // Empty-account onboarding belongs on Home rather than in a blocking wizard.
     // It vanishes automatically as soon as the user creates operational data.
-    const _isFirstRunEmpty=_summaryItems.length===0&&(DB.expenses||[]).length===0&&(DB.trips||[]).length===0&&(_sourcingRuns||[]).length===0;
+    const _isFirstRunEmpty=inventory.length===0&&(DB.expenses||[]).length===0&&(DB.trips||[]).length===0&&(_sourcingRuns||[]).length===0;
     if(_isFirstRunEmpty){
       el.innerHTML=`
         <div class="summary-header">
@@ -13052,7 +13068,7 @@ function showMonthSnapshot(monthKey){
   const events=getSaleEventsInMonth(monthKey);
   const sold=events.filter(function(e){return !e.isReturnAdjustment;});
   const returned=events.filter(function(e){return e.isReturnAdjustment;});
-  const listed=(DB[monthKey]||[]).filter(function(i){return (i.item||'').trim().toUpperCase()!=='MONTH END'&&!i.dateSold&&!i.isReturned&&!i.resaleSalePrice&&!i.scrappedAt;});
+  const listed=_businessItems(DB[monthKey]).filter(function(i){return (i.item||'').trim().toUpperCase()!=='MONTH END'&&!i.dateSold&&!i.isReturned&&!i.resaleSalePrice&&!i.scrappedAt;});
   const stockValue=listed.reduce(function(sum,i){return sum+(Number(i.salePrice)||0);},0);
   const saleRevenue=+sold.reduce(function(sum,e){const b=_saleBreakdown(e);return sum+(Number(b.salePrice)||0)+(Number(b.postage)||0);},0).toFixed(2);
   const saleProfit=+sold.reduce(function(sum,e){return sum+(Number(_saleBreakdown(e).netProfit)||0);},0).toFixed(2);
@@ -13428,7 +13444,7 @@ function _performanceFYMonths(fy,ctx){
     (Array.isArray(t.expenses)?t.expenses:[]).forEach(function(e){cost(t.date,'tripsCost',e);});
   });
   (p.expenses.expenses||[]).forEach(function(e){cost(e.date,'expensesCost',e);});
-  allItems().forEach(function(i){
+  _businessItems(allItems()).forEach(function(i){
     if(!i||!i.scrappedAt)return;
     const loss=typeof _cashRemovedItemNet==='function'?_cashRemovedItemNet(i):Math.max(0,(Number(i.costPrice)||0)+calcPartsCost(i)-(Number(i.supplierRefund)||0));
     if(loss>0)add(i.scrappedAt,'archiveLoss',loss);
@@ -13848,7 +13864,7 @@ function renderItemRow(m,i){
           photoHTML+
           '<div class="item-row-body">'+
             '<div class="item-row-name">'+esc(i.item||'Untitled stock item')+'</div>'+
-            '<div class="item-row-meta">'+
+            '<div class="item-row-meta">'+_personalLabel(i)+
               '<span class="item-badge sourced">UNLISTED</span>'+
               (stockMetaStr?'<span class="item-row-meta-sep">\u00b7</span><span>'+stockMetaStr+'</span>':'')+
               _stockHint+
@@ -13985,7 +14001,7 @@ function renderItemRow(m,i){
         leftSlot+
         '<div class="item-row-body">'+
           '<div class="item-row-name">'+esc(i.item)+'</div>'+
-          '<div class="item-row-meta">'+
+          '<div class="item-row-meta">'+_personalLabel(i)+
             (i.state==='sourced'?'<span class="item-badge sourced">UNLISTED</span>':'<span class="item-badge '+badgeClass+'">'+badgeLabel+'</span>')+
             platBadgeHTML(i)+
             _bundleChip+
@@ -14057,7 +14073,7 @@ function openItemDetail(m,id,noHistory){
       </div>
       <div class="fg" style="margin-bottom:14px">
         <label style="margin-bottom:4px">Partner / Account</label>
-        <select onchange="panelAssignAccount('${m}','${id}',this.value)">${_accountSelectOptionsHTML(i.accountId||null)}</select>
+        <select onchange="panelAssignAccount('${m}','${id}',this.value)">${_accountSelectOptionsHTML(i.accountId||null,i)}</select>
       </div>
       ${i.notes?`<div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:14px;font-size:13px;color:var(--text);line-height:1.5;white-space:pre-wrap">${esc(i.notes)}</div>`:''}
       <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:14px">
@@ -14168,7 +14184,7 @@ function openItemDetail(m,id,noHistory){
         </div>
         <div class="fg" style="margin-bottom:0">
           <label style="margin-bottom:4px">Partner / Account</label>
-          <select onchange="panelAssignAccount('${m}','${id}',this.value)">${_accountSelectOptionsHTML(i.accountId||null)}</select>
+          <select onchange="panelAssignAccount('${m}','${id}',this.value)">${_accountSelectOptionsHTML(i.accountId||null,i)}</select>
         </div>
       </div>
       <div style="font-size:11px;color:var(--muted);margin-top:6px;text-align:right">Auto-saves on change</div>
@@ -14246,6 +14262,7 @@ function _saleChangeReason(ev,action,allowedBundle){
   if(!ev||ev.isReturnAdjustment)return 'Refunds and returns must be reviewed on the item page.';
   const rec=_findItemRecordById(ev.item.id),i=rec&&rec.item,n=Number(ev.sale)||1;
   if(!i)return 'The item is no longer available.';
+  if(action!=='undo'&&_isPersonalSale(i))return 'Personal items cannot be joined to a business order.';
   const cycle=_saleCycleSnapshot(i,n);
   if(_activeJobLotMembership(i.id)||(action==='undo'?_itemHasGroupedSale(i):cycle&&cycle.bundleId&&cycle.bundleId!==allowedBundle))return 'Manage grouped sales from their order page.';
   if(action!=='undo'&&(i.refreshHistory||[]).some(h=>Number(h.saleNo||1)===n&&(h.type==='verified_sale_fees'||(h.type==='verified_cash_events'&&h.mode==='replace'&&h.status==='active'))))return 'This sale is linked to a verified marketplace statement.';
@@ -14658,9 +14675,10 @@ function _stockPurchaseSplitAvailable(item){
 }
 function _stockSelectionCapabilities(){
   const rows=[...STOCK_SELECTED].map(function(id){const r=_findItemRecordById(id);return r&&r.item;}).filter(Boolean);
-  if(rows.some(i=>_activeJobLotMembership(i.id)))return {purchase:true};
+  const purchase=rows.length>0&&rows.every(i=>_itemFundingSource(i)==='business');
+  if(rows.some(i=>_activeJobLotMembership(i.id)))return {purchase};
   const listed=rows.length>0&&rows.every(function(i){return _canWithdrawStock(i)&&!_itemHasPriorFullReturn(i);});
-  return {list:rows.some(function(i){return !_bulkListReason(i);}),sold:listed,bundle:listed&&rows.length>1,platform:rows.length>0&&rows.every(_canWithdrawStock),purchase:rows.length>0,splitPurchase:rows.length===1&&_stockPurchaseSplitAvailable(rows[0]),duplicate:rows.length>0,
+  return {list:rows.some(function(i){return !_bulkListReason(i);}),sold:listed,bundle:listed&&rows.length>1&&rows.every(i=>!_isPersonalSale(i)),platform:rows.length>0&&rows.every(_canWithdrawStock),purchase,splitPurchase:purchase&&rows.length===1&&_stockPurchaseSplitAvailable(rows[0]),duplicate:rows.length>0,
     joblot:rows.length>0&&rows.every(function(i){return _canAddToJobLot(i);}),
     withdraw:rows.some(_canWithdrawStock)};
 }
@@ -15033,7 +15051,7 @@ function _applyJobLotSaleLeg(i,leg){
   return i;
 }
 function _canAddToJobLot(i){
-  if(!i||i.scrappedAt||_activeJobLotMembership(i.id))return false;
+  if(!i||_isPersonalSale(i)||i.scrappedAt||_activeJobLotMembership(i.id))return false;
   if((i.item||'').trim().toUpperCase()==='MONTH END')return false;
   // Physical unit must be in hand: unsold first-sale stock OR a fully returned
   // unit awaiting a second decision. A completed resale is not in inventory.
@@ -15417,7 +15435,7 @@ function openBundleSaleModal(){
   ids.forEach(function(id){
     allDBKeys().forEach(function(k){
       const x=(DB[k]||[]).find(function(i){return i.id===id;});
-      if(x&&_lifecycleCan(x,'markSold')&&!_activeJobLotMembership(x.id))items.push({...x,_month:k});
+      if(x&&!_isPersonalSale(x)&&_lifecycleCan(x,'markSold')&&!_activeJobLotMembership(x.id))items.push({...x,_month:k});
     });
   });
   if(items.length!==ids.length){toast('Some selected items are no longer available to sell. Review the selection and try again.','error');return;}
@@ -15476,7 +15494,7 @@ function submitBundleSale(){
   ids.forEach(function(id){
     allDBKeys().forEach(function(k){
       const x=(DB[k]||[]).find(function(i){return i.id===id;});
-      if(x&&_lifecycleCan(x,'markSold')&&!_activeJobLotMembership(x.id))items.push(x);
+      if(x&&!_isPersonalSale(x)&&_lifecycleCan(x,'markSold')&&!_activeJobLotMembership(x.id))items.push(x);
     });
   });
   if(items.length!==ids.length||items.length<2){toast('Bundle selection changed while the sale form was open. Reopen the bundle sale and review the items.','error');return;}
@@ -15614,6 +15632,7 @@ function _pushSaleReconcileActivity(orphanRec,before,target,mode,res){
 let _linkOrphan=null;
 function openLinkToSaleModal(m,id){
   const orphan=(DB[m]||[]).find(function(x){return x.id===id;});if(!orphan){toast('Item not found','err');return;}
+  if(_isPersonalSale(orphan)){toast('Personal sales cannot be linked to business orders.','err');return;}
   if(orphan.resaleSalePrice){toast('A completed resale cannot be merged into another sale','err');return;}
   _linkOrphan={m:m,id:id,name:orphan.item||'this item'};
   const historyWarn=orphan.isReturned&&Array.isArray(orphan.returnHistory)&&orphan.returnHistory.length
@@ -15628,7 +15647,7 @@ function _linkFilter(q){const el=document.getElementById('link-cands');if(el)el.
 function _soldCandidates(query){
   const q=(query||'').trim().toLowerCase(),out=[];
   allDBKeys().forEach(function(k){(DB[k]||[]).forEach(function(i){
-    if(_linkOrphan&&i.id===_linkOrphan.id)return;
+    if(_isPersonalSale(i)||(_linkOrphan&&i.id===_linkOrphan.id))return;
     if(i.scrappedAt||i.isReturned)return;
     if(!(i.dateSold||i.resaleSalePrice))return;
     // Historical repair currently targets Sale 1/bundles only. Sale 2 has
@@ -15707,6 +15726,7 @@ async function confirmLinkToSale(targetId){
   const orphanRec=_findItemRecordById(_linkOrphan.id),targetRec=_findItemRecordById(targetId);
   if(!orphanRec||!targetRec){toast('Item not found','err');return;}
   const orphan=orphanRec.item,target=targetRec.item;
+  if(_isPersonalSale(orphan)||_isPersonalSale(target)){toast('Personal sales cannot be linked to business orders.','err');return;}
   const modeEl=document.querySelector('input[name="link-mode"]:checked');
   const mode=modeEl?modeEl.value:'included';
   const existing=_linkTargetMembers(target).filter(function(i){return i.id!==orphan.id;});
@@ -15858,6 +15878,9 @@ document.addEventListener('change',function(e){
 });
 console.info('[RETRADE] v1.4.16 bulk platform editing loaded');
 
+function _personalLabel(i){
+  return _isPersonalSale(i)?'<span class="rt-personal-sale">Personal sale</span>':'';
+}
 function renderStockRow(m,i){
   // Temporarily swap globals so renderItemRow uses stock selection state
   const _sm=SELECTION_MODE,_si=SELECTED_ITEMS;
@@ -15867,7 +15890,7 @@ function renderStockRow(m,i){
     .replace(/onchange="toggleSelect\(/g,'onchange="toggleStockSelect(')
     .replace(/onclick="toggleSelect\(/g,'onclick="toggleStockSelect(');
   SELECTION_MODE=_sm;SELECTED_ITEMS=_si;
-  if(!i.accountId){
+  if(!i.accountId&&_itemFundingSource(i)==='business'){
     const payment='<button onclick="event.stopPropagation();toggleDD(\'dd-'+i.id+'\');_openStockPurchaseAction(\'link\',[\''+i.id+'\'])">'+icon('expense',14)+' Assign to payment</button>';
     const split=_stockPurchaseSplitAvailable(i)?'<button onclick="event.stopPropagation();toggleDD(\'dd-'+i.id+'\');_openStockPurchaseAction(\'split\',[\''+i.id+'\'])">'+icon('dupe',14)+' Split purchase</button>':'';
     html=html.replace('<div class="ddmenu">','<div class="ddmenu">'+payment+split);
@@ -15894,6 +15917,7 @@ function _selectionTotals(entries){
   (entries||[]).forEach(function(e){
     if(!e)return;
     count++;
+    if(_isPersonalSale(_selEntryIsEvent(e)?e.item:e))return;
     if(_selEntryIsEvent(e)){
       // Month sale-event: use the event's OWN leg figures so a selection/filter
       // total reconciles exactly to calcMonthStatsBySale (event .profit already
@@ -15938,7 +15962,7 @@ function _selectionTotals(entries){
 function _selItemMatchesSearch(i,q){
   if(!q)return true;
   q=String(q).trim().toLowerCase(); if(!q)return true;
-  const hay=(((i&&i.item)||'')+' '+((i&&i.category)||'')+' '+((i&&i.gid)||'')).toLowerCase();
+  const hay=(((i&&i.item)||'')+' '+((i&&i.category)||'')+' '+((i&&i.gid)||'')+(_isPersonalSale(i)?' personal sale':'')).toLowerCase();
   return hay.indexOf(q)!==-1;
 }
 // A slim magnifier (no 'search' key in the app icon set).
@@ -16301,27 +16325,24 @@ function _cashflowSortedEvents(summary){
     return (b.date||'').localeCompare(a.date||'')||String(b.id||'').localeCompare(String(a.id||''));
   });
 }
-function _cashflowMatchesRange(m,range){
+function _cashflowMatchesRange(m,range,today=_cashToday()){
   if(!range||range==='all')return true;
   const raw=String((m&&m.date)||'');
   if(!/^\d{4}-\d{2}-\d{2}$/.test(raw))return false;
-  const d=new Date(raw+'T00:00:00');
-  if(!isFinite(d.getTime()))return false;
-  const now=new Date();now.setHours(0,0,0,0);
-  if(range==='year')return d.getFullYear()===now.getFullYear();
+  if(!_reportDateValid(raw))return false;
+  if(range==='year')return raw.slice(0,4)===today.slice(0,4);
   const days=range==='30'?30:range==='90'?90:0;
-  if(!days)return true;
-  const cutoff=new Date(now);cutoff.setDate(cutoff.getDate()-(days-1));
-  return d>=cutoff&&d<=now;
+  return !days||(raw<=today&&Date.parse(raw)>=Date.parse(today)-(days-1)*86400000);
 }
 function _cashflowFilteredEvents(events){
+  const today=_cashToday();
   const q=String(_cashflowSearch||'').trim().toLowerCase();
   return (events||[]).filter(function(m){
     const direction=String((m&&m.direction)||'').toLowerCase();
     const type=String((m&&m.type)||'cash');
     if(_cashflowDirection!=='all'&&direction!==_cashflowDirection)return false;
     if(_cashflowType!=='all'&&type!==_cashflowType)return false;
-    if(!_cashflowMatchesRange(m,_cashflowRange))return false;
+    if(!_cashflowMatchesRange(m,_cashflowRange,today))return false;
     if(!q)return true;
     const hay=[m.description,m.type,m.source,m.date,m.itemId,m.saleNo,m.amount]
       .map(function(v){return v==null?'':String(v);}).join(' ').toLowerCase();
@@ -16800,8 +16821,9 @@ async function deleteCashMove(id){
 // never accumulates stale true-ups and the headline always lands on the number
 // entered — regardless of sales/costs logged since the last reconcile.
 function _reconcileAnchorSigned(){
+  const asOf=_cashToday();
   return _cashLedger().reduce(function(sum,x){
-    if(!x||!x.reconcileAnchor)return sum;
+    if(!x||!x.reconcileAnchor||_cashIsFuture(x.date,asOf))return sum;
     return sum+((x.direction==='out'?-1:1)*(Number(x.amount)||0));
   },0);
 }
@@ -16828,7 +16850,7 @@ function openReconcile(){
     +'<div class="fg"><label>Bank (\u00a3)</label><input type="number" id="rec-bank" step="0.01" inputmode="decimal" placeholder="0.00"><div style="font-size:11px;color:var(--text-secondary);margin-top:4px;">A bank overdraft can be entered as a negative balance.</div></div>'
     +'<div class="fg"><label>Cash (\u00a3)</label><input type="number" id="rec-cash" step="0.01" min="0" inputmode="decimal" placeholder="0.00"></div>'
     +'<div class="fg"><label>eBay / platform balance (\u00a3)</label><input type="number" id="rec-ebay" step="0.01" min="0" inputmode="decimal" placeholder="0.00"></div>'
-    +'<div class="fg"><label>Date</label><input type="date" id="rec-date" value="'+new Date().toISOString().split('T')[0]+'"></div>'
+    +'<div class="fg"><label>Date</label><input type="date" id="rec-date" max="'+c.asOf+'" value="'+c.asOf+'"></div>'
     +'<div id="rec-preview" style="font-size:13px;color:var(--text-secondary);line-height:1.6;margin:8px 0 2px;">App currently shows <strong style="color:var(--text)">'+fmt(+(c.cashAvailable-_reconcileAnchorSigned()).toFixed(2))+'</strong> before any reconcile.</div>'
     +'<button class="btn btn-primary" style="width:100%;margin-top:14px" onclick="applyReconcile()">Reconcile</button>');
   ['rec-bank','rec-cash','rec-ebay'].forEach(function(id){const e=document.getElementById(id);if(e)e.addEventListener('input',_reconcilePreview);});
@@ -16842,7 +16864,8 @@ function applyReconcile(){
   });
   if(!hasInput){toast('Enter at least one balance','error');return;}
   const v=_recInputs();const tot=+(v.bank+v.cash+v.ebay).toFixed(2);
-  const date=(document.getElementById('rec-date')||{}).value||new Date().toISOString().split('T')[0];
+  const today=_cashToday(),date=(document.getElementById('rec-date')||{}).value||today;
+  if(!_reportDateValid(date)||date>today){toast('Choose today or an earlier date to reconcile','error');return;}
   const c=calcCashSummary();
   const base=+(c.cashAvailable-_reconcileAnchorSigned()).toFixed(2); // cash with prior anchors removed
   const diff=+(tot-base).toFixed(2);
@@ -16987,7 +17010,7 @@ function _removedBodyHTML(rows, origin){
   let capWrittenOff=0,capDonated=0,supplierRecovered=0,supplierShortfall=0,supplierCount=0;
   const byReason={scrapped:0,donated:0,recycled:0,supplier_return:0,other:0};
   rows.forEach(function(r){
-    const i=r.item||{};
+    const i=r.item||{};if(_isPersonalSale(i))return;
     const c=(Number(i.costPrice)||0)+((typeof calcPartsCost==='function')?(Number(calcPartsCost(i))||0):0);
     const rk=(i.scrapReason||'scrapped');byReason[rk]=(byReason[rk]||0)+1;
     if(rk==='supplier_return'){
@@ -18018,7 +18041,8 @@ function _runIntegrityScanner(){
       if(!e.date)findings.push({severity:'warning',code:'cash-event-no-date',label:'Cashflow event has no date',desc:(e.description||e.type||'Cash event')+' cannot be placed reliably in the chronological ledger.',m:'__run__',id:id||'cash-event',name:e.description||'Cashflow event',kind:'cash'});
     });
     if(dupes.length)findings.push({severity:'error',code:'cash-event-duplicate-id',label:'Duplicate Cashflow event IDs',desc:'Cashflow generated duplicate transaction IDs ('+esc(Array.from(new Set(dupes)).slice(0,4).join(', '))+'). This can cause a movement to appear twice or become ambiguous.',m:'__run__',id:'cash-derived',name:'Cashflow',kind:'cash'});
-    const signed=+ce.reduce(function(sum,e){return sum+(e.direction==='out'?-(Number(e.amount)||0):(Number(e.amount)||0));},0).toFixed(2);
+    const asOf=_cashToday();
+    const signed=+ce.filter(e=>!_cashIsFuture(e.date,asOf)).reduce(function(sum,e){return sum+(e.direction==='out'?-(Number(e.amount)||0):(Number(e.amount)||0));},0).toFixed(2);
     const headline=calcCashSummary().cashAvailable;
     if(Math.abs(signed-headline)>0.009)findings.push({severity:'error',code:'cash-headline-mismatch',label:'Cashflow headline does not reconcile',desc:'Derived transactions total '+fmt(signed)+' but Business Cash Available shows '+fmt(headline)+'. Do not rely on the cash standing until reconciled.',m:'__run__',id:'cash-derived',name:'Cashflow',kind:'cash'});
   }catch(e){findings.push({severity:'error',code:'cash-audit-failed',label:'Cashflow audit could not run',desc:esc(String(e&&e.message||e)),m:'__run__',id:'cash-derived',name:'Cashflow',kind:'cash'});}
@@ -18636,108 +18660,6 @@ async function _confirmJSONImport(){
   }
 }
 
-// ── Universal Excel template — single "Items" sheet, RETRADE column schema ──
-function _retradeExcelColumns(){
-  return ['Month','Item Name','GID','Date Listed','Date Sold','State',
-    'Cost Price','Sale Price','Postage Received','Shipping Cost','Packaging Cost',
-    'Promo %','Location','Source','Category','Notes','Est Sale Price','Default Platform'];
-}
-
-function downloadExcelTemplate(){
-  withExcel(_buildExcelTemplate);
-}
-
-function _buildExcelTemplate(){
-  const cols=_retradeExcelColumns();
-  // Three example rows to show the expected format
-  const examples=[
-    [currentMonthKey(),'Example Camera','','2026-01-15','','listed',15,'45','',3.5,0.5,0,'Home','Car Boot Sale','Electronics','Good condition','55','ebay'],
-    [currentMonthKey(),'Example Trainers','','2026-01-20','2026-02-01','sold',8,25,'',2.8,0,'',0,'Charity Shop','Clothing','','','vinted'],
-    ['','(Leave Month blank to auto-detect from Date Listed)','','','','(sourced/listed/sold)','','','','','','','','','','','','(ebay/vinted/depop/fb/amazon_uk)']
-  ];
-  const ws=XLSX.utils.aoa_to_sheet([cols,...examples]);
-  // Column widths
-  ws['!cols']=cols.map(function(c,i){return{wch:i===1?35:i===0||i===2?12:16};});
-  // Header row style
-  const range=XLSX.utils.decode_range(ws['!ref']);
-  for(let C=range.s.c;C<=range.e.c;C++){
-    const addr=XLSX.utils.encode_cell({r:0,c:C});
-    if(!ws[addr])continue;
-    ws[addr].s={font:{bold:true},fill:{fgColor:{rgb:'1A1A2E'}},alignment:{horizontal:'center'}};
-  }
-  const wb=XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb,ws,'Items');
-  // Notes sheet
-  const notes=[
-    ['Column','Required','Notes'],
-    ['Month','No','e.g. APR-26. Auto-derived from Date Listed if blank.'],
-    ['Item Name','Yes','The item title.'],
-    ['GID','No','Leave blank — auto-assigned on import.'],
-    ['Date Listed','Yes (listed/sold)','YYYY-MM-DD format.'],
-    ['Date Sold','No','YYYY-MM-DD. Only for sold items.'],
-    ['State','No','sourced / listed / sold. Defaults to listed.'],
-    ['Cost Price','No','What you paid for the item (£).'],
-    ['Sale Price','No','Listed or sold price (£).'],
-    ['Postage Received','No','What buyer paid for postage (£).'],
-    ['Shipping Cost','No','What you paid to ship (£).'],
-    ['Packaging Cost','No','Packaging materials cost (£).'],
-    ['Promo %','No','eBay promotion as decimal, e.g. 0.02 for 2%.'],
-    ['Location','No','Where you stored/found it.'],
-    ['Source','No','e.g. Car Boot Sale, Charity Shop.'],
-    ['Category','No','Auto-detected if blank.'],
-    ['Notes','No','Free text notes.'],
-    ['Est Sale Price','No','Your target sale price for sourced items (£).'],
-    ['Default Platform','No','ebay / vinted / depop / fb / amazon_uk']
-  ];
-  const ws2=XLSX.utils.aoa_to_sheet(notes);
-  ws2['!cols']=[{wch:20},{wch:12},{wch:60}];
-  XLSX.utils.book_append_sheet(wb,ws2,'Notes');
-  XLSX.writeFile(wb,'RETRADE_Import_Template.xlsx');
-  toast('Template downloaded');
-}
-
-function exportItemsAsExcel(){
-  withExcel(_buildItemsExcel);
-}
-
-function _buildItemsExcel(){
-  const cols=_retradeExcelColumns();
-  const rows=[cols];
-  allDBKeys().forEach(function(k){
-    (DB[k]||[]).forEach(function(i){
-      if((i.item||'').trim().toUpperCase()==='MONTH END') return;
-      rows.push([
-        k,
-        i.item||'',
-        i.gid||'',
-        i.dateListed||'',
-        i.dateSold||'',
-        i.state||'listed',
-        i.costPrice||0,
-        i.salePrice||0,
-        i.postage||0,
-        i.shippingCost||0,
-        i.packagingCost||0,
-        i.promoPercent||0,
-        i.location||'',
-        i.source||'',
-        i.category||'',
-        i.notes||'',
-        i.estSalePrice||'',
-        i.defaultPlatform||''
-      ]);
-    });
-  });
-  if(rows.length<2){toast('No items to export','error');return;}
-  const ws=XLSX.utils.aoa_to_sheet(rows);
-  ws['!cols']=cols.map(function(c,i){return{wch:i===1?35:i===0||i===2?12:16};});
-  const wb=XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb,ws,'Items');
-  const today=new Date().toISOString().split('T')[0];
-  XLSX.writeFile(wb,'RETRADE_Items_'+today+'.xlsx');
-  toast('Items exported to Excel');
-}
-
 function importExcel(e){
   const file=e.target.files[0];
   if(!file)return;
@@ -18837,6 +18759,13 @@ function processExcelFile(file, owner = _currentUserId){
             ex.category=incoming.category||autoCategory(ex.item);
             monthResults[month].updated++;updatedItems.push({m:month,item:itemName,dateListed});
           }else{
+            const kind=String(row[col['Stock type']]||'').trim().toLowerCase();
+            if(kind&&kind!=='business purchase'){
+              if(!['personal sale','already owned'].includes(kind)){
+                monthResults[month].skipped++;skippedItems.push({m:month,item:itemName+' (unknown stock type)'});return;
+              }
+              incoming.refreshHistory=[{type:'acquisition_funding',date:_cashToday(),source:kind.replace(' ','_')}];
+            }
             const newGid=incoming.gid||('R-'+String(getNextGID()).padStart(4,'0'));
             DB[month].push(Object.assign({
               id:_newId('xl'),
@@ -19053,6 +18982,8 @@ async function clearAllData(){
 }
 // ITEM ACTIONS
 function _stockPaymentDateFieldHTML(inputId,item){
+  if(_isPersonalSale(item))return '<p class="fg-hint">Personal sale · excluded from business figures. Change the stock type under Cost &amp; profit.</p>';
+  if(typeof _alreadyOwned==='function'&&_alreadyOwned(item))return '<p class="fg-hint">Already owned. Change the purchase setting under Cost &amp; profit to record a business payment.</p>';
   return `<div class="fg">
     <label for="${inputId}">Stock payment date</label>
     <input type="date" id="${inputId}" value="${esc(item.purchasePaidDate||'')}" aria-describedby="${inputId}-help">
@@ -19093,7 +19024,7 @@ function editItem(m,id){
     </div>
     <div class="fg">
       <label>Partner / Account <span style="color:var(--text-secondary);font-weight:400;font-size:11px;">(optional)</span></label>
-      <select id="edit-account" onchange="_accountPickerCostMode(this.value,'edit-cost')">${_accountSelectOptionsHTML(item.accountId||null)}</select>
+      <select id="edit-account" ${_isPersonalSale(item)?'disabled':''} onchange="_accountPickerCostMode(this.value,'edit-cost')">${_accountSelectOptionsHTML(item.accountId||null,item)}</select>
     </div>
     <div class="fg">
       <label>Platform</label>
@@ -19215,7 +19146,7 @@ function saveEdit(m,id){
   if(!item)return;
   const paidDate=_readStockPaymentDateField('edit-purchase-paid-date');
   if(!paidDate.valid)return;
-  if(paidDate.present)item.purchasePaidDate=paidDate.value;
+  if(paidDate.present&&!_isPersonalSale(item))item.purchasePaidDate=paidDate.value;
   item.item=document.getElementById('edit-item').value;
   // Platform
   const editPlat=document.getElementById('edit-platform-hidden')?.value;
@@ -19266,7 +19197,7 @@ function _editStockItem(m,item){
     </div>
     <div class="fg">
       <label>Partner / Account <span style="color:var(--text-secondary);font-weight:400;font-size:11px;">(optional)</span></label>
-      <select id="edit-stock-account" onchange="_accountPickerCostMode(this.value,'edit-stock-cost')">${_accountSelectOptionsHTML(item.accountId||null)}</select>
+      <select id="edit-stock-account" ${_isPersonalSale(item)?'disabled':''} onchange="_accountPickerCostMode(this.value,'edit-stock-cost')">${_accountSelectOptionsHTML(item.accountId||null,item)}</select>
     </div>
     <div class="fg">
       <label>Cost <span style="color:var(--red);font-weight:600">*</span></label>
@@ -19315,7 +19246,7 @@ function _saveStockEdit(m,id){
   }
   const details=_requiredStockDetails('edit-stock');
   if(!details)return;
-  if(paidDate.present)item.purchasePaidDate=paidDate.value;
+  if(paidDate.present&&!_isPersonalSale(item))item.purchasePaidDate=paidDate.value;
   item.category=details.category;item.location=details.location;
   item.item=(document.getElementById('edit-stock-title').value||'').trim()||'Untitled stock item';
   const _stockAcct=document.getElementById('edit-stock-account');
@@ -19823,7 +19754,8 @@ function _duplicateItemRecord(m,id,options){
   copy.salePlatform=null;
   copy.resaleShippingCost=null;copy.resalePostage=null;
   copy.resalePackagingCost=null;copy.resalePromoPercent=null;
-  copy.refreshHistory=[];copy._lastRelistAt=null;copy._lastRefreshAt=null;
+  copy.refreshHistory=_isPersonalSale(item)?[{type:'acquisition_funding',source:'personal_sale',date:_cashToday()}]:[];
+  copy._lastRelistAt=null;copy._lastRefreshAt=null;
   copy.accountPaidAmount=options.freshStock?item.accountPaidAmount:null;
   delete copy._cloudUpdatedAt;
   delete copy.supplierRefund;delete copy.supplierRefundDate;

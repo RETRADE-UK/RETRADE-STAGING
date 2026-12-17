@@ -167,7 +167,7 @@ function downloadStockSnapshot(){
   const activeLotMemberIds=new Set();
   _activeJobLots().forEach(function(l){_jobLotMembers(l.id,false).forEach(function(x){activeLotMemberIds.add(x.item.id);});});
   allDBKeys().forEach(function(k){
-    (DB[k]||[]).forEach(function(i){
+    _businessItems(DB[k]).forEach(function(i){
       if((i.item||'').trim().toUpperCase()==='MONTH END') return;
       if(i.scrappedAt||activeLotMemberIds.has(i.id))return;
       const inHand=!!i.isReturned||(!i.dateSold&&!i.resaleSalePrice);
@@ -206,7 +206,7 @@ function downloadStockSnapshot(){
     const days=lot.dateCreated?daysBetween(lot.dateCreated,today):'';
     rows.push([lot.name||'Job Lot','JL',lot.status==='listed'?'listed job lot':'unlisted job lot',totalIn.toFixed(2),'0.00',totalIn.toFixed(2),ask>0?ask.toFixed(2):'',estP!==''&&estP!=null?Number(estP).toFixed(2):'',estROI,days,'','Job Lot','JOB LOT']);
   });
-  if(!hasItems){toast('No active stock to export','error');return;}
+  if(!hasItems){toast('No active business stock to export','error');return;}
   const csv=_rowsToCsv(rows);
   const blob=new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);
@@ -531,7 +531,7 @@ function downloadStockExcel(){
   const activeLotMemberIds=new Set();
   _activeJobLots().forEach(function(l){_jobLotMembers(l.id,false).forEach(function(x){activeLotMemberIds.add(x.item.id);});});
   allDBKeys().forEach(function(k){
-    (DB[k]||[]).forEach(function(i){
+    _businessItems(DB[k]).forEach(function(i){
       if((i.item||'').trim().toUpperCase()==='MONTH END')return;
       if(i.scrappedAt||activeLotMemberIds.has(i.id))return;
       const inHand=!!i.isReturned||(!i.dateSold&&!i.resaleSalePrice);
@@ -562,7 +562,7 @@ function downloadStockExcel(){
     rows.push([lot.name||'Job Lot','JL',lot.status==='listed'?'listed job lot':'unlisted job lot',totalIn,0,totalIn,
       ask>0?ask:'',estP!=null?Number(estP.toFixed(2)):'',estROI!=null?estROI:'',days!=null?days:'','','Job Lot','JOB LOT']);
   });
-  if(!hasItems){toast('No active stock to export','error');return;}
+  if(!hasItems){toast('No active business stock to export','error');return;}
   _csvRowsToExcel(rows,'Stock','RETRADE_Stock_'+today+'.xlsx',{title:'Stock Snapshot — '+today});
 }
 
@@ -1315,3 +1315,106 @@ const EBAY_BIZ_FVF={
 
 // Preview regression scheduling lives in app.js, after PREVIEW_MODE_ENABLED is defined.
 
+// ── Universal Excel template — single "Items" sheet, RETRADE column schema ──
+function _retradeExcelColumns(){
+  return ['Month','Item Name','GID','Date Listed','Date Sold','State',
+    'Cost Price','Sale Price','Postage Received','Shipping Cost','Packaging Cost',
+    'Promo %','Location','Source','Category','Notes','Est Sale Price','Default Platform','Stock type'];
+}
+
+function downloadExcelTemplate(){
+  withExcel(_buildExcelTemplate);
+}
+
+function _buildExcelTemplate(){
+  const cols=_retradeExcelColumns();
+  // Three example rows to show the expected format
+  const examples=[
+    [currentMonthKey(),'Example Camera','','2026-01-15','','listed',15,'45','',3.5,0.5,0,'Home','Car Boot Sale','Electronics','Good condition','55','ebay'],
+    [currentMonthKey(),'Example Trainers','','2026-01-20','2026-02-01','sold',8,25,'',2.8,0,'',0,'Charity Shop','Clothing','','','vinted'],
+    ['','(Leave Month blank to auto-detect from Date Listed)','','','','(sourced/listed/sold)','','','','','','','','','','','','(ebay/vinted/depop/fb/amazon_uk)']
+  ];
+  const ws=XLSX.utils.aoa_to_sheet([cols,...examples]);
+  // Column widths
+  ws['!cols']=cols.map(function(c,i){return{wch:i===1?35:i===0||i===2?12:16};});
+  // Header row style
+  const range=XLSX.utils.decode_range(ws['!ref']);
+  for(let C=range.s.c;C<=range.e.c;C++){
+    const addr=XLSX.utils.encode_cell({r:0,c:C});
+    if(!ws[addr])continue;
+    ws[addr].s={font:{bold:true},fill:{fgColor:{rgb:'1A1A2E'}},alignment:{horizontal:'center'}};
+  }
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,ws,'Items');
+  // Notes sheet
+  const notes=[
+    ['Column','Required','Notes'],
+    ['Month','No','e.g. APR-26. Auto-derived from Date Listed if blank.'],
+    ['Item Name','Yes','The item title.'],
+    ['GID','No','Leave blank — auto-assigned on import.'],
+    ['Date Listed','Yes (listed/sold)','YYYY-MM-DD format.'],
+    ['Date Sold','No','YYYY-MM-DD. Only for sold items.'],
+    ['State','No','sourced / listed / sold. Defaults to listed.'],
+    ['Cost Price','No','What you paid for the item (£).'],
+    ['Sale Price','No','Listed or sold price (£).'],
+    ['Postage Received','No','What buyer paid for postage (£).'],
+    ['Shipping Cost','No','What you paid to ship (£).'],
+    ['Packaging Cost','No','Packaging materials cost (£).'],
+    ['Promo %','No','eBay promotion as decimal, e.g. 0.02 for 2%.'],
+    ['Location','No','Where you stored/found it.'],
+    ['Source','No','e.g. Car Boot Sale, Charity Shop.'],
+    ['Category','No','Auto-detected if blank.'],
+    ['Notes','No','Free text notes.'],
+    ['Est Sale Price','No','Your target sale price for sourced items (£).'],
+    ['Default Platform','No','ebay / vinted / depop / fb / amazon_uk'],
+    ['Stock type','No','Business purchase, Already owned or Personal sale. Existing records keep their saved type.']
+  ];
+  const ws2=XLSX.utils.aoa_to_sheet(notes);
+  ws2['!cols']=[{wch:20},{wch:12},{wch:60}];
+  XLSX.utils.book_append_sheet(wb,ws2,'Notes');
+  XLSX.writeFile(wb,'RETRADE_Import_Template.xlsx');
+  toast('Template downloaded');
+}
+
+function exportItemsAsExcel(){
+  withExcel(_buildItemsExcel);
+}
+
+function _buildItemsExcel(){
+  const cols=_retradeExcelColumns();
+  const rows=[cols];
+  allDBKeys().forEach(function(k){
+    (DB[k]||[]).forEach(function(i){
+      if((i.item||'').trim().toUpperCase()==='MONTH END') return;
+      rows.push([
+        k,
+        i.item||'',
+        i.gid||'',
+        i.dateListed||'',
+        i.dateSold||'',
+        i.state||'listed',
+        i.costPrice||0,
+        i.salePrice||0,
+        i.postage||0,
+        i.shippingCost||0,
+        i.packagingCost||0,
+        i.promoPercent||0,
+        i.location||'',
+        i.source||'',
+        i.category||'',
+        i.notes||'',
+        i.estSalePrice||'',
+        i.defaultPlatform||'',
+        _isPersonalSale(i)?'Personal sale':_alreadyOwned(i)?'Already owned':'Business purchase'
+      ]);
+    });
+  });
+  if(rows.length<2){toast('No items to export','error');return;}
+  const ws=XLSX.utils.aoa_to_sheet(rows);
+  ws['!cols']=cols.map(function(c,i){return{wch:i===1?35:i===0||i===2?12:16};});
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,ws,'Items');
+  const today=new Date().toISOString().split('T')[0];
+  XLSX.writeFile(wb,'RETRADE_Items_'+today+'.xlsx');
+  toast('Items exported to Excel');
+}

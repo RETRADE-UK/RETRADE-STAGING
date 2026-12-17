@@ -1370,3 +1370,9 @@ Cache generation: `20261016-dashboard-14-days` (staging adds `-staging`).
 Core owns job lot category, promotion, linked/fixed asking prices and withdrawal. Linked prices retain a saved adjustment to member asking prices; hydration initializes legacy lots without changing their saved price, and the existing save owner synchronizes later member changes. Withdraw keeps a lot together in Unlisted; only unlisted lots can split, preserving purchase links and sale/return snapshots.
 
 The accounting engine reads the sale-specific category from persisted refresh history (joblot_listing), leaving child categories intact. One job lot uses one set of eBay category bands and one promotion total, allocated in pennies. Ordinary multi-listing bundles retain their existing rules. The additive job_lots migration supplies the listing settings. tests/joblot-browser.cjs covers desktop and narrow mobile flows in Chromium and WebKit. The asset version invalidates cached scripts; script ownership and load order are unchanged.
+
+## Stock type
+
+- `src/domain/accounting-engine.js` resolves the saved funding decision and filters personal items before computing business figures. See [Stock type and cashflow](CASHFLOW_FUNDING.md).
+- `src/core/application.js` handles Quick Add, edits, persistence and workbook import. The item, stock and sales views keep personal records accessible. The report engine owns the stock workbook writers.
+- `tests/cash-refunds-history-browser.cjs` exercises private sales, returns and the UK date boundary with synthetic data. Keep asset and service worker versions aligned when shipping these changes.

@@ -222,11 +222,11 @@ window.__rtRegisterView("costs", {
 
 "renderReturns": function(){
   const el=document.getElementById('p-returns');if(!el)return;
-  // Flatten every return entry across all items
+  // Use the same business scope as the sales denominator. Personal refunds remain on their items.
   const rows=[];
   const seenMulti={}; let multiCycle=0;
   (typeof allDBKeys==='function'?allDBKeys():[]).forEach(function(k){
-    (DB[k]||[]).forEach(function(i){
+    _businessItems(DB[k]).forEach(function(i){
       const rh=(i.returnHistory||[]);
       if(!rh.length)return;
       const fullN=rh.filter(function(r){return r.type==='full_seller'||r.type==='full_ebay';}).length;
@@ -274,7 +274,7 @@ window.__rtRegisterView("costs", {
   let html=''
     +'<div class="page-header"><div>'
       +'<div class="page-title">Returns</div>'
-      +'<div class="page-subtitle">Every refund logged across your stock — the postage and fees you can\u2019t always get back</div>'
+      +'<div class="page-subtitle">Every refund logged against business stock — the postage and fees you can\u2019t always get back</div>'
     +'</div></div>';
   html+='<div class="kgrid" style="margin-bottom:16px;">'
     +kpi('Refunds logged',String(periodRows.length),fullCount+' full · '+partialCount+' partial')
