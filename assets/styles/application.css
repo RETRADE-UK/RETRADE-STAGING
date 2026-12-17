@@ -261,11 +261,11 @@ nav:not(#bottom-nav){position:sticky;top:env(safe-area-inset-top,0px);z-index:20
    1. The transition was inline-only, so initMoreSheetSwipe's style.transition=''
       (meant to hand control back after a drag) deleted it outright — the sheet
       then teleported instead of sliding.
-   2. translateY(100%) moves the sheet by its OWN HEIGHT, but it rests 62px above
-      the viewport bottom to clear the nav, so it landed 62px short and left a
+   2. translateY(100%) moves the sheet by its OWN HEIGHT, but it rests above
+      the bottom navigation bar, so it landed short and left a
       sliver on screen until display:none fired. The hidden transform now clears
       the offset and the safe-area inset too. */
-#more-sheet{transform:translateY(calc(100% + 62px + var(--rt-safe-bottom)));transition:transform .28s cubic-bezier(0.32,1.1,0.5,1);}
+#more-sheet{transform:translateY(calc(100% + var(--m-nav-height)));transition:transform .28s cubic-bezier(0.32,1.1,0.5,1);}
 .more-sheet-row{display:flex;align-items:center;gap:16px;width:100%;padding:14px 22px;background:none;border:none;text-align:left;cursor:pointer;font-size:15px;font-weight:500;color:var(--text);-webkit-tap-highlight-color:transparent;transition:background 0.12s;}
 .more-sheet-row:active{background:var(--surface2);}
 .more-sheet-row svg{flex-shrink:0;color:var(--text-secondary);}
@@ -956,7 +956,7 @@ body.rt-selbar-on .fab,body.rt-selbar-on .fab-dial{bottom:86px!important;}
 body.rt-selbar-on #p-stock.page,body.rt-selbar-on #p-monthly.page{padding-bottom:180px;}
 @media(min-width:1000px){.sel-totals-bar{left:var(--sidebar-w,240px);}}
 @media(max-width:600px){
-  .sel-totals-bar{bottom:calc(62px + var(--rt-safe-bottom));padding-bottom:9px;}
+  .sel-totals-bar{bottom:var(--m-nav-height);padding-bottom:9px;}
   body.rt-selbar-on .fab,body.rt-selbar-on .fab-dial{bottom:calc(62px + var(--rt-safe-bottom) + 76px)!important;}
   body.rt-selbar-on #p-stock.page,body.rt-selbar-on #p-monthly.page{padding-bottom:calc(150px + var(--rt-safe-bottom));}
 }
@@ -1813,7 +1813,7 @@ nav:not(#bottom-nav){background:color-mix(in srgb,var(--surface) 88%, transparen
   #search-fab{
     display:flex!important;
     align-items:center;justify-content:center;
-    bottom:calc(64px + var(--rt-safe-bottom) + 12px);
+    bottom:calc(var(--m-nav-height) + 12px);
     right:16px;
     width:40px;height:40px;
   }
@@ -3977,7 +3977,7 @@ svg.cat-donut-draw circle.donut-seg-last{
      and surface-matched. The FAB's box-shadow ring (below) also uses
      --surface-0 so its punch-out blends with the new nav. */
   #bottom-nav{
-    height:calc(64px + var(--rt-safe-bottom));
+    height:var(--m-nav-height);
     background:var(--surface-0);
     border-top:1px solid var(--border);
     box-shadow:none;
@@ -4075,13 +4075,18 @@ svg.cat-donut-draw circle.donut-seg-last{
     scroll-padding-top:calc(var(--m-top-bar-h) + var(--m-top-inset));
   }
   html[data-apple-installed="true"] .mtb-brand{min-height:44px;}
-  /* Some installed iPhones shade the first 35px below the status bar.
-     Keep the controls below it, without adding space on zero-inset devices. */
+  /* In portrait the installed app can shade 34px beyond the status bar.
+     Keep the search field and shield clear while trimming the control row.
+     Move the tabs and Add together until Add meets the native bottom inset. */
   @media(orientation:portrait){
     html[data-apple-installed="true"]{
+      --m-top-bar-h:calc(52px - min(8px,var(--m-device-top)));
       --m-top-inset:calc(var(--m-device-top) + clamp(0px,var(--m-device-top),28px));
+      --m-nav-shift:min(10px,var(--m-device-bottom));
       --rt-safe-bottom:var(--m-device-bottom);
     }
+    html[data-apple-installed="true"] body.rt #mobile-top-bar{border-bottom-width:0;}
+    html[data-apple-installed="true"] #bottom-nav .bnt{padding-top:var(--m-nav-shift);}
     html[data-apple-installed="true"][data-home=retrade] body.rt #p-summary{
       padding-top:max(6px,16px - var(--m-device-top))!important;
     }
@@ -4901,7 +4906,7 @@ svg.cat-donut-draw circle.donut-seg-last{
   .rt #p-summary .vel-cat-wrap{margin-top:16px!important;}
   .rt #p-summary .category-mini-grid{gap:9px!important;}
   .rt #p-summary .category-mini-row{padding:11px 12px!important;}
-  .rt #bottom-nav{height:calc(64px + var(--rt-safe-bottom))!important;}
+  .rt #bottom-nav{height:var(--m-nav-height)!important;}
 }
 
 @media(max-width:380px){
@@ -5493,6 +5498,8 @@ svg.rt-chart-draw .rt-chart-profit-bar{animation-delay:calc(var(--bar-i) * 26ms 
 :root{
   --m-device-top:env(safe-area-inset-top,0px);
   --m-device-bottom:env(safe-area-inset-bottom,0px);
+  --m-nav-shift:0px;
+  --m-nav-height:calc(64px + var(--rt-safe-bottom) - var(--m-nav-shift));
   --rt-safe-top:var(--m-device-top);
   --rt-safe-bottom:var(--m-device-bottom);
 }
