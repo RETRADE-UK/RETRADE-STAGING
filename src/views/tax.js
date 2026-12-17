@@ -1,7 +1,7 @@
 /* tax view implementations. Shared state and stable public functions live in core. */
 // Report navigation changes only presentation and the session's chosen dates.
 window._rtSetTaxReportSheet=function(basis){
-  if(!['uc','hmrc','pnl'].includes(basis))basis='uc';
+  if(!_taxReportKeys.includes(basis))basis=_taxReportKeys[0];
   window._taxReportSheet=basis;
   const host=document.getElementById('tax-period-reports');if(!host)return;
   host.querySelectorAll('[data-tax-report-tab]').forEach(function(button){
@@ -11,7 +11,7 @@ window._rtSetTaxReportSheet=function(basis){
   host.querySelectorAll('[data-report-basis]').forEach(function(panel){panel.hidden=panel.dataset.reportBasis!==basis;});
 };
 window._rtTaxReportTabKey=function(event){
-  const keys=['uc','hmrc','pnl'],current=keys.indexOf(event.currentTarget.dataset.taxReportTab);
+  const keys=_taxReportKeys,current=keys.indexOf(event.currentTarget.dataset.taxReportTab);
   let next=current;
   if(event.key==='ArrowRight')next=(current+1)%keys.length;
   else if(event.key==='ArrowLeft')next=(current+keys.length-1)%keys.length;
@@ -197,7 +197,7 @@ window.__rtRegisterView("tax", {
   const money=n=>(Number(n)<0?'-':'')+fmt(Math.abs(Number(n)||0));
   const amount=n=>Number(n||0).toLocaleString('en-GB',{maximumFractionDigits:2});
   const range=_taxReportDateLabel(state.from)+' – '+_taxReportDateLabel(state.to);
-  const selected=['uc','hmrc','pnl'].includes(window._taxReportSheet)?window._taxReportSheet:'uc';
+  const selected=_taxReportKeys.includes(window._taxReportSheet)?window._taxReportSheet:_taxReportKeys[0];
   const errors=[...new Set(pack.errors||hmrc.errors||[])];
   const value=line=>line.unit==='miles'?amount(line.value)+' miles':money(line.value);
   const row=function(label,formatted,note,cls,numberKey){
@@ -241,7 +241,7 @@ window.__rtRegisterView("tax", {
   let html='<section class="tax-period-toolbar" aria-label="Report period"><div class="tax-period-heading"><div><h2>Choose your dates</h2><p>Every sheet uses the same reporting period.</p></div><div class="tax-period-switch" role="group" aria-label="Choose period type"><button type="button" id="tax-report-mode-month" aria-pressed="'+(state.mode==='month')+'" onclick="setTaxReportSelection(\'mode\',\'month\')">Monthly</button><button type="button" id="tax-report-mode-custom" aria-pressed="'+(state.mode==='custom')+'" onclick="setTaxReportSelection(\'mode\',\'custom\')">Custom dates</button></div></div>'
     +'<div class="tax-period-controls">'+(state.mode==='month'?monthFields:customFields)+'<div class="tax-period-caption"><strong>'+esc(hmrc.valid?range:'Choose valid dates')+'</strong><span>Both dates are included</span></div></div>'
     +(errors.length?'<p class="tax-report-error" role="alert">'+errors.map(esc).join(' ')+'</p>':'')+'</section>';
-  html+='<section class="tax-pack-download"><div><h2>One complete report pack</h2><p>UC, HMRC and Profit &amp; Loss, with the checks behind your figures.</p></div><button type="button" class="btn btn-primary tax-report-download" aria-haspopup="dialog" onclick="openTaxPeriodDownload(\'pack\')"'+(pack.valid?'':' disabled')+'>Download report pack</button><small>Excel has separate sheets. PDF and CSV include the same sections.</small></section>';
+  html+='<section class="tax-pack-download"><div><h2>One complete report pack</h2><p>Profit &amp; Loss, HMRC and Universal Credit, with the checks behind your figures.</p></div><button type="button" class="btn btn-primary tax-report-download" aria-haspopup="dialog" onclick="openTaxPeriodDownload(\'pack\')"'+(pack.valid?'':' disabled')+'>Download report pack</button><small>Excel has separate sheets. PDF and CSV include the same sections.</small></section>';
   // Both cash reports share the source-record checks. Keep repeated charges:
   // matching amounts on one item may be distinct payments to review.
   const reviews=(hmrc.reviewItems||uc.reviewItems||[]).slice();
@@ -255,7 +255,7 @@ window.__rtRegisterView("tax", {
     if(reviews.length>missing.length+estimated.length)summary.push((reviews.length-missing.length-estimated.length)+' other record'+(reviews.length-missing.length-estimated.length===1?'':'s')+' to check');
     html+='<details id="tax-report-review" class="tax-report-review"'+(openIds.has('tax-report-review')?' open':'')+'><summary><strong>'+reviews.length+' '+(reviews.length===1?'entry':'entries')+' to check before reporting</strong><span>'+esc(summary.join(' · '))+'</span></summary><div><p>These working figures include the assumptions below. Check the payment dates and charges against your records.</p><ul>'+reviews.map(function(item){const name=item.itemName&&item.itemName!==String(item.itemId)?item.itemName:names.get(String(item.itemId))||'Saved payment record';return '<li><div><strong>'+esc(name)+'</strong><span>'+money(item.amount)+'</span></div><p>'+esc(item.reason||'Review this record.')+'</p></li>';}).join('')+'</ul></div></details>';
   }
-  html+='<div class="tax-report-tabs" role="tablist" aria-label="Report sheets">'+[['uc','Universal Credit'],['hmrc','HMRC'],['pnl','Profit & loss']].map(function(tab){return '<button type="button" role="tab" id="tax-report-tab-'+tab[0]+'" data-tax-report-tab="'+tab[0]+'" aria-controls="tax-report-panel-'+tab[0]+'" aria-selected="'+(selected===tab[0])+'" tabindex="'+(selected===tab[0]?'0':'-1')+'" onclick="_rtSetTaxReportSheet(\''+tab[0]+'\')" onkeydown="_rtTaxReportTabKey(event)">'+tab[1]+'</button>';}).join('')+'</div>';
+  html+='<div class="tax-report-tabs" role="tablist" aria-label="Report sheets">'+Object.entries(_taxReportTabs).map(function(tab){return '<button type="button" role="tab" id="tax-report-tab-'+tab[0]+'" data-tax-report-tab="'+tab[0]+'" aria-controls="tax-report-panel-'+tab[0]+'" aria-selected="'+(selected===tab[0])+'" tabindex="'+(selected===tab[0]?'0':'-1')+'" onclick="_rtSetTaxReportSheet(\''+tab[0]+'\')" onkeydown="_rtTaxReportTabKey(event)">'+tab[1]+'</button>';}).join('')+'</div>';
 
   html+=panelStart('uc','Figures for your UC report','Income and expenses for one assessment period.',state.assessmentConfirmed?'Assessment dates confirmed':'Check assessment dates');
   const ucDateRangeValid=_reportDateValid(state.from)&&_reportDateValid(state.to)&&state.from<=state.to&&(Date.parse(state.to)-Date.parse(state.from))/86400000<31;
@@ -310,7 +310,7 @@ window.__rtRegisterView("tax", {
   }else html+='<p class="tax-report-error" role="status">'+(hmrc.errors||['Choose valid dates.']).map(esc).join(' ')+'</p>';
   html+='</article>';
 
-  html+=panelStart('pnl','Profit & loss','How the business performed: income from sales, the cost of those items and your running expenses.','Sales basis');
+  html+=panelStart('pnl',_taxReportTabs.pnl,'How the business performed: income from sales, the cost of those items and your running expenses.','Sales basis');
   if(pnl&&pnl.valid){
     html+='<div class="tax-entry-layout"><div class="tax-entry-main"><section class="tax-entry-section"><h3>Trading statement</h3>'
       +(pnl.entryLines||[]).filter(function(line){return line.value!==0||line.total;}).map(function(line){return entryRow(line,false);}).join('')

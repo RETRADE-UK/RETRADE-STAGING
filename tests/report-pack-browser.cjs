@@ -237,6 +237,8 @@ async function main(){
     }
     await page.evaluate(()=>{setTaxReportSelection('mode','custom');setTaxReportSelection('from','2026-05-01');setTaxReportSelection('to','2026-06-30');});
     assert(await button.isEnabled(),'Long ranges can still export HMRC and P&L');
+    assert(await page.locator('#tax-report-panel-pnl').isVisible(),'Long ranges keep Profit & Loss selected');
+    await page.locator('#tax-report-tab-uc').click();
     assert(await page.getByRole('heading',{name:'Choose one UC assessment period',exact:true}).isVisible());
     await page.evaluate(()=>setTaxReportSelection('from','2026-07-01'));
     assert(await button.isDisabled(),'Reversed dates block report pack');

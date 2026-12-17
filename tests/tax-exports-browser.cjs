@@ -1,9 +1,10 @@
 /* Actual downloads with local copies of the existing export libraries. No external data requests. */
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const {chromium}=require('playwright'),XLSX=require('../assets/vendor/sheetjs-0.20.3/xlsx.full.min.js');
+const {chromium,webkit}=require('playwright'),XLSX=require('../assets/vendor/sheetjs-0.20.3/xlsx.full.min.js');
 const {open,settled}=require('./startup-browser.cjs');
 (async()=>{
- const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_EXECUTABLE?{executablePath:process.env.CHROMIUM_EXECUTABLE}:{})});
+ const safari=process.argv.includes('--webkit');
+ const browser=await (safari?webkit:chromium).launch({headless:true,...(!safari&&process.env.CHROMIUM_EXECUTABLE?{executablePath:process.env.CHROMIUM_EXECUTABLE}:{})});
  try{for(const mobile of [true,false]){
   const {page,context,errors}=await open(browser,{signedIn:true,mobile});await settled(page);await page.evaluate(()=>window.__rtEnsureView('tax'));
   await page.evaluate(()=>{goToTab('tax');renderTax();setTaxWorkspaceView('overview');});
@@ -20,7 +21,12 @@ const {open,settled}=require('./startup-browser.cjs');
   await button.click();await dialog.getByRole('button',{name:'Cancel'}).click();await dialog.waitFor({state:'detached'});assert.equal(downloads,0);
   for(const width of mobile?[320,390,768]:[1440]){
    await page.setViewportSize({width,height:900});await button.click();
-   const r=await dialog.boundingBox();assert(r.x>=0&&r.x+r.width<=width+1,'Chooser fits '+width);assert(Math.abs(r.x-(width-r.width)/2)<2&&r.y>100,'Chooser is centred');
+   // The root may reserve a stable scrollbar gutter. Measure the
+   // usable area even when the visual viewport includes that gutter.
+   const viewportWidth=await page.evaluate(()=>Math.min(window.visualViewport?.width||document.documentElement.clientWidth,document.documentElement.getBoundingClientRect().width));
+   const r=await dialog.boundingBox();
+   assert(r.x>=0&&r.x+r.width<=Math.min(width,viewportWidth)+1,'Chooser fits '+width);
+   assert(Math.abs(r.x-(viewportWidth-r.width)/2)<2&&r.y>100,'Chooser is centred');
    if(process.env.RETRADE_CAPTURE)await page.screenshot({path:path.join(process.env.RETRADE_CAPTURE,'tax-export-chooser-'+width+'.png')});
    await page.keyboard.press('Escape');await dialog.waitFor({state:'detached'});
   }
