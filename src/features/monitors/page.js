@@ -1569,6 +1569,15 @@
         } finally { busy = false; button.disabled = false; close.disabled = false; }
       };
     }
+    function acceptSavedMonitor(saved) {
+      if (!saved || !saved.id || !Number.isSafeInteger(saved.revision) || !data) return;
+      // An immediate second edit must use the revision just acknowledged by
+      // the server, even when the following status request is still pending.
+      var index = data.monitors.findIndex(function(m){return m.id===saved.id;});
+      if (index < 0) data.monitors.push(saved);
+      else if (data.monitors[index].revision < saved.revision)
+        data.monitors[index] = Object.assign({}, data.monitors[index], saved);
+    }
     function refine(m, row) {
       if (!m || !row || m.recipe.benchmark || m.archived || !m.recipe.productType) return;
       var title = String(row.listing.title || "");
@@ -1593,9 +1602,10 @@
           if (excluded.length >= 100) throw new Error("Remove an exclusion before adding another.");
           if (m.id !== selected || current()?.revision !== m.revision) throw new Error("Search changed. Open this listing again.");
           button.disabled = true;
-          await api.request("save", {id:m.id, name:m.name, revision:m.revision, enabled:m.enabled,
+          var result = await api.request("save", {id:m.id, name:m.name, revision:m.revision, enabled:m.enabled,
             archived:false, notifications:m.notifications, recipe:Object.assign({},m.recipe,{titleRejectTerms:excluded.concat(phrase)})});
           if (!alive) return;
+          acceptSavedMonitor(result.monitor);
           if (popup.open) popup.close();
           if (selected === m.id) { clearFeed(); await refresh(); message("Exclusion saved to "+m.name+"."); }
         } catch (error) {
@@ -1733,6 +1743,7 @@
           fields.forEach(function (field) { if (!field.hasAttribute('data-close')) field.disabled = true; });
           var result = await api.request('save', {id:editing ? m.id : null, revision:editing ? m.revision : null, name:fd.get('name'), recipe:next, enabled:fd.get('enabled') === 'on', notifications:fd.get('notifications') === 'on', archived:editing ? m.archived : false});
           if (!alive) return;
+          acceptSavedMonitor(result.monitor);
           select(result.monitor.id);
           if (ownDialog.open) ownDialog.close();
           ownDialog.remove();

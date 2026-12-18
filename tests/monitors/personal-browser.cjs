@@ -22,6 +22,8 @@ async function checkPersonal(browser,mobile) {
       const body=route.request().postDataJSON(); calls.push(body);
       let payload;
       if (["bootstrap","status"].includes(body.op)) {
+        // Simulate opening Edit immediately after adding an exclusion.
+        if (monitors[0]?.revision === 3) await new Promise(resolve=>setTimeout(resolve,450));
         payload={source:{status:"ready",message:"Synthetic catalogue.",checkedAt:new Date().toISOString(),intervalSeconds:60,automatic:true},
           connection:{stored:true,state:"verified",automatic:true,scanStatus:"ready"},
           monitors,anonymous:false,devices:0,capabilities:{productSearches:true,publicCatalogue:true,automaticMonitoring:true}};
@@ -121,6 +123,7 @@ async function checkPersonal(browser,mobile) {
     assert(monitors[0].recipe.titleRejectTerms.includes("128GB"));
     assert(!monitors[1].recipe.titleRejectTerms.includes("128GB"));
     await view.locator('[data-action="current-edit"]').click();
+    assert.match(await form.locator('[name="titleRejectTerms"]').inputValue(),/128GB/);
     await form.locator('[name="terms"]').fill("iPhone 16");
     assert.equal(await form.locator('[name="name"]').inputValue(),"iPhone 16");
     await form.locator('[type="submit"]').click();
