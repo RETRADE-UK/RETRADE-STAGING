@@ -494,6 +494,7 @@ const checkBatches = require("./batch-browser.cjs");
       await checkFreshness(browser, mobile);
       await checkDemo(browser, mobile);
       await checkBatches(browser, mobile);
+      await require("./personal-browser.cjs")(browser,mobile);
       console.log(
         "Monitor browser " +
           (mobile ? "mobile" : "desktop") +

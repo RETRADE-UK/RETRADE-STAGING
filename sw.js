@@ -1,5 +1,5 @@
 /* Versioned static cache. Business and API requests use the network directly. */
-/* Report exports: 20261217-details-1-staging. */
+/* Report exports: 20261218-personal-monitors-1-staging. */
 importScripts('./config/assets.js');
 const ASSETS=self.RT_ASSETS;
 const BUILD=ASSETS.build;

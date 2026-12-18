@@ -57,7 +57,8 @@ _hydrateUserSettings=async()=>{};_startRealtimeSync=async()=>{};_stopRealtimeSyn
 saveDB=()=>{};_readSyncClockRevision=async()=>{};_refreshCloudOnResume=async()=>false;
 `;
 
-async function open(browser, { signedIn = false, partnerData = false, mobile = false, reduced = false, slowCore = false, failedCore = false, failedBinding = false, slowData = false, slowFeatures = false, items = 24, timezoneId, fixedTime, authMock = mockAuth } = {}) {
+async function open(browser, { signedIn = false, partnerData = false, mobile = false, reduced = false, slowCore = false, failedCore = false, failedBinding = false, slowData = false, slowFeatures = false, items = 24, timezoneId, fixedTime, authMock = mockAuth, secureOrigin = false } = {}) {
+  const origin = secureOrigin ? 'https://retrade.test' : 'http://retrade.test';
   const context = await browser.newContext({ viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 1000 }, isMobile: mobile, hasTouch: mobile, reducedMotion: reduced ? 'reduce' : 'no-preference', serviceWorkers: 'block',timezoneId });
   const page = await context.newPage();
   if (fixedTime !== undefined) await page.clock.setFixedTime(fixedTime);
@@ -68,7 +69,7 @@ async function open(browser, { signedIn = false, partnerData = false, mobile = f
   await context.route('**/*', async route => {
     const url = new URL(route.request().url());
     if (url.pathname.includes('/supabase-js@')) return route.fulfill({ contentType: 'text/javascript', body: `(${authMock.toString()})(${JSON.stringify(signedIn ? session : null)}, ${!!partnerData});` });
-    if (url.origin !== 'http://retrade.test') return route.abort();
+    if (url.origin !== origin) return route.abort();
     if (url.pathname === '/') return route.fulfill({ contentType: 'text/html', body: fs.readFileSync(path.join(root, 'index.html'), 'utf8').replace(/ integrity="[^"]*"/g, '') });
     if(failedBinding&&url.pathname==='/src/platform/staging-binding.js')return route.abort();
     const file = path.join(root, decodeURIComponent(url.pathname));
@@ -82,7 +83,7 @@ async function open(browser, { signedIn = false, partnerData = false, mobile = f
     const type = { '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' }[path.extname(file)] || 'application/octet-stream';
     return route.fulfill({ contentType: type, body: fs.readFileSync(file) });
   });
-  await page.goto('http://retrade.test/', { waitUntil: 'domcontentloaded' });
+  await page.goto(origin+'/', { waitUntil: 'domcontentloaded' });
   return { page, context, errors, missingAssets };
 }
 async function settled(page) {

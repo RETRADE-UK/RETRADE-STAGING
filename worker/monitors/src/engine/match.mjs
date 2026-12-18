@@ -7,6 +7,29 @@ export function hasTerm(text, term) {
   return escaped !== '' && new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}([^\\p{L}\\p{N}]|$)`, 'u').test(normalize(text));
 }
 
+// An opt-in product search matches the title, never a compatibility list in
+// the description. Older recipes and URL-only searches keep their semantics.
+const productWords = value => normalize(value)
+  .replace(/(\p{L})(\p{N})/gu,'$1 $2').replace(/(\p{N})(\p{L})/gu,'$1 $2')
+  .replace(/[^\p{L}\p{N}+.]+/gu,' ').trim();
+const accessories = {
+  computer: 'sleeve|keyboard cover|charger|case|power adapter|screen protector|replacement screen',
+  phone: 'screen protector|case|cover|charger|tempered glass|replacement screen|phone holder',
+  gaming: 'carrying case|controller|joy cons?|charging dock|carry case|box only|empty box|stand|game code',
+  camera: 'battery|strap|bag|case|lens cap|charger|manual|adapter',
+  audio: 'charging case|ear pads?|ear tips?|replacement cable|headphone stand',
+  fashion: 'laces|empty box|insoles'
+};
+function accessoryTitle(title, type) {
+  if (!Object.hasOwn(accessories,type)) return false;
+  const accessory = new RegExp('\\b(?:' + accessories[type] + ')\\b','u').exec(title);
+  if (!accessory) return false;
+  const before = title.slice(0,accessory.index);
+  if (/\b(?:with|includes?|including)\s+(?:a\s+)?(?:\w+\s+){0,2}$|[+&]\s*$/.test(before) &&
+      !/\b(?:only|compatible|replacement)\b/.test(title)) return false;
+  return true;
+}
+
 // Two distinct named lenses must be included; generic "kit" earns no allowance.
 export function includesKitLens(value) {
   const title=normalize(value).replace(/\s*-\s*/g,'-');
@@ -43,6 +66,7 @@ export function matchListing(listing, input) {
   const result = (status, reason, matchedModels = []) => ({ status, reason, matchedModels, warnings,
     ...(camera?{camera,opportunity}:{}) });
   if (recipe.setupRequired) return result('reject', 'setup_required');
+  if (recipe.productType && accessoryTitle(title,recipe.productType)) return result('reject','accessory_only');
   if (accessoryOnly) return result('reject', 'accessory_only');
   if (listing.platform !== 'vinted' || !listing.id) return result('reject', 'identity');
   if (listing.currency !== null && listing.currency !== 'GBP') return result('reject', 'currency');
@@ -68,9 +92,12 @@ export function matchListing(listing, input) {
   if (recipe.bundleMode==='exclude' && bundle) return result('reject','bundle_tier');
   const matchedModels = recipe.models.filter(model => recipe.kind === 'canon'
     ? canon.models.find(m => m.id === model).aliases.some(alias => hasTerm(text, alias)) : hasTerm(text, model));
-  matchedModels.push(...recipe.customModels.filter(model => hasTerm(text, model)));
+  const titleOnly = recipe.productType && recipe.productType !== 'custom';
+  const words = titleOnly ? productWords(title) : "";
+  matchedModels.push(...recipe.customModels.filter(model => titleOnly
+    ? hasTerm(words,productWords(model)) : hasTerm(text, model)));
   const requiresModel = recipe.models.length || recipe.customModels.length;
-  if (requiresModel && !matchedModels.length) return result(listing.detailComplete ? 'reject' : 'pending', 'model');
+  if (requiresModel && !matchedModels.length) return result(titleOnly || listing.detailComplete ? 'reject' : 'pending', 'model');
   if (recipe.kind === 'canon' && !camera) {
     // The legacy alias path shares product-identity checks with the camera feeds.
     // A Ricoh FF-700D or a flash advertising 700D compatibility is not a Canon body.

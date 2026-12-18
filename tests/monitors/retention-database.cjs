@@ -79,6 +79,53 @@ const {PGlite} = require('@electric-sql/pglite');
       (999,'succeeded',now()-interval '8 days',now()-interval '8 days');`);
   await db.exec(fs.readFileSync('supabase/migrations/20261203224005_monitor_tick_observability.sql', 'utf8'));
   await db.exec(fs.readFileSync('supabase/migrations/20261204131605_monitor_listing_retention.sql', 'utf8'));
+  await db.exec(fs.readFileSync('supabase/migrations/20261218115700_monitor_pricing_preferences.sql', 'utf8'));
+
+  await check('each owner retains finds on pricing edits, with a fresh baseline for new matching rules', async () => {
+    const {monitorInput}=await import('../../worker/monitors/src/service-validation.mjs');
+    const config=monitorInput({name:'Pocket phones',enabled:true,notifications:true,archived:false,
+      recipe:{kind:'custom',productType:'phone',searchTerms:['iPhone 15'],customModels:['iPhone 15'],minProfitPence:5000}});
+    const save=async (owner,recipe,rev,id)=>(await db.query('select * from public.monitor_save($1,$2,$3,$4)',
+      [owner,id,rev,{...config,recipe}])).rows[0];
+    await db.exec('begin');
+    await db.exec('set local role service_role');
+    const {id}=await save(a,config.recipe,null,null);
+    assert.equal((await save(b,config.recipe,null,null)).user_id,b);
+    await db.exec('reset role');
+    const readAlert=()=>db.query("select revision,state from public.monitor_outbox where monitor_id=$1 and listing_id='101'",[id]);
+    const feed=(filter='all')=>rpc('monitor_history',[a,id,filter,'',null]);
+    await db.query("update public.monitor_recipes set baseline_at=now(),catalog_revision=1,catalog_seen_ids=array['100','101'] where id=$1",[id]);
+    await db.query("insert into public.monitor_matches(monitor_id,revision,listing_id,listing,result,baseline,observed_at,confirmed_at) values($1,1,'101',$2,$3,false,now(),now())",
+      [id,{title:'iPhone 15'},{status:'match'}]);
+    await db.query("insert into public.monitor_item_state(monitor_id,listing_id,saved) values($1,'101',true)",[id]);
+    await db.query("insert into public.monitor_outbox(subscription_id,monitor_id,revision,listing_id,payload) values($1,$2,1,'101','{}')",[subscription,id]);
+    const learningOff={...config.recipe,learnFromSales:false};
+    const saved=await save(a,learningOff,1,id);
+    assert.equal(saved.revision,2);
+    assert.equal(saved.recipe.learnFromSales,false);
+    assert(saved.baseline_at);
+    assert.deepEqual(saved.catalog_seen_ids,['100','101']);
+    assert.deepEqual((await feed('saved')).rows.map(r=>r.listing_id),['101']);
+    const raised={...learningOff,minProfitPence:8500};
+    const next=await save(a,raised,2,id);
+    assert.deepEqual(next.baseline_at,saved.baseline_at);
+    assert.deepEqual((await readAlert()).rows,[{revision:3,state:'pending'}]);
+    assert.equal((await feed()).rows[0].revision,3);
+    assert.equal((await rpc('monitor_history',[b,other,'all','',null])).rows[0].listing_id,'106');
+    const narrowed=await save(a,{...raised,titleRejectTerms:['case']},3,id);
+    assert.equal(narrowed.baseline_at,null);
+    assert.deepEqual((await feed()).rows,[]);
+    assert.deepEqual((await readAlert()).rows,[]);
+    await db.exec('rollback');
+    await assert.rejects(save(b,learningOff,1,monitor),/Monitor not found/);
+    await assert.rejects(save(a,learningOff,99,monitor),/changed elsewhere/);
+    await assert.rejects(asRole('authenticated',()=>save(a,learningOff,1,monitor)),/permission denied/);
+    await db.exec('begin');
+    const camera={kind:'custom',cameraMode:'review',minProfitPence:5000};
+    await db.query('update public.monitor_recipes set recipe=$1 where id=$2',[camera,monitor]);
+    assert.equal((await save(a,{...camera,minProfitPence:8500},1,monitor)).baseline_at,null);
+    await db.exec('rollback');
+  });
 
   await check('private identity data and cleanup are inaccessible to browser roles', async () => {
     for (const role of ['anon', 'authenticated']) {

@@ -44,12 +44,12 @@
       if (!Number.isSafeInteger(value[key]) || value[key] < 0 || value[key] > 100000000) throw new Error("The file contains an invalid price rule.");
       next[key] = value[key];
     });
-    ["benchmark", "setupRequired"].forEach(function (key) {
+    ["benchmark", "setupRequired", "learnFromSales"].forEach(function (key) {
       if (value[key] === undefined) return;
       if (typeof value[key] !== "boolean") throw new Error("The file contains an invalid monitor setting.");
       next[key] = value[key];
     });
-    var choices = {kind:["canon", "custom"], cameraMode:["models", "review"], sourcePriceMode:["shared", "isolated"], bundleMode:["any", "require", "exclude"], zeroReviews:["risky", "hide", "allow"]};
+    var choices = {productType:Object.keys(window.RT_MONITOR_PERSONAL.templates), kind:["canon", "custom"], cameraMode:["models", "review"], sourcePriceMode:["shared", "isolated"], bundleMode:["any", "require", "exclude"], zeroReviews:["risky", "hide", "allow"]};
     Object.keys(choices).forEach(function (key) {
       if (value[key] === undefined) return;
       if (!choices[key].includes(value[key])) throw new Error("The file contains an unknown " + key + " rule.");
@@ -95,6 +95,7 @@
     if (dispose) dispose();
     var viewFilter = window.RT_MONITOR_FILTERS;
     var viewStorageKey = "retrade:monitor-view-filters:v1:" + (window.RT_ASSETS && window.RT_ASSETS.environment || "staging") + ":" + ctx.userId;
+    var personal = window.RT_MONITOR_PERSONAL, ownerViewKey = viewStorageKey;
     var viewFilters = viewFilter.defaults();
     try { viewFilters = viewFilter.normalize(JSON.parse(localStorage.getItem(viewStorageKey))); } catch (_) { /* Browsing works without device storage. */ }
     var resaleStorageKey = "retrade:monitor-resale-scenario:v1:" + (window.RT_ASSETS && window.RT_ASSETS.environment || "staging") + ":" + ctx.userId;
@@ -134,8 +135,10 @@
       sampleObservedAt = null, sessionBusy = false, sessionSerial = 0, sessionRetryAt = null,
       timer = null, connectionTimer = null,
       dialog = null, dialogSerial = 0, settingsReadSerial = 0;
+    var research = personal.research({ctx:ctx, esc:esc, openDialog:openDialog, storageKey:ownerViewKey + ":prices",
+      redraw:function() { lastFeed = null; renderHistory(); }});
     root.innerHTML =
-      '<div class="monitor-page"><header class="monitor-header"><div><span class="monitor-eyebrow">SOURCING INTELLIGENCE · STAGING</span><h1>Monitors</h1><p>Only matching items. Your tiers, your rules.</p></div><button class="btn btn-primary" data-action="new">+ New monitor</button></header><div class="monitor-message" role="status" aria-live="polite"></div><section class="monitor-health skeleton" aria-label="Loading source status"><p>Checking source connection…</p></section><div class="monitor-layout"><aside><div class="monitor-section-title"><h2>Your monitors</h2><button class="btn btn-secondary" data-action="refresh">Refresh</button></div><div class="monitor-list"><div class="monitor-card skeleton" style="height:160px"></div><div class="monitor-card skeleton" style="height:120px"></div></div><section class="monitor-card monitor-phone"><h2>Alerts on this phone</h2><p>Receive new matches even when RETRADE is closed. Alerts are separate from buying recommendations.</p><p class="monitor-push-help">On iPhone: Safari → Share → Add to Home Screen. Open that shortcut, then enable notifications.</p><div class="monitor-actions"><button class="btn btn-secondary" data-action="push">Enable notifications</button><button class="btn btn-secondary" data-action="test">Send test</button><button class="btn btn-secondary" data-action="unpush">Disable this device</button></div><p class="monitor-device-state"></p></section></aside><section class="monitor-results"><div class="monitor-section-title"><h2>Listing feed</h2><button class="btn btn-secondary" data-action="preview">Preview example cards</button></div><p class="monitor-feed-note"></p><div class="monitor-feed" aria-live="polite"></div><section class="monitor-card monitor-comparison"><div class="monitor-section-title"><h2>Compare with Discord</h2><button class="btn btn-secondary" data-action="export" disabled>Export sample CSV</button></div><p>Record the Vinted link and the actual Discord message time. This does not read your Discord account.</p><form class="monitor-compare-form"><label>Vinted listing link or ID<input name="listingId" required maxlength="2048" placeholder="https://www.vinted.co.uk/items/…"></label><label>Discord message time (your local time)<input name="observedAt" type="datetime-local" step="1" required></label><button class="btn btn-secondary" type="submit">Record observation</button></form><div class="monitor-stats"></div><div class="monitor-comparison-rows"></div></section></section></div></div>';
+      '<div class="monitor-page"><header class="monitor-header"><div><span class="monitor-eyebrow">VINTED UK · STAGING</span><h1>Monitors</h1><p>Save a search and track new Vinted UK listings.</p></div><button class="btn btn-primary" data-action="new">+ New monitor</button></header><div class="monitor-message" role="status" aria-live="polite"></div><section class="monitor-health skeleton" aria-label="Loading source status"><p>Checking source connection…</p></section><div class="monitor-layout"><aside><div class="monitor-section-title"><h2>Your monitors</h2><button class="btn btn-secondary" data-action="refresh">Refresh</button></div><div class="monitor-list"><div class="monitor-card skeleton" style="height:160px"></div><div class="monitor-card skeleton" style="height:120px"></div></div><section class="monitor-card monitor-phone"><h2>Alerts on this phone</h2><p>Receive new matches even when RETRADE is closed. Alerts are separate from buying recommendations.</p><p class="monitor-push-help">On iPhone: Safari → Share → Add to Home Screen. Open that shortcut, then enable notifications.</p><div class="monitor-actions"><button class="btn btn-secondary" data-action="push">Enable notifications</button><button class="btn btn-secondary" data-action="test">Send test</button><button class="btn btn-secondary" data-action="unpush">Disable this device</button></div><p class="monitor-device-state"></p></section></aside><section class="monitor-results"><div class="monitor-section-title"><h2>Listing feed</h2><button class="btn btn-secondary" data-action="preview">Preview example cards</button></div><p class="monitor-feed-note"></p><div class="monitor-feed" aria-live="polite"></div><section class="monitor-card monitor-comparison"><div class="monitor-section-title"><h2>Compare with Discord</h2><button class="btn btn-secondary" data-action="export" disabled>Export sample CSV</button></div><p>Record the Vinted link and the actual Discord message time. This does not read your Discord account.</p><form class="monitor-compare-form"><label>Vinted listing link or ID<input name="listingId" required maxlength="2048" placeholder="https://www.vinted.co.uk/items/…"></label><label>Discord message time (your local time)<input name="observedAt" type="datetime-local" step="1" required></label><button class="btn btn-secondary" type="submit">Record observation</button></form><div class="monitor-stats"></div><div class="monitor-comparison-rows"></div></section></section></div></div>';
     var $ = function (s) {
       return root.querySelector(s);
     };
@@ -286,7 +289,27 @@
     var alertShortcut = document.createElement('section'); alertShortcut.className = 'monitor-alert-shortcut'; alertShortcut.hidden = true;
     alertShortcut.setAttribute('aria-label', 'Listing alerts on this device');
     alertShortcut.innerHTML = '<div><strong>Camera listing alerts</strong><p class="monitor-alert-shortcut-status">Get new shared camera finds on this device.</p></div><button class="btn btn-secondary" data-action="alert-settings">Set up listing alerts</button>';
-    finds.prepend(alertShortcut);
+    finds.appendChild(alertShortcut);
+    finds.insertAdjacentHTML("afterbegin",personal.choices(esc));
+    var starters = $(".monitor-starters");
+    var switcher = document.createElement("div");
+    var previousOptions = "";
+    switcher.className = "monitor-switcher";
+    switcher.innerHTML = '<div class="monitor-current"><span></span><button type="button" data-action="current-edit" class="btn btn-secondary">Edit search</button></div>';
+    switcher.prepend($(".monitor-picker").closest("label"));
+    toolbar.prepend(switcher);
+    var browse = document.createElement("details");
+    browse.className = "monitor-browse";
+    browse.innerHTML = '<summary>Filters &amp; selling costs</summary><div></div>';
+    function compactFilters() {
+      if (browse.isConnected || !data.capabilities?.productSearches || data.anonymous) return;
+      toolbar.classList.add("is-personal");
+      toolbar.appendChild(browse);
+      $(".monitor-page").classList.add("has-personal-searches");
+      browse.querySelector("summary").textContent = "Search, filters & selling costs";
+      browse.querySelector("div").append($(".monitor-search-form"),quickFilters,moreFilters,resaleControls,batchControl,retention);
+      toolbar.appendChild(filterSummary);
+    }
     var searchToggle = document.createElement("button"); searchToggle.className = "btn btn-secondary monitor-search-toggle";
     searchToggle.dataset.action = "search-toggle"; searchToggle.textContent = "Search";
     searchToggle.hidden = true;
@@ -341,6 +364,7 @@
       if (viewFilters.sort !== 'newest') { labels.push(sortNames[viewFilters.sort]); count++; }
       if (historyQuery) labels.push('Search: “' + historyQuery + '”');
       $('.monitor-active-filters').textContent = labels.length ? labels.join(' · ') : 'All brands · Any price · Newest first';
+      filterSummary.hidden = !!data?.capabilities?.productSearches && !labels.length && historyFilter === "all";
       var badge = $('.monitor-filter-count'); badge.hidden = !count; badge.textContent = String(count);
     }
     function updateNewFindsForView() {
@@ -589,10 +613,28 @@
       ++sessionSerial;
       $(".monitor-session-result").textContent = "";
       $('[data-action="session-finds"]').hidden = true;
+      if (id !== selected) {
+        historyQuery = ""; historyFilter = "all";
+        $(".monitor-search-form").elements.query.value = "";
+        root.querySelectorAll('[data-action="filter"]').forEach(function(button) {
+          var active = button.dataset.filter === "all";
+          button.classList.toggle("is-active",active); button.setAttribute("aria-pressed",String(active));
+        });
+        var first = data && data.monitors[0];
+        var legacy = !data?.capabilities?.productSearches && first && first.id === id;
+        viewStorageKey = !id || isDemoFeed() || legacy ? ownerViewKey : ownerViewKey + ":monitor:" + id;
+        viewFilters = viewFilter.defaults();
+        try {
+          viewFilters = viewFilter.normalize(JSON.parse(localStorage.getItem(viewStorageKey)));
+          if (id && !isDemoFeed()) localStorage.setItem(ownerViewKey + ":last",id);
+        } catch (_) { /* A session works without local storage. */ }
+        sampleObservedAt = null;
+      }
       selected = id;
       preview = false;
       $('[data-action="preview"]').textContent = "Preview example cards";
       clearFeed();
+      syncViewControls(true);
     }
     function controls() {
       var demo = isDemoFeed();
@@ -604,7 +646,7 @@
         $(".monitor-header h1").textContent = demo ? "Live camera finds" : "Monitors";
         $(".monitor-header p").textContent = demo
           ? "Read-only shared staging feed. Browse recent public Vinted listings found by RETRADE."
-          : "Only matching items. Your tiers, your rules.";
+          : "Save a search and track new Vinted UK listings.";
         $(".monitor-eyebrow").textContent = demo ? "VINTED UK · SHARED STAGING PREVIEW" : "VINTED UK · STAGING";
         $(".monitor-health").setAttribute("aria-label", demo ? "Shared feed status" : "Source status");
         $('[data-action="new"]').hidden = demo;
@@ -624,6 +666,16 @@
         if (demo) { $(".monitor-list").replaceChildren(); showSection("finds"); }
       }
       sharedAlertControls();
+      var activeSearch = current();
+      if (!demo) compactFilters();
+      starters.hidden = demo || data.anonymous || !!activeSearch || !data.capabilities?.productSearches;
+      toolbar.hidden = !demo && !activeSearch;
+      switcher.hidden = demo || !activeSearch;
+      feedMeta.hidden = retention.hidden = !demo && !activeSearch;
+      if (!demo && !activeSearch) {
+        $(".monitor-feed").replaceChildren(); more.hidden = true;
+        if (starters.hidden) $(".monitor-feed").textContent = "Choose New monitor to save your first search.";
+      }
       if (demo) {
         var source = data.source || {}, checked = Date.parse(source.checkedAt), age = Date.now() - checked;
         var state = source.status || "blocked";
@@ -670,7 +722,7 @@
       var setupAction = document.createElement('button');
       setupAction.className = 'btn btn-secondary'; setupAction.dataset.action = 'section'; setupAction.dataset.section = 'settings';
       setupAction.textContent = !data.connection || !data.connection.stored ? 'Set up Vinted' : data.connection.automatic ? 'Settings' : 'Review connection';
-      health.appendChild(setupAction);
+      if (!data.capabilities?.productSearches || (activeSearch && !data.connection?.automatic)) health.appendChild(setupAction);
       connectionControls();
       $('.monitor-delivery').innerHTML = (data.pushDevices || []).map(function(d) {
         var text = d.displayedAt ? 'Device requested notification display · ' + time(d.displayedAt) : d.failedAt ? 'Device could not display the notification' : d.receivedAt ? 'Device received the push; display not confirmed' : d.state === 'sent' ? 'Push provider accepted · awaiting device acknowledgement' : d.state === 'failed' ? 'Delivery failed · reconnect this device' : d.state ? 'Delivery queued' : 'Registered · no test recorded';
@@ -681,9 +733,26 @@
         : data.devices +
           " subscribed device" + (data.devices === 1 ? "" : "s") +
           " across this account. Enable alerts on each monitor you want.";
-      $(".monitor-picker").innerHTML = data.monitors.map(function(m) {
-        return '<option value="' + esc(m.id) + '"' + (m.id === selected ? " selected" : "") + '>' + esc(m.name) + (m.archived ? " · Archived" : "") + '</option>';
+      var groups = new Map();
+      data.monitors.forEach(function(m) {
+        var group = m.archived ? "Archived" : personal.label(m.recipe);
+        if (!groups.has(group)) groups.set(group,[]);
+        groups.get(group).push('<option value="'+esc(m.id)+'"'+(m.id === selected ? " selected" : "")+'>'+esc(m.name)+(m.enabled || m.archived ? "" : " · Paused")+'</option>');
+      });
+      var options = Array.from(groups, function(pair) {
+        return '<optgroup label="'+esc(pair[0])+'">'+pair[1].join("")+'</optgroup>';
       }).join("");
+      var picker = $(".monitor-picker");
+      if (previousOptions !== options && document.activeElement !== picker) {
+        picker.innerHTML = options;
+        previousOptions = options;
+      }
+      if (activeSearch) {
+        picker.value = selected;
+        var rule = activeSearch.recipe;
+        $(".monitor-current span").textContent = personal.label(rule) + (rule.maxPricePence == null ? " · No cap" : " · Up to " + money(rule.maxPricePence)) +
+          (activeSearch.archived ? " · Archived" : !activeSearch.enabled ? " · Paused" : data.connection?.automatic ? " · Enabled" : " · Scans off");
+      }
       $(".monitor-alert-list").innerHTML = '<h2>Alerts by monitor</h2><p>Only enabled monitors with alerts on can notify you. The first scan stays silent.</p>' + data.monitors.filter(function(m) {return !m.archived;}).map(function(m) {
         return '<div class="monitor-alert-row"><div><strong>' + esc(m.name) + '</strong><small>' + (!m.enabled ? "Paused · no alerts" : data.source.status === "blocked" ? "Waiting for source" : "Enabled") + '</small></div><button class="btn btn-secondary" data-action="alerts-toggle" data-id="' + esc(m.id) + '" aria-pressed="' + !!m.notifications + '" ' + (data.anonymous || m.recipe.setupRequired ? "disabled" : "") + '>' + (m.notifications ? "Alerts on" : "Alerts off") + '</button></div>';
       }).join("");
@@ -848,7 +917,11 @@
           // A local view identity only: never sent as an owner or monitor ID.
           if (selected !== "shared-staging-preview") select("shared-staging-preview");
         } else if (!selected || !current() || current().archived) {
-          var first = data.monitors.find(function(m) {return !m.archived && !m.recipe.setupRequired;}) || data.monitors.find(function(m) {return !m.archived;}) || data.monitors[0];
+          var remembered;
+          try { remembered = localStorage.getItem(ownerViewKey + ":last"); } catch (_) {}
+          var first = data.monitors.find(function(m) {return m.id === remembered && !m.archived;}) ||
+            data.monitors.find(function(m) {return !m.archived && m.enabled;}) ||
+            data.monitors.find(function(m) {return !m.archived && !m.recipe.setupRequired;}) || data.monitors.find(function(m) {return !m.archived;}) || data.monitors[0];
           select(first && first.id);
         }
         controls();
@@ -947,6 +1020,13 @@
       } finally { --historyRequests; }
       if (!alive || token !== historyToken || id !== selected || preview) return null;
       var matches = result.rows.filter(function(row) { return row.result && row.result.status === "match"; });
+      if (!isDemoFeed() && current()) {
+        var unchanged = function() {return alive && token === historyToken && id === selected && !preview;};
+        await research.prepare(matches,current(),unchanged);
+        if (!unchanged()) return null;
+        // A corrected sale, refund or expired comparison can change a price
+        // even if the Vinted history response did not change.
+      }
       historyRows = more ? historyRows.concat(matches) : matches;
       if (!more) visibleLimit = batchSize;
       historyExpanded = !!more || visibleLimit > batchSize;
@@ -990,12 +1070,13 @@
       var hasLocalMore = matchingRows.length > visibleLimit;
       more.hidden = !hasLocalMore && !historyCursor;
       more.textContent = hasLocalMore ? 'Show ' + Math.min(batchSize, matchingRows.length - visibleLimit) + ' more finds' : 'Load older finds';
-      var signature = JSON.stringify([selected, historyFilter, viewFilters, resaleScenario, visibleRows,
+      var prices = !isDemoFeed() && current() ? visibleRows.map(function(row) {return research.quote(row,current(),resaleScenario);}) : [];
+      var signature = JSON.stringify([selected, historyFilter, viewFilters, resaleScenario, prices, visibleRows,
         visibleRows.map(function(row) { return resaleGuideIsStale(row.resaleGuide, now); }), !!historyCursor, historyRows.length]);
       if (signature === lastFeed) return;
       var expanded = Array.from($(".monitor-feed").querySelectorAll(".monitor-listing details[open]")).map(function(el) {return el.closest("[data-listing]").dataset.listing + ":" + el.className;});
       var focus = document.activeElement, focusId = focus && focus.dataset.listing, focusAction = focus && focus.dataset.action;
-      cards(visibleRows,false); lastFeed = signature;
+      cards(visibleRows,false,prices); lastFeed = signature;
       $(".monitor-feed").querySelectorAll(".monitor-listing details").forEach(function(el) {el.open = expanded.includes(el.closest("[data-listing]").dataset.listing + ":" + el.className);});
       if (focusId) {
         var next = Array.from($(".monitor-feed").querySelectorAll("[data-action], a[data-listing]")).find(function(el) {return el.dataset.listing === focusId && el.dataset.action === focusAction;});
@@ -1017,6 +1098,11 @@
       } finally { --historyRequests; }
       if (!alive || token !== historyToken || id !== selected || preview || !historyExpanded) return;
       historyHeadRows = result.rows;
+      if (!isDemoFeed() && current()) {
+        var active = function() { return alive && token === historyToken && id === selected && !preview; };
+        await research.prepare([],current(),active);
+        if (!active()) return;
+      }
       updateNewFindsForView();
       // Relative-age filters continue to age even while an older page is open.
       renderHistory();
@@ -1115,7 +1201,18 @@
         '<p>Margin is estimated profit divided by resale value. Figures are before income tax; actual fees, delivery and condition may change the result.</p>' +
         (sources.length ? '<h4>Price evidence</h4><ul class="monitor-resale-sources">' + sources.join('') + '</ul>' : '') + '</details></section>';
     }
-    function cards(rows, isPreview) {
+    function pricingPanel(row, isPreview, quote) {
+      if (isPreview || isDemoFeed() || !current()) return resaleSummary(row);
+      var panel = research.panel(row,current(),quote);
+      var guide = row.resaleGuide;
+      if (current().recipe.productType && current().recipe.productType !== "camera") return panel;
+      if (!guide) return resaleSummary(row) + panel;
+      if (quote.price && guide.status === "estimate")
+        return panel + '<details class="monitor-guide-alternative"><summary>Camera guide and cost range</summary>'+resaleSummary(row)+'</details>';
+      if (guide.status === "unavailable" && quote.price) return panel;
+      return resaleSummary(row) + panel;
+    }
+    function cards(rows, isPreview, prices) {
       var demo = isDemoFeed();
       if (!isPreview) rows = rows.filter(function(row) { return row.result && row.result.status === "match"; });
       if (!rows.length) {
@@ -1128,13 +1225,15 @@
             historyFilter === "saved" ? "Save listings to keep a shortlist here. This saves in RETRADE, not in your Vinted favourites." :
             historyFilter === "new" ? "You have no unread confirmed matches." :
             data.source.status === "blocked" ? "Your searches are saved, but the live listing source is not connected. No items have been invented or imported from Discord." :
-            "Only listings passing the current tier rules appear here. Pausing preserves matching finds.") +
+            !current()?.enabled ? "This monitor is paused. Resume it in Monitors to collect new matches." :
+            !data.connection?.automatic ? "Your search is saved. Open Settings to check catalogue access and start automatic searches." :
+            "New matching listings will appear here.") +
           "</p></div>";
         return;
       }
       var previousDay = {match:"",pending:""};
       var rendered = rows
-        .map(function (row) {
+        .map(function (row, index) {
           var l = row.listing,
             photos = (l.imageUrls || []).map(safePhoto).filter(Boolean).slice(0, 8),
             photo = photos[0],
@@ -1169,8 +1268,8 @@
             '</h3><p class="monitor-meta">' +
             esc(l.brand || "Brand unknown") +
             " · " +
-            esc(l.condition || "Condition unknown") +
-            '</p>' + (demo ? '' : '<p class="monitor-meta">Seller ' +
+            esc(conditionNames[l.condition] || l.condition || "Condition unknown") +
+            '</p>' + (demo || !l.seller?.username && l.seller?.rating == null && l.seller?.reviews == null ? '' : '<p class="monitor-meta">Seller ' +
             esc((l.seller && l.seller.username) || "unknown") +
             " · " +
             esc(
@@ -1184,13 +1283,15 @@
                 ? l.seller.reviews + " reviews"
                 : "Review count unknown",
             ) +
-            '</p>') + resaleSummary(row) + '<details class="monitor-item-details"><summary>' + (demo ? 'Photos &amp; listing details' : 'Description &amp; photos') + '</summary><p>' +
+            '</p>') + pricingPanel(row,isPreview,prices?.[index]) + '<details class="monitor-item-details"><summary>' + (demo ? 'Photos &amp; listing details' : 'Description &amp; photos') + '</summary><p>' +
             esc(demo ? "Open Vinted for the full description and current availability." : l.description || "Description not supplied by the catalogue.") +
             '</p><p class="monitor-meta">Buyer fee and delivery: not verified. Check availability and the final total on Vinted.</p>' +
             (photos.length > 1 ? '<details class="monitor-gallery"><summary>' + photos.length + ' listing photos</summary><div>' + photos.map(function (src) {
               return '<img loading="lazy" referrerpolicy="no-referrer" alt="Listing photo" src="' + esc(src) + '">';
             }).join('') + '</div></details>' : '') +
             (!isPreview && l.sourceUpdatedAt ? '<p class="monitor-meta">Updated on Vinted ' + esc(time(l.sourceUpdatedAt)) + '</p>' : '') +
+            (!isPreview && !demo && current()?.recipe.productType && !current().recipe.benchmark
+              ? '<button class="btn btn-secondary" data-action="refine" data-listing="'+esc(l.id)+'">Exclude a phrase from this title</button>' : '') +
             "</details>" +
             ((row.result.warnings || []).length
               ? '<p class="monitor-warning">Check: ' +
@@ -1336,7 +1437,24 @@
         if (dialog === this) dialog = null;
       });
       ownDialog.querySelector("[data-close]").onclick = function () { ownDialog.close(); };
-      ownDialog.showModal();
+      if (window.rtSheets?.show) window.rtSheets.show(ownDialog);
+      else {
+        ownDialog.showModal();
+        const head = ownDialog.querySelector("h2");
+        let origin;
+        head?.addEventListener("pointerdown",function(e) {
+          if (!e.isPrimary || e.button !== 0 || !matchMedia("(max-width:700px)").matches) return;
+          origin = e.clientY;
+          head.setPointerCapture(e.pointerId);
+        });
+        head?.addEventListener("pointermove",function(e) {
+          if (origin != null && e.isPrimary) ownDialog.style.translate = "0 "+Math.max(0,e.clientY-origin)+"px";
+        });
+        head?.addEventListener("lostpointercapture",function(){origin=null;ownDialog.style.translate="";});
+        head?.addEventListener("pointerup",function(e){
+          if (origin != null && e.isPrimary && e.clientY-origin>86) ownDialog.close();
+        });
+      }
       return ownDialog;
     }
     function searchFilterSummary(search) {
@@ -1451,7 +1569,42 @@
         } finally { busy = false; button.disabled = false; close.disabled = false; }
       };
     }
-    function editor(m, duplicate) {
+    function refine(m, row) {
+      if (!m || !row || m.recipe.benchmark || m.archived || !m.recipe.productType) return;
+      var title = String(row.listing.title || "");
+      var popup = openDialog('<form class="monitor-editor"><div class="monitor-section-title"><h2>Refine '+esc(m.name)+'</h2>' +
+        '<button type="button" class="btn btn-secondary" data-close>Cancel</button></div><strong>'+esc(title)+'</strong>' +
+        '<label>Exclude titles containing<input name="phrase" type="text" required maxlength="100" autocomplete="off" placeholder="e.g. box only"></label>' +
+        '<p>Choose a word or phrase from this title. RETRADE will skip future matches containing it in this search only. Saving restarts the search silently. You can remove the phrase in Edit search.</p>' +
+        '<p role="alert" class="monitor-form-error"></p><button class="btn btn-primary" type="submit">Exclude phrase</button></form>');
+      var form = popup.querySelector("form");
+      form.onsubmit = async function(event) {
+        event.preventDefault();
+        var phrase = form.elements.phrase.value.trim().replace(/\s+/g," ");
+        var button = form.querySelector('[type="submit"]');
+        if (button.disabled) return;
+        try {
+          var words = phrase.replace(/[.*+?^$()|[\]{}\\]/g,"\\$&");
+          if (phrase.includes(",") || !/[\p{L}\p{N}]/u.test(phrase) ||
+              !new RegExp("(^|[^\\p{L}\\p{N}])"+words+"([^\\p{L}\\p{N}]|$)","iu").test(title.replace(/\s+/g," ")))
+            throw new Error("Use a complete word or phrase from this title.");
+          var excluded = m.recipe.titleRejectTerms || [];
+          if (excluded.some(function(t){return t.toLowerCase() === phrase.toLowerCase();})) throw new Error("Already excluded.");
+          if (excluded.length >= 100) throw new Error("Remove an exclusion before adding another.");
+          if (m.id !== selected || current()?.revision !== m.revision) throw new Error("Search changed. Open this listing again.");
+          button.disabled = true;
+          await api.request("save", {id:m.id, name:m.name, revision:m.revision, enabled:m.enabled,
+            archived:false, notifications:m.notifications, recipe:Object.assign({},m.recipe,{titleRejectTerms:excluded.concat(phrase)})});
+          if (!alive) return;
+          if (popup.open) popup.close();
+          if (selected === m.id) { clearFeed(); await refresh(); message("Exclusion saved to "+m.name+"."); }
+        } catch (error) {
+          if (popup.isConnected && popup.open) form.querySelector('[role="alert"]').textContent=error.message;
+          else if (alive) message(error.message,true);
+        } finally { button.disabled=false; }
+      };
+    }
+    function editor(m, duplicate, initialType) {
       var editing = m && !duplicate,
         recipe = m ? m.recipe : {kind:"custom", models:[], customModels:[], searchTerms:[], minPricePence:0, maxPricePence:10000, warningTerms:[], titleRejectTerms:[]};
       var ownDialog = openDialog(
@@ -1460,14 +1613,14 @@
         esc(m ? (duplicate ? m.name + " copy" : m.name) : "") +
         '"></label><label>Search method<select name="sourceMode"><option value="keywords">Keywords</option><option value="url"' + (recipe.searchUrl ? ' selected' : '') + '>Saved Vinted URL</option></select></label><p class="monitor-source-help"></p><div class="monitor-keyword-fields"><label>Search terms (comma separated, up to 3)<input name="terms" value="' +
         esc(recipe.searchTerms.join(", ")) +
-        '" placeholder="Canon, EOS, Rebel"></label></div><div class="monitor-url-fields"><label>Vinted UK search URL<input name="searchUrl" type="url" maxlength="4096" value="' + esc(recipe.searchUrl || '') +
-        '" placeholder="https://www.vinted.co.uk/catalog?…" autocomplete="off" spellcheck="false"></label><button class="btn btn-secondary" type="button" data-read-filters>Read search filters</button><section class="monitor-url-preview" aria-label="Saved search filters" aria-live="polite"><p>Paste a catalogue search to see its filters.</p></section></div><label>Model names / matching phrases (comma separated)<textarea name="models" rows="3" placeholder="600D, Rebel T3, EOS 1100D">' +
+        '" placeholder="e.g. MacBook Air"></label></div><div class="monitor-url-fields"><label>Vinted UK search URL<input name="searchUrl" type="url" maxlength="4096" value="' + esc(recipe.searchUrl || '') +
+        '" placeholder="https://www.vinted.co.uk/catalog?…" autocomplete="off" spellcheck="false"></label><button class="btn btn-secondary" type="button" data-read-filters>Read search filters</button><section class="monitor-url-preview" aria-label="Saved search filters" aria-live="polite"><p>Paste a catalogue search to see its filters.</p></section></div><label>Model names / matching phrases (comma separated)<textarea name="models" rows="3" placeholder="e.g. MacBook Air, MacBook Pro">' +
         esc(recipe.models.concat(recipe.customModels).join(", ")) +
         '</textarea></label><p class="monitor-model-help"></p><div class="monitor-price-fields"><label>Minimum £<input name="min" type="number" min="0" max="1000000" step="0.01" required value="' +
         recipe.minPricePence / 100 +
         '"></label><label>Maximum £ (blank = no cap)<input name="max" type="number" min="0" max="1000000" step="0.01" value="' +
         (recipe.maxPricePence == null ? "" : recipe.maxPricePence / 100) +
-        '"></label></div><label>Price-band checks<select name="sourcePriceMode"><option value="shared">Share compatible searches</option><option value="isolated"' + (recipe.sourcePriceMode === 'isolated' ? ' selected' : '') + '>Check this price band separately</option></select></label><p>Separate checks help a quieter price band stay visible in a busy category. They use more requests, so other searches may wait longer.</p><label>Exclude titles containing (comma separated)<textarea name="titleRejectTerms" rows="2" placeholder="case only, lens cap, wanted"' + (recipe.benchmark ? ' disabled' : '') + '>' +
+        '"></label></div><label>Price-band checks<select name="sourcePriceMode"><option value="shared">Share compatible searches</option><option value="isolated"' + (recipe.sourcePriceMode === 'isolated' ? ' selected' : '') + '>Check this price band separately</option></select></label><p>Separate checks help a quieter price band stay visible in a busy category. They use more requests, so other searches may wait longer.</p><label>Exclude titles containing (comma separated)<textarea name="titleRejectTerms" rows="2" placeholder="e.g. box only, wanted, faulty"' + (recipe.benchmark ? ' disabled' : '') + '>' +
         esc((recipe.titleRejectTerms || []).join(", ")) +
         '</textarea></label>' + (recipe.benchmark ? '<p>This comparison monitor keeps every matching title. Use warning words to flag an item for review.</p>' : '<p>These words or phrases exclude a listing when they appear in its title.</p>') +
         '<label>Flag these words for review (comma separated)<textarea name="warnings" rows="2" placeholder="faulty, untested, spares">' +
@@ -1487,6 +1640,7 @@
       );
       var form = ownDialog.querySelector('form'), previewBox = ownDialog.querySelector('.monitor-url-preview'), readButton = ownDialog.querySelector('[data-read-filters]');
       var parsedSearch = null, parsedInput = null, parseSerial = 0, busy = false;
+      var readProduct = personal.setup(form, recipe, !!m, initialType, !!data.capabilities?.productSearches, esc);
       var keywordPrices = {min:form.elements.min.value, max:form.elements.max.value};
       function showMode() {
         var isUrl = form.elements.sourceMode.value === 'url';
@@ -1494,10 +1648,10 @@
         ownDialog.querySelector('.monitor-url-fields').hidden = !isUrl;
         form.elements.terms.required = !isUrl;
         form.elements.searchUrl.required = isUrl;
-        form.elements.models.required = !isUrl;
+        form.elements.models.required = !isUrl && !data.capabilities?.productSearches;
         form.elements.min.readOnly = isUrl; form.elements.max.readOnly = isUrl;
         ownDialog.querySelector('.monitor-source-help').textContent = isUrl ? 'Paste a Vinted UK catalogue search. Its categories, brands, conditions and exact price limits stay attached to this monitor.' : 'Choose up to three searches, then narrow their results with your model and title rules.';
-        ownDialog.querySelector('.monitor-model-help').textContent = isUrl ? recipe.cameraMode ? 'Camera checks remain enabled. Optional phrases further narrow the saved search.' : 'Optional: leave this blank to accept every item matching the saved search filters.' : 'A listing must match at least one model or phrase.';
+        ownDialog.querySelector('.monitor-model-help').textContent = isUrl ? recipe.cameraMode ? 'Camera checks remain enabled. Optional phrases further narrow the saved search.' : 'Optional: leave this blank to accept every item matching the saved search filters.' : data.capabilities?.productSearches ? 'Optional. Leave blank to match the search terms above.' : 'A listing must match at least one model or phrase.';
         if (!isUrl) {
           form.elements.min.value = keywordPrices.min; form.elements.max.value = keywordPrices.max;
         } else if (parsedSearch) {
@@ -1559,6 +1713,9 @@
           if (isUrl && (!search || form.elements.sourceMode.value !== 'url' || String(fd.get('searchUrl')).trim() !== form.elements.searchUrl.value.trim())) throw new Error('The search changed while its filters were being read. Check the filters and save again.');
           if (!alive || !ownDialog.isConnected) return;
           var models = terms('models'), canonModels = data.canonModels || recipe.models;
+          if (!models.length && !isUrl && !recipe.benchmark && recipe.kind === "custom" &&
+              (!m || recipe.productType || form.elements.productType.value !== "custom" && !recipe.cameraMode))
+            models = terms("terms");
           function canonCode(name) { return canonModels.find(function (code) { return code.toLowerCase() === name.toLowerCase(); }); }
           var next = Object.assign({}, recipe, {
             models: recipe.kind === 'canon' ? models.map(canonCode).filter(Boolean) : [],
@@ -1569,6 +1726,7 @@
             warningTerms: terms('warnings'),
             titleRejectTerms: recipe.benchmark ? [] : terms('titleRejectTerms')
           });
+          readProduct(next);
           if (isUrl) next.searchUrl = search.canonicalUrl; else delete next.searchUrl;
           if (fd.get('sourcePriceMode') === 'isolated') next.sourcePriceMode = 'isolated'; else delete next.sourcePriceMode;
           if (next.modelMaxPricePence) next.modelMaxPricePence = Object.fromEntries(Object.entries(next.modelMaxPricePence).filter(function(pair){return next.models.includes(pair[0]);}));
@@ -1580,6 +1738,7 @@
           ownDialog.remove();
           if (dialog === ownDialog) dialog = null;
           await refresh();
+          if (!m && data.capabilities?.productSearches && !dialog) showSection("finds");
           message('Monitor saved' + (data.anonymous ? ' paused in your test workspace.' : '.'));
         } catch (e) {
           if (alive && ownDialog.isConnected) form.querySelector('.monitor-form-error').textContent = e.message;
@@ -1681,6 +1840,14 @@
       b.disabled = true;
       try {
         if (action === "new") editor(null, false);
+        if (action === "start-type" && Object.hasOwn(personal.templates,b.dataset.type)) editor(null,false,b.dataset.type);
+        if (action === "current-edit" && current()) editor(current(),false);
+        if (action === "refine" && !preview && !data.anonymous)
+          refine(current(),historyRows.find(function(row){return row.listing.id === b.dataset.listing;}));
+        if (action === "record-price" && current() && !preview) {
+          var find = historyRows.find(function(r){return r.listing.id === b.dataset.listing;});
+          if (find) research.manage(find,current(),resaleScenario);
+        }
         if (action === "edit") editor(m, false);
         if (action === "duplicate") editor(m, true);
         if (action === "select") { select(m.id); controls(); showSection("finds"); await loadHistory(false); }
