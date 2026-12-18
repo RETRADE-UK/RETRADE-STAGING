@@ -13,7 +13,7 @@
   }
   // Show the figure that was tapped first. Keep returns as separate dated
   // entries and use the same post-refund totals as the original panels.
-  function inspectMetric(key,{range,stats,grossStats:g}){
+  function inspectMetric(key,{range,stats,grossStats:g,grossDeltas,deltas}){
     const revenue=key==='revenue',margin=key==='margin';
     const title=revenue?'Gross revenue':margin?'Gross margin':'Gross profit';
     const events=getSaleEventsInRange(range.from,range.to).slice().sort((a,b)=>b.saleDate.localeCompare(a.saleDate));
@@ -21,13 +21,18 @@
     const adjusted=revenue?stats.totalRev:stats.grossProfit;
     const line=(label,value)=>'<div class="home-sum-row"><span>'+label+'</span><strong>'+value+'</strong></div>';
     const change=Math.round((adjusted-gross)*100)/100;
-    const total=margin?g.margin.toFixed(1)+'%':fmt(gross);
+    const total=margin?(g.revenue?g.margin.toFixed(1)+'%':'—'):fmt(gross);
     let details='';
     if(margin){
-      details=line('Gross profit',fmt(g.profit))+line('Gross revenue',fmt(g.revenue));
+      details=line('Gross profit',fmt(g.profit))+line('Gross revenue',fmt(g.revenue))+
+        '<p>Gross profit divided by gross revenue, before refunds and overheads. Larger sales carry more weight.</p>';
     }else if(change||events.some(e=>e.isReturnAdjustment)){
       details=line(revenue?'Refunds':'Returns and adjustments',fmt(change))+
         line(revenue?'Net revenue':'Profit after adjustments',fmt(adjusted));
+    }
+    const delta=grossDeltas?.[key];
+    if(!revenue&&Number.isFinite(delta)&&(!margin||g.revenue)){
+      details+=line(esc(deltas?.label||'Change from previous period'),(delta>0?'+':'')+delta.toFixed(1)+(margin?' pp':'%'));
     }
     const rows=events.filter(ev=>!margin||!ev.isReturnAdjustment).map(ev=>{
       const refund=ev.isReturnAdjustment,breakdown=_saleBreakdown(ev);

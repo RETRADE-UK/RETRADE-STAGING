@@ -329,6 +329,15 @@ nav:not(#bottom-nav){position:sticky;top:env(safe-area-inset-top,0px);z-index:20
 }
 .slide-panel.on{transform:translateX(0);}
 .slide-panel.dragging{transition:none!important;}
+/* Lay out the focused field on screen before the mobile keyboard opens. */
+@media(max-width:700px),(pointer:coarse){
+  /* Override the shared transform transition from interface-motion.js. */
+  #slide-panel.on:has(#qa-item,#sqa-title){transition:none!important}
+}
+@media(max-width:700px) and (prefers-reduced-motion:no-preference){
+  #slide-panel.on:has(#qa-item,#sqa-title){animation:quickAddIn .16s ease-out}
+  @keyframes quickAddIn{from{opacity:0}to{opacity:1}}
+}
 .panel-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:24px;}
 .panel-title{font-family:var(--font-display);font-weight:800;font-size:18px;color:var(--accent);letter-spacing:-0.01em;}
 /* Locked/derived form field (e.g. consignment cost is always £0). A read-only

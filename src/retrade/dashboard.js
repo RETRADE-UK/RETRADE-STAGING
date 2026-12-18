@@ -34,9 +34,9 @@
   function periodDialog(trigger,model){
     const dialog=document.createElement('dialog');
     dialog.className='rd-period-sheet';
-    dialog.setAttribute('aria-labelledby','rd-period-title');
-    dialog.innerHTML=`<header><h2 id="rd-period-title">Reporting period</h2><button aria-label="Close">${icon('close',20)}</button></header>`+
-      model.periods.map(({key,label})=>`<button class="rd-period-option" value="${key}" aria-pressed="${key===model.period}" ${key===model.period?'autofocus':''}>${label.replace('FY','financial year')}${key===model.period?icon('tick',20):''}</button>`).join('');
+    dialog.setAttribute('aria-label','Reporting period');
+    trigger.setAttribute('aria-expanded','true');
+    dialog.innerHTML=model.periods.map(({key,label})=>`<button class="rd-period-option" value="${key}" aria-pressed="${key===model.period}" ${key===model.period?'autofocus':''}>${label.replace('FY','financial year')}${key===model.period?icon('tick',20):''}</button>`).join('');
     document.body.append(dialog);
     dialog.addEventListener('click',e=>{
       const button=e.target.closest('button');
@@ -45,18 +45,31 @@
       dialog.close();
       if(button?.value&&button.value!==model.period)setSummaryPeriod(button.value);
     });
-    dialog.addEventListener('close',()=>{dialog.remove();trigger.focus({preventScroll:true})},{once:true});
-    dialog.showModal();
-    if(matchMedia('(min-width:701px)').matches){
+    function place(){
       const b=trigger.getBoundingClientRect();
-      dialog.style.right=Math.max(16,innerWidth-b.right)+'px';
-      dialog.style.top=Math.max(10,Math.min(b.bottom+8,innerHeight-dialog.offsetHeight-12))+'px';
+      const pad=12, below=innerHeight-b.bottom-6-pad, above=b.top-6-pad;
+      const up=below<Math.min(340,dialog.scrollHeight)&&above>below;
+      dialog.style.maxHeight=Math.max(44,up?above:below)+'px';
+      dialog.style.right=Math.max(pad,Math.min(innerWidth-b.right,innerWidth-dialog.offsetWidth-pad))+'px';
+      dialog.style.top=(up?b.top-dialog.offsetHeight-6:b.bottom+6)+'px';
+      const active=dialog.querySelector('[aria-pressed=true]');
+      if(active)dialog.scrollTop=active.offsetTop-(dialog.clientHeight-active.offsetHeight)/2;
     }
+    dialog.addEventListener('close',()=>{
+      window.removeEventListener('resize',place);
+      dialog.remove();
+      trigger.setAttribute('aria-expanded','false');
+      trigger.focus({preventScroll:true});
+    },{once:true});
+    dialog.showModal();
+    place();
+    window.addEventListener('resize',place);
   }
   const headline=amount=>fmt(amount).replace(/([.][0-9]{2})$/,'<span class="rd-pence">$1</span>');
+  const refundShare=s=>s.refundMoneyDenom>0?s.refundMoneyRate.toFixed(1)+'%':'—';
   function summary(model){
     const {grossStats:g,grossDeltas:d,deltas,stats}=model;
-    const kpi=(key,label,value,growth)=>`<button data-metric="${key}" class="rd-kpi"><span>${label}</span><strong class="${value.length>8?'rd-long-amount':''}">${value}</strong>${growth}</button>`;
+    const kpi=(key,label,value)=>`<button data-metric="${key}" class="rd-kpi"><span>${label}</span><strong class="${value.length>8?'rd-long-amount':''}">${value}</strong></button>`;
     return `<div class="rd-hero-head"><button data-metric="revenue" class="rd-primary">
         <span class="rd-caption">Gross revenue${icon('right',15)}</span>
         <strong class="${fmt(g.revenue).length>11?'rd-long-amount rd-extra-long':fmt(g.revenue).length>9?'rd-long-amount':''}">${headline(g.revenue)}</strong>
@@ -68,18 +81,21 @@
       <div class="rd-chart-keys"><span><i class="rd-key rd-income"></i>Revenue</span><span><i class="rd-key rd-profit"></i>Profit</span>${model.refunds.some(v=>v>0)?'<span><i class="rd-key rd-refund"></i>Refunds</span>':''}</div>
       <div class="rd-chart" role="group" aria-label="Revenue, profit and refunds over time"></div>
       <div class="rd-kpis">
-      ${kpi('profit','Gross profit',fmt(g.profit),delta(d?.profit))}
-      ${kpi('margin','Gross margin',g.revenue?g.margin.toFixed(1)+'%':'—',g.revenue?delta(d?.margin,true):'')}
-      ${kpi('refund','Refund rate',stats.refundDenom?stats.refundItemRate.toFixed(1)+'%':'—',stats.refundDenom?delta(deltas?.refundItemRate,true,true):'')}
+      ${kpi('profit','Gross profit',fmt(g.profit))}
+      ${kpi('margin','Gross margin',g.revenue?g.margin.toFixed(1)+'%':'—')}
+      ${kpi('refund','Refund rate',refundShare(stats))}
       </div>`;
   }
   const categoryKey=c=>share==='revenue'?c.totalRev:c.sold;
   function categories(el,model){
     const rows=model.stats.byCat.filter(c=>categoryKey(c)>0).sort((a,b)=>categoryKey(b)-categoryKey(a));
     const sum=rows.reduce((s,c)=>s+categoryKey(c),0);
-    const cats=rows.slice(0,5);
-    // A seller can have a real category called Other. Keep the combined row distinct.
-    const rest=rows.slice(5);
+    // Group small slices only when there are at least two. A real category
+    // called Other still has its own entry and the same drill-down as any other.
+    const small=rows.findIndex(c=>categoryKey(c)<sum*.04);
+    const cut=small>0&&rows.length-small>=2?Math.min(5,small):rows.length>6?5:rows.length;
+    const cats=rows.slice(0,cut);
+    const rest=rows.slice(cut);
     if(rest.length)cats.push({
       cat:rest.length===1?'1 more category':rest.length+' more categories',rest:true,
       totalRev:rest.reduce((s,c)=>s+c.totalRev,0),sold:rest.reduce((s,c)=>s+c.sold,0)
@@ -111,7 +127,16 @@
     show(-1);
     function toCategory(i){
       const c=cats[i];
-      if(c.rest){showAllCategoriesModal(rest);return}
+      if(c.rest){
+        const lines=rest.map(row=>{
+          const value=share==='revenue'?fmt(row.totalRev):row.sold;
+          const pct=categoryKey(row)/sum*100;
+          return `<button class="home-entry" data-category="${esc(row.cat)}" onclick="showCategoryItems(this.dataset.category)"><span>${esc(row.cat)}</span><strong>${value}<small>${pct<.1?'&lt;0.1':+pct.toFixed(1)}%</small></strong></button>`;
+        }).join('');
+        const total=share==='revenue'?fmt(c.totalRev):c.sold+' sold';
+        openPanel(c.cat,`<div class="home-ledger"><div class="home-panel-total"><span>${rangeText(model.range)}</span><b>${total}</b></div>${lines}</div>`);
+        return;
+      }
       const group=model.sold.filter(item=>(item.category||'Uncategorised')===c.cat);
       const lines=group.map(s=>`<button class="home-entry" data-month="${esc(s.month)}" data-item="${esc(s.id)}" onclick="openItemDetail(this.dataset.month,this.dataset.item)"><span>${esc(s.item)}<small>${date(s.saleDate)} · ${esc(PLATFORMS[s.platform]?.short||s.platform)}</small></span><strong>${fmt(s.profit)}<small>Profit</small></strong></button>`).join('');
       openPanel(shortNames[c.cat]||c.cat,`<div class="home-ledger"><div class="home-panel-total"><span>${rangeText(model.range)} · ${c.sold} sold</span><b>${fmt(c.totalRev)}</b></div><div class="home-sum-row">Gross profit<strong>${fmt(c.totalProfit)}</strong></div>${lines}<button class="rd-all-category" data-cat="${esc(c.cat)}" onclick="showCategoryItems(this.dataset.cat)">View all stock and sales</button></div>`);
@@ -163,39 +188,43 @@
       <div class="rd-age-bar" aria-hidden="true">${rows.map(([key],i)=>counts[key]?`<span style="flex:${counts[key]};background:var(--age${i})"></span>`:'').join('')}</div>
       ${total?`<div class="rd-age-list">${rows.map(([key,label],i)=>`<button onclick="openDashboardStock('${key}')"><i class="rd-key" style="background:var(--age${i})"></i>${label}<b>${counts[key]}</b></button>`).join('')}</div>`:'<p>No active listings.</p>'}`;
   }
+  const expanded=new Set();
   function more(m){
     const s=m.stats;
     const field=(label,val,action)=>`<button onclick="${action}()"><span>${label}</span><b>${val}</b>${icon('right',15)}</button>`;
     const week=m.period==='7d';
-    return `<section class="rd-card rd-more"><header><h2>Per sale</h2></header>
+    return `<details class="rd-card rd-more" data-details="per-sale" ${expanded.has('per-sale')?'open':''}><summary>Per sale${icon('down')}</summary>
     ${field('Average sale price',fmt(s.avgSale||0),'showAvgSaleBreakdown')}
     ${field('Average buy price',fmt(s.avgCostPrice||0),'showAvgBuyBreakdown')}
     ${field('Average gross profit',fmt(s.avgProfit||0),'showAvgProfitBreakdown')}
     <button data-metric="roi"><span>Average ROI</span><b>${s.soldCount?Math.round(s.avgROI)+'%':'—'}</b>${icon('right',15)}</button>
-    </section><section class="rd-card rd-more"><header><h2>Sales velocity</h2></header>
+    </details><details class="rd-card rd-more" data-details="velocity" ${expanded.has('velocity')?'open':''}><summary>Sales velocity${icon('down')}</summary>
     ${field('Average time to sell',s.avgDays==null?'—':s.avgDays+' days','showAvgDaysBreakdown')}
     ${field(week?'Sold within 14 days':'Sell-through',week?(s.eligible14Count?Math.round(s.sellThrough14)+'%':'—'):Math.round(s.sellThrough)+'%','showSellThroughBreakdown')}
     ${s.byCat.length?`<button onclick="showAllCategoriesModal(window.__summaryByCat)"><span>By category</span>${icon('right',15)}</button>`:''}
-    </section>`;
+    </details>`;
   }
-  // The rate follows sales in the selected period, while each cash refund
-  // stays on its actual date in the chart and the item history.
   function rateSheet(key,m){
-    const stats=m.stats,refund=key==='refund';
-    const events=getSaleEventsInRange(m.range.from,m.range.to).filter(ev=>!ev.isReturnAdjustment);
-    const rows=events.flatMap(ev=>{
-      const sale=Number(ev.sale)||1;
-      const refunds=(ev.item.returnHistory||[]).filter(r=>(Number(r.saleNo)||1)===sale&&/^(full|partial)_(seller|ebay)$/.test(r.type));
-      if(refund&&!refunds.length||!refund&&(ev.roi==null||!Number.isFinite(+ev.roi)))return [];
-      const caption=[date(ev.saleDate),sale>1?'Sale '+sale:'',refund?(refunds.some(r=>r.type.startsWith('full'))?'Full refund':'Partial refund'):''].filter(Boolean).join(' · ');
-      const value=refund?fmt(refunds.reduce((s,r)=>s+(Number(r.refundAmount)||0),0)):Number(ev.roi).toFixed(1)+'%';
-      return [`<button class="home-entry" data-month="${esc(ev.month)}" data-item="${esc(ev.item.id)}" onclick="openItemDetail(this.dataset.month,this.dataset.item)"><span>${esc(ev.item.item)}<small>${esc(caption)}</small></span><strong>${value}</strong></button>`];
+    const s=m.stats,refund=key==='refund';
+    const events=getSaleEventsInRange(m.range.from,m.range.to);
+    // The amount and the chart use the refund date. The affected-sales count
+    // instead follows sales made in the selected period, including later returns.
+    const rows=events.filter(ev=>refund?ev.isReturnAdjustment&&ev.salePrice<0:
+      !ev.isReturnAdjustment&&ev.roi!=null&&Number.isFinite(+ev.roi)).map(ev=>{
+      const sale=Number(refund?ev.returnEntry?.saleNo:ev.sale)||1;
+      const caption=[date(ev.saleDate),sale>1?'Sale '+sale:'',refund?'Refund':''].filter(Boolean).join(' · ');
+      const value=refund?fmt(-ev.salePrice):Number(ev.roi).toFixed(1)+'%';
+      return `<button class="home-entry" data-month="${esc(ev.month)}" data-item="${esc(ev.item.id)}" onclick="openItemDetail(this.dataset.month,this.dataset.item)"><span>${esc(ev.item.item)}<small>${esc(caption)}</small></span><strong>${value}</strong></button>`;
     }).join('');
     const label=refund?'Refund rate':'Average ROI';
-    const figure=refund?(stats.refundDenom?stats.refundItemRate.toFixed(1)+'%':'—'):(rows?stats.avgROI.toFixed(1)+'%':'—');
-    const sub=refund?`<div class="home-sum-row"><span>Sales with a refund</span><strong>${stats.refundedItemCount} of ${stats.refundDenom}</strong></div>`:'';
-    const link=refund?'<button class="rd-all-category" onclick="showReturnedItems()">Refunds logged in this period</button>':'';
-    openPanel(label,`<div class="home-ledger"><div class="home-panel-total"><span>${rangeText(m.range)}</span><b>${figure}</b></div>${sub}${rows||'<p>No matching sales in this period.</p>'}${link}</div>`);
+    const figure=refund?refundShare(s):(rows?s.avgROI.toFixed(1)+'%':'—');
+    const sub=refund?`<div class="home-sum-row"><span>Refunds paid</span><strong>${fmt(s.refundMoneyTotal)}</strong></div>
+      <div class="home-sum-row"><span>Gross revenue</span><strong>${fmt(s.refundMoneyDenom)}</strong></div>
+      <p>Refunds paid during this period divided by gross revenue for the same dates. Refunds can relate to earlier sales.</p>
+      <div class="home-sum-row"><span>Sales made this period with a refund</span><strong>${s.refundedItemCount} of ${s.refundDenom}</strong></div>`:'';
+    const link=refund?'<button class="rd-all-category" onclick="showReturnedItems()">View refund history</button>':'';
+    const empty=refund?'No refunds paid in this period.':'No matching sales in this period.';
+    openPanel(label,`<div class="home-ledger"><div class="home-panel-total"><span>${rangeText(m.range)}</span><b>${figure}</b></div>${sub}${rows||'<p>'+empty+'</p>'}${link}</div>`);
   }
   document.addEventListener('itemphotochange',e=>{
     const item=e.detail?.item;
@@ -213,7 +242,7 @@
       el.innerHTML=`<div class="rd-dash">
         <div class="rd-top">
           <div class="rd-heading"><h1>Dashboard</h1><span aria-live="polite"></span></div>
-          <button class="rd-period" aria-haspopup="dialog"></button>
+          <button class="rd-period" aria-haspopup="dialog" aria-expanded="false"></button>
         </div>
         <div class="rd-grid"></div></div>`;
     }
@@ -229,6 +258,9 @@
       <section class="rd-card rd-sales"></section>
       <section class="rd-card rd-stock">${stock(m)}</section>
       ${more(m)}`;
+    el.querySelectorAll('[data-details]').forEach(section=>section.ontoggle=()=>{
+      if(section.isConnected)expanded[section.open?'add':'delete'](section.dataset.details);
+    });
     el.querySelectorAll('[data-metric]').forEach(btn=>btn.onclick=()=>{
       const key=btn.dataset.metric;
       if(key==='refund'||key==='roi')rateSheet(key,m);else window.openDashboardMetric(key,m);

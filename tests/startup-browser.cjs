@@ -106,7 +106,7 @@ async function checkFigures(page) {
       {value:read('.rd-primary strong'),expected:fmt(g.revenue),target:g.revenue},
       {value:read('[data-metric="profit"] strong'),expected:fmt(g.profit),target:g.profit},
       {value:read('[data-metric="margin"] strong'),expected:g.revenue?g.margin.toFixed(1)+'%':'—'},
-      {value:read('[data-metric="refund"] strong'),expected:s.refundDenom?s.refundItemRate.toFixed(1)+'%':'—'}
+      {value:read('[data-metric="refund"] strong'),expected:s.refundMoneyDenom>0?s.refundMoneyRate.toFixed(1)+'%':'—'}
     ];
   });
   assert(values.some(v => v.target > 1000), 'Populated fixture must exercise thousands formatting');

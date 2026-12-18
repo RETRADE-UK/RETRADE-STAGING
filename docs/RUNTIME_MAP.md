@@ -1,3 +1,21 @@
+## Dashboard details and new items, 17 December 2026
+
+The dashboard uses the accounting engine's cash refunds by refund date divided
+by gross revenue for the same period. The detail also counts sales made in
+the period that received a refund, including later returns. The summary
+keeps these measures separate. Gross margin uses gross profit divided by
+gross revenue. The period picker stays beside its trigger. Per sale and
+Sales velocity expand independently. The category ring groups multiple
+shares under 4% or a long tail and opens the matching revenue or units list.
+The current FY line ends with a dotted projection when the month is
+incomplete and the shared estimate differs from the amount so far.
+
+`src/retrade/item-photo.js` chooses local examples or inline category icons
+when a photo is missing. `config/assets.js` allows 43 individual WebPs for
+on-demand caching. These illustrations never enter item records or exports.
+The Add forms focus the first name input during the opening gesture. Long
+expense labels keep their full text while the visible row uses an ellipsis.
+
 ## Dashboard layout and Add button, 17 December 2026
 
 The installed iPhone header and search share the top inset in

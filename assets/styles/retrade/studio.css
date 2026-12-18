@@ -75,7 +75,7 @@ html[data-home=retrade] body.rt #p-summary .rd-dash{
     & .rd-grid{position:relative}
     & .rd-cats,& .rd-stock,& .rd-more:nth-child(even){padding-left:calc(var(--rd-gap)*.5)}
     & .rd-cats:before{content:"";position:absolute;inset:12px auto 0 calc(-.25 * var(--rd-gap));border-left:var(--rt-hairline)}
-    & .rd-distribution{justify-content:space-around}
+    & .rd-distribution{justify-content:center;gap:18px}
     & .rd-donut{width:clamp(148px,60cqi,180px)}
     & .rd-hero{--rd-chart-height:clamp(184px,15.2vw,274px)}
   }
@@ -104,7 +104,7 @@ html[data-home=retrade] body.rt #p-summary .rd-dash{
     & .rd-kpi strong.rd-long-amount{font-size:clamp(.92rem,4.4vw,1.25rem)}
     & .rd-kpi>span:first-child{font-size:clamp(.78rem,3.47vw,.95rem)}
     & .rd-distribution{margin-top:0}
-    & .rd-donut{align-self:flex-start;width:min(33%,130px);margin-block:4px}
+    & .rd-donut{align-self:center;width:min(33%,130px);margin-block:4px}
     & .rd-centre:has(.rd-subtotal) span{font-size:.74rem}
     & .rd-centre .rd-subtotal{font-size:clamp(.7rem,3.28cqi,.87rem)}
     & :is(.rd-sales,.rd-stock,.rd-more){padding-top:14px}
@@ -125,7 +125,7 @@ html[data-home=retrade] body.rt #p-summary .rd-dash{
 body:has(.rd-period-sheet[open]){overflow:hidden}
 .rt .rd-period-sheet{
   position:fixed;inset:auto;margin:0;background:var(--rd-panel);color:var(--rd-ink);
-  border:1px solid var(--rd-line);padding:9px;border-radius:19px;width:275px;
+  border:1px solid var(--rd-line);padding:9px;border-radius:15px;width:min(240px,calc(100vw - 24px));
   max-height:calc(100dvh - 28px);box-shadow:0 18px 56px #01081638;
   overscroll-behavior:contain;overflow:auto
 }
@@ -142,13 +142,6 @@ body:has(.rd-period-sheet[open]){overflow:hidden}
   background:var(--rd-soft);border-radius:50%;color:var(--rd-label)
 }
 .rt .rd-period-sheet header button:after{content:"";position:absolute;inset:-4px}
-@media(max-width:700px){
-  .rt .rd-period-sheet{inset:auto 0 0!important;width:100%;max-width:100%;padding:12px 18px calc(14px + var(--rt-safe-bottom));border-radius:24px 24px 0 0}
-  .rt .rd-period-sheet header{display:flex;align-items:center;justify-content:space-between;min-height:48px;margin:0 3px 12px}
-  .rt .rd-period-sheet header h2{font-size:1.1875rem;letter-spacing:-.035em}
-  .rt .rd-period-sheet button.rd-period-option{min-height:50px;font-size:1rem}
-  .rt .rd-period-sheet::backdrop{background:var(--rt-scrim);backdrop-filter:blur(5px)}
-  .rt .rd-period-sheet{max-height:calc(100dvh - 14px - var(--rt-safe-top))}
-}
-@media(prefers-reduced-motion:no-preference){.rd-period-sheet[open]{animation:rd-appear .16s ease-out}}
+@media(prefers-reduced-motion:no-preference){.rd-period-sheet[open]{animation:rd-menu-in .13s ease-out}}
+@keyframes rd-menu-in{from{opacity:0}}
 .rt .rd-period-sheet button:focus:not(:focus-visible){outline:none}

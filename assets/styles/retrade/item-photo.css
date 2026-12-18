@@ -1,2 +1,2 @@
-/* Second set of matching item thumbnails. */
-.rd-product.ri-extra{background-image:url(../../brand/extras.webp)}
+/* Scale local category icons with their thumbnail. */
+.rd-product.rd-placeholder>svg{width:46%;height:46%}

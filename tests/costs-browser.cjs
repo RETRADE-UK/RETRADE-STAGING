@@ -15,6 +15,17 @@ const {open,settled}=require('./startup-browser.cjs');
     window.__writes=0;saveDB=()=>{window.__writes++;const preview=_previewMode;_previewMode=false;_stageDurableOutboxNow();_previewMode=preview;};COST_PERIOD='all';COST_CAT_FILTER='all';goToTab('expenses');renderExpenses();
    });
    const search=page.locator('#cost-search');await search.waitFor();
+   const longTitle='Postage labels for "Camera & Lens" orders '.repeat(8).trim();
+   await page.evaluate(title=>{DB.expenses[1].description=title;renderExpenses(true);},longTitle);
+   const title=page.locator('#cost-ledger .expense-label').filter({hasText:'Postage labels'}).first();
+   assert.equal(await title.getAttribute('title'),longTitle);
+   assert(await title.evaluate(el=>{
+    const css=getComputedStyle(el);
+    return css.whiteSpace==='nowrap'&&css.textOverflow==='ellipsis'&&el.scrollWidth>el.clientWidth;
+   }),'Long expense titles are truncated visually on one line');
+   await title.click();
+   assert.equal(await page.locator('#exp-desc').inputValue(),longTitle,'The editor retains the full title');
+   await page.evaluate(()=>closePanel());
    await search.evaluate(e=>window.__searchNode=e);
    await search.fill('market');assert.equal(await page.locator('#cost-ledger .expense-item').count(),3);
    assert(await search.evaluate(e=>e===window.__searchNode&&document.activeElement===e),'Search keeps focus and input identity');
