@@ -1,7 +1,7 @@
 /* Runtime asset contract. Ordered classic scripts: do not alphabetise.
  * Shared by the browser loader, service worker and validation tools. */
 globalThis.RT_ASSETS = Object.freeze({
-  "build": "20261217-details-1-staging",
+  "build": "20261218-personal-monitors-1-staging",
   "environment": "staging",
   "entry": [
     "src/platform/local-recovery.js",
@@ -69,6 +69,8 @@ globalThis.RT_ASSETS = Object.freeze({
   "lazy": [
     "src/features/monitors/cloud.js",
     "src/features/monitors/filters.js",
+    "src/features/monitors/pricing.js",
+    "src/features/monitors/personal.js",
     "src/features/monitors/page.js",
     "src/features/sales/defaults.js",
     "src/features/partners/statements.js",

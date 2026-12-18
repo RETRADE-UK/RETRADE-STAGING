@@ -1,3 +1,14 @@
+## Personal monitors, 18 December 2026
+
+Build `20261218-personal-monitors-1-staging` adds two files to the
+versioned public asset list. On first use, `renderMonitors` loads
+`cloud.js`, `filters.js`, `pricing.js`, `personal.js` and `page.js` in that
+order from `src/features/monitors/`. Pricing reads a fresh snapshot of
+the signed-in user's sales through the application adapter. The worker
+stores search settings with the existing recipe. The pricing preferences
+migration preserves saved finds when only display settings change. See the
+[staging handover](features/monitors/PERSONAL_SEARCHES_2026-12-18.md).
+
 ## Dashboard details and new items, 17 December 2026
 
 The dashboard uses the accounting engine's cash refunds by refund date divided

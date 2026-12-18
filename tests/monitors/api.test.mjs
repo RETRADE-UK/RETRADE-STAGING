@@ -202,6 +202,13 @@ test('status is read-only and retains server ownership scope', async () => {
   assert.equal(payload.source.status, 'blocked');
   assert.equal(payload.capabilities.sharedAlerts, true);
   assert.deepEqual(payload.cameraPolicy,{highSpendThresholdPence:30000,highSpendMinProfitPence:10000});
+  const pages = await post({op:'bootstrap'}, true, {Origin:'https://retrade-staging.pages.dev'});
+  assert.equal(pages.headers.get('Access-Control-Allow-Origin'),'https://retrade-staging.pages.dev');
+  const firstUse = await pages.json();
+  assert.deepEqual(firstUse.monitors, []);
+  assert.equal(firstUse.capabilities.productSearches,true);
+  assert.equal((await post({op:'status'},true,{Origin:'https://retrade-uk.com'})).status,403);
+  assert.equal((await post({op:'status'},true,{Origin:'https://retrade-staging.pages.dev.other.test'})).status,403);
   assert(!calls.some(c => c.path.includes('monitor_save')));
 });
 test('anonymous demo bootstrap and status read only the public projection without seeding or account queries', async () => {
@@ -346,6 +353,33 @@ test('personal history adds advisory figures while preserving stored decisions, 
     assert.equal(JSON.stringify(row),original,'Display values do not mutate stored listings');
     assert.equal(calls.length,3,'Only auth, owner lookup and history read are required');
   } finally { Date.now = previousNow; }
+});
+test('personal product history applies new warnings while retaining decisions and excluding accessories', async () => {
+  const recipe=createRecipe({kind:'custom',productType:'phone',searchTerms:['iPhone 15'],
+    customModels:['iPhone 15'],warningTerms:['scratched']});
+  const rows=['iPhone 15 scratched','Case for iPhone 15'].map((title,i)=>{
+    const row=demoRow(String(100+i),title);
+    Object.assign(row.listing,{platform:'vinted',brand:'Apple',itemPricePence:14000});
+    row.result={status:'match',decision:'check',warnings:['original']};
+    return row;
+  });
+  transport((path,body)=>{
+    if(path==='/auth/v1/user')return {id:user};
+    if(path.startsWith('/rest/v1/monitor_recipes?')){
+      assert(path.includes('user_id=eq.'+user));return [{id,revision:1,recipe}];
+    }
+    if(path.endsWith('/rpc/monitor_history')){
+      assert.equal(body.p_user,user);assert.equal(body.p_monitor,id);
+      return {rows,nextCursor:null};
+    }
+  });
+  const response=await post({op:'history',id,filter:'all',query:''});
+  assert.equal(response.status,200);
+  const result=await response.json();
+  assert.equal(result.rows.length,1);
+  assert.equal(result.rows[0].resaleGuide,null);
+  assert.deepEqual(result.rows[0].result,{status:'match',decision:'check',warnings:['original','scratched']});
+  assert.deepEqual(rows[0].result.warnings,['original']);
 });
 test('demo history advances past an entire accessory page without skipping the next camera or reusing owner classifications', async () => {
   const nextCursor = {at: new Date(Date.now() - 60000).toISOString(), id: '500'};

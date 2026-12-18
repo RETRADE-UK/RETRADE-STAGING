@@ -3,6 +3,7 @@ import catalog from './catalog/canon-dslr.json' with { type: 'json' };
 import { parseVintedSearchUrl } from './search-link.mjs';
 export const canon = catalog;
 export const CONDITIONS = ['new', 'very_good', 'good', 'satisfactory'];
+export const PRODUCT_TYPES = ['camera','computer','phone','gaming','audio','fashion','custom'];
 
 export function isRecord(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -42,7 +43,13 @@ export function createRecipe(input = {}) {
   const linkSearch = input.searchUrl == null ? null : parseVintedSearchUrl(input.searchUrl);
   const kind = input.kind ?? (linkSearch ? 'custom' : 'canon');
   if (!['canon', 'custom'].includes(kind)) throw new TypeError('Unknown recipe kind');
+  if (input.productType !== undefined && (!PRODUCT_TYPES.includes(input.productType) || kind !== 'custom'))
+    throw new TypeError('Unknown monitor type');
+  if (input.learnFromSales !== undefined && typeof input.learnFromSales !== 'boolean')
+    throw new TypeError('Invalid sales preference');
   const cameraMode=input.cameraMode??null;
+  if (input.productType && (cameraMode || input.benchmark))
+    throw new TypeError('A product search cannot change an existing camera policy');
   if (cameraMode!==null && !['models','review'].includes(cameraMode)) throw new TypeError('Unknown camera mode');
   const sourcePriceMode = input.sourcePriceMode === undefined ? 'shared' : input.sourcePriceMode;
   if (!['shared', 'isolated'].includes(sourcePriceMode)) throw new TypeError('Unknown source price mode');
@@ -79,6 +86,8 @@ export function createRecipe(input = {}) {
   const kitAllowancePence = pence(input.kitAllowancePence ?? 0, 'kit allowance', false);
   const recipe = {
     version: 1, kind, benchmark: input.benchmark ?? false, models,
+    ...(input.productType ? {productType:input.productType} : {}),
+    ...(input.learnFromSales === false ? {learnFromSales:false} : {}),
     ...(cameraMode?{cameraMode}:{}),
     // Keep legacy/default recipe serialization stable; only opt-in isolation is stored.
     ...(sourcePriceMode === 'isolated' ? { sourcePriceMode } : {}),

@@ -18,7 +18,6 @@ import { managedPublicConnection, persistPublicSession, publicConnectionDiagnost
 import { createPublicSession } from "../../../worker/monitors/src/adapters/vinted-public-session.mjs";
 import { automaticScan } from "../../../worker/monitors/src/automatic.mjs";
 import { runMonitorTick } from "../../../worker/monitors/src/tick.mjs";
-import { canonTierPresets } from "../../../worker/monitors/src/presets.mjs";
 import { parseVintedSearchUrl, buildVintedSearchParams } from "../../../worker/monitors/src/search-link.mjs";
 import { groupSourcePriceScope } from "../../../worker/monitors/src/recipe-source.mjs";
 import { cameraPresetManifest } from "../../../worker/monitors/src/camera-presets.mjs";
@@ -27,15 +26,13 @@ import { resaleGuideForListing } from "../../../worker/monitors/src/engine/resal
 import { sharedPushOperations, sharedPushInput, sharedPushStatus, prepareSharedAlerts, deliverSharedAlerts, drainPushQueues } from "../../../worker/monitors/src/shared-alerts.mjs";
 const url = Deno.env.get("SUPABASE_URL")!;
 const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-const cors = {
-  "Access-Control-Allow-Origin": "https://test.retrade-uk.com",
+const stagingOrigins = new Set(["https://test.retrade-uk.com", "https://retrade-staging.pages.dev"]);
+const corsHeaders = {
   "Access-Control-Allow-Headers":
     "authorization, apikey, content-type, x-client-info",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   Vary: "Origin",
 };
-const reply = (data: unknown, status = 200) =>
-  Response.json(data, { status, headers: { ...cors, "Cache-Control": "no-store" } });
 async function db(
   path: string,
   body?: unknown,
@@ -235,6 +232,11 @@ async function body(req: Request) {
   }
 }
 Deno.serve(async (req) => {
+  const origin = req.headers.get("origin");
+  if (origin && !stagingOrigins.has(origin)) return new Response(null, {status:403});
+  const cors = {...corsHeaders, "Access-Control-Allow-Origin":origin || "https://test.retrade-uk.com"};
+  const reply = (data: unknown, status = 200) =>
+    Response.json(data, { status, headers: { ...cors, "Cache-Control": "no-store" } });
   if (url !== "https://dvnrxmdejxfuazmpnudj.supabase.co")
     return reply({ error: "Staging binding required" }, 503);
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
@@ -401,12 +403,7 @@ Deno.serve(async (req) => {
       return reply({error:"Monitor setup has changed. Refresh RETRADE and use Check catalogue access; account tokens are no longer required."},409);
     if (input.op === "bootstrap" || input.op === "status") {
       const c = await config();
-      if (input.op === "bootstrap") {
-        for (const tier of canonTierPresets()) await rpc("monitor_save", {
-          p_user: user.id, p_id: null, p_revision: null,
-          p_data: tier.data, p_preset: tier.key,
-        });
-      }
+      // Opening the page must not install searches or consume a user's slots.
       const monitors = await db(
         "monitor_recipes?user_id=eq." + user.id + "&order=created_at.asc",
       );
@@ -426,7 +423,7 @@ Deno.serve(async (req) => {
       const cameraPolicy = cameraPresetManifest().policy;
       return reply({
         monitors,
-        capabilities: { sessionCheck: true, persistentConnection: true, publicCatalogue:true, automaticMonitoring: true, savedSearchUrls:true, cameraPresets:true, sharedAlerts:true },
+        capabilities: { productSearches:true, sessionCheck: true, persistentConnection: true, publicCatalogue:true, automaticMonitoring: true, savedSearchUrls:true, cameraPresets:true, sharedAlerts:true },
         connection,
         pushDevices: anonymous ? [] : await rpc("monitor_push_status",{p_user:user.id}),
         canonModels: canon.models.map((model: any) => model.id),
@@ -476,8 +473,17 @@ Deno.serve(async (req) => {
       if (c != null && (typeof c !== 'object' || typeof c.at !== 'string' || c.at.length > 40 || !Number.isFinite(Date.parse(c.at)) || typeof c.id !== 'string' || !/^[1-9]\d{0,19}$/.test(c.id)))
         throw new TypeError("Invalid history cursor");
       const history = await rpc("monitor_history", {p_user:user.id,p_monitor:m.id,p_filter:input.filter,p_query:input.query,p_cursor:c || null});
-      history.rows = history.rows.filter((row:any) => matchListing(row.listing,m.recipe).status === 'match')
-        .map((row:any) => ({...row, resaleGuide:resaleGuideForListing(row.listing)}));
+      history.rows = history.rows.flatMap((row:any) => {
+        const result = matchListing(row.listing,m.recipe);
+        if (result.status !== 'match') return [];
+        const camera = !m.recipe.productType || m.recipe.productType === 'camera';
+        // Keep the original decision. Include any new owner-defined warnings
+        // when assessing a past listing after an edit to a product search.
+        const warnings = m.recipe.productType && result.warnings.length
+          ? [...new Set([...(row.result?.warnings || []), ...result.warnings])] : null;
+        return [{...row, ...(warnings ? {result:{...row.result,warnings}} : {}),
+          resaleGuide:camera ? resaleGuideForListing(row.listing) : null}];
+      });
       return reply(history);
     }
     if (input.op === "itemState") {
