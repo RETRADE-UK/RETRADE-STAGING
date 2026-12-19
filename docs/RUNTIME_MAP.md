@@ -1,3 +1,11 @@
+## Dashboard and Sales charts, 19 December 2026
+
+Build `20261219-trends-1-staging` keeps the money scale linear across
+zero in `src/retrade/performance.js`. The Dashboard SVG uses that scale
+and the shared reveal timing. It resumes the timeline after redraws.
+`dashboard-style.css` reserves the same chart height as totals and category
+counts change. Staging retains its own Sales renderer and auth binding.
+
 ## Dashboard and appearance, 19 December 2026
 
 Build `20261219-dashboard-1-staging` loads `src/retrade/sheets.js` before the dashboard.

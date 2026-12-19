@@ -16,14 +16,121 @@
       return d+`C${l+k} ${t+tangent[i-1]/3} ${x-k} ${y-tangent[i]/3} ${x} ${y}`;
     },'');
   }
-  const scale=value=>{
-    const e=10**Math.floor(Math.log10(value||1));
-    return [1,1.5,2,2.5,3,4,5,6,8,10].find(n=>n*e>=value)*e;
+  // Keep similar peaks on the same ceiling where possible, without buying
+  // a whole grid interval for a small loss. Both sides use one £/pixel ratio.
+  function extent(peak){
+    if(!(peak>0))return 0;
+    const unit=10**Math.floor(Math.log10(peak))/2;
+    const padded=peak*1.03;
+    const rounded=Math.ceil(padded/unit)*unit;
+    return rounded<=peak*1.12?rounded:padded;
+  }
+  window.retradeTrendScale=function(high,low){
+    const depth=extent(-low);
+    const top=extent(high)||(depth?0:1);
+    const span=top+depth;
+    const y=value=>100*(top-value)/span;
+    const ideal=span/3.25, unit=10**Math.floor(Math.log10(ideal));
+    const steps=[1,1.5,2,2.5,3,4,5,6,8,10].map(n=>Math.max(.01,Math.round(n*unit*100)/100));
+    const step=steps.reduce((best,n)=>Math.abs(n-ideal)<Math.abs(best-ideal)?n:best);
+    const ticks=[0];
+    // A short side may fit a half step. Suppress it near zero where the
+    // labels would touch. Every tick still uses exactly the same £/pixel.
+    for(const [limit,sign] of [[top,1],[depth,-1]]){
+      const count=Math.floor(limit/step+1e-9);
+      if(!count&&limit>=step/2&&step/2>=span*.14&&Math.round(step*100)%2===0){
+        ticks.push(sign*step/2);
+      }
+      for(let i=1;i<=count;i++)ticks.push(sign*i*step);
+    }
+    return {ticks:ticks.sort((a,b)=>b-a),y,format:moneyTick};
   };
   const moneyTick=v=>{
     const n=Math.abs(v);
     return (v<0?'−':'')+'£'+(n>=1000000?+(n/1000000).toFixed(2)+'m':n>=1000?+(n/1000).toFixed(2)+'k':+n.toFixed(2));
   };
+  // Only a navigation, a new date range or an explicit chart switch should
+  // replay. Sync, theme and viewport redraws must not pulse financial figures.
+  const lastDraw=new WeakMap(),pending=new WeakMap();
+  window.revealTrend=function(page,period,mode){
+    const replay=pending.get(page);
+    if(replay){
+      window.removeEventListener('retrade:boot-reveal',replay);
+      pending.delete(page);
+    }
+    if(!page?.classList.contains('on'))return;
+    // Do not spend the initial reveal behind the loading surface.
+    if(document.body.classList.contains('rt-real-layout-loading')&&!window.__rtLaunchPerf?.revealAt){
+      const start=()=>window.revealTrend(page,period,mode);
+      pending.set(page,start);
+      window.addEventListener('retrade:boot-reveal',start,{once:true});
+      return;
+    }
+    const key=[window.__rtViewNavigationEpoch,period].join('|');
+    const previous=lastDraw.get(page);
+    // The viewport and sync handlers can replace a plot mid-animation.
+    // Keep one timeline across those replacements instead of restarting it.
+    const now=performance.now();
+    const resume=previous?.key===key&&previous.mode===mode;
+    const draw=resume?previous:{key,mode,start:now,figures:previous?.key!==key};
+    lastDraw.set(page,draw);
+    if(window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    const plot=page.querySelector('.rd-plot');
+    const animate=timeline(draw.start);
+    if(draw.figures){
+      const selectors='.rd-primary strong,.rd-compare,.rd-kpi strong,.rd-centre b,.rd-category-list b,.rd-added b,.rd-stock-price strong,.rd-age-list b,.mf-val,.rs-net strong,.rs-metrics strong';
+      page.querySelectorAll(selectors).forEach((node,i)=>{
+        animate(node,[{opacity:.16,transform:'translateY(7px)'},{opacity:1,transform:'none'}],Math.min(i*32,200),410);
+      });
+    }
+    // The nested SVG is redrawn by its own ResizeObserver, including in
+    // the appearance chooser. It resumes this same sequence after resizing.
+    if(plot&&!plot.classList.contains('rt-series'))window.revealTrendPlot(plot,draw.start);
+  };
+
+  function timeline(start){
+    const now=performance.now();
+    return function animate(el,frames,delay,duration,easing='cubic-bezier(.22,.68,.3,1)'){
+      if(!el.animate||now-start>=delay+duration)return;
+      // No forwards fill. Cancelling a reveal always shows the underlying
+      // finished result, and the actual numbers remain available to readers.
+      const animation=el.animate(frames,{id:'retrade-trend',delay,duration,easing,fill:'backwards'});
+      animation.startTime=start;
+    };
+  }
+  window.revealTrendPlot=function(plot,start){
+    const animate=timeline(start);
+    const n=plot.querySelectorAll('.rd-hit').length;
+    const stagger=Math.min(46,390/Math.max(1,n-1));
+    const fade=[{opacity:0},{opacity:1}];
+    const clip=(inset,box='')=>({clipPath:'inset('+inset+')'+box});
+    // Use the bar's own bounds so short bars take just as long as tall ones.
+    // Clipping leaves the final geometry and tap targets fixed throughout.
+    plot.querySelectorAll('.rd-bar,.rc-bar').forEach(bar=>{
+      const series=bar.dataset.series;
+      const offset=series==='p'||bar.classList.contains('rd-profit')?50:bar.classList.contains('rd-refund')?90:0;
+      const box=series?' fill-box':'';
+      const from=bar.matches('.rd-negative,.rc-negative')?'0 0 100% 0':'100% 0 0 0';
+      animate(bar,[clip(from,box),clip('0 0 0 0',box)],35+stagger*Number(bar.dataset.index)+offset,425);
+    });
+    const duration=730;
+    plot.querySelectorAll('.rd-line,.rc-traces').forEach(line=>{
+      animate(line,[clip('-6px 101% -6px -6px'),clip('-6px -6px -6px -6px')],30,duration,'linear');
+    });
+    plot.querySelectorAll(':scope > .rd-dot').forEach(dot=>{
+      animate(dot,fade,30+duration*parseFloat(dot.style.left)/100,140);
+    });
+    plot.querySelectorAll('.rc-refunds circle').forEach(dot=>{
+      const delay=plot.classList.contains('rd-columns')?280+stagger*Number(dot.dataset.index)
+        :30+duration*dot.cx.baseVal.value/dot.ownerSVGElement.viewBox.baseVal.width;
+      animate(dot,fade,delay,180);
+    });
+    const afterActuals=plot.classList.contains('rd-columns')?670+stagger*(n-1):30+duration+110;
+    plot.querySelectorAll('.rd-projection,.rc-forecasts:not(:empty)').forEach(group=>{
+      animate(group,fade,afterActuals,250);
+    });
+  };
+
   window.paintRevenueChart=function(host,model,mode){
     const {labels,revenue,profit,refunds,actions}=model;
     const bars=mode==='bars', n=labels.length;
@@ -33,15 +140,15 @@
     }
     const forecast=model.period==='current_fy' && model.partialLast
       ? window.retradeMonthForecast?.(revenue,profit) : null;
-    const top=scale(Math.max(1,...revenue,...profit,...refunds,forecast?.rev||0,forecast?.profit||0)/3)*3;
-    const loss=Math.min(0,...profit,...revenue,forecast?.profit||0), bottom=loss<0?-scale(-loss):0;
-    // One independently labelled interval for losses below the baseline.
-    const y=v=>v>=0?(1-v/top)*(bottom?78:100):78+22*v/bottom;
+    const {ticks,y}=window.retradeTrendScale(
+      Math.max(0,...revenue,...profit,...refunds,forecast?.rev||0,forecast?.profit||0),
+      Math.min(0,...profit,...revenue,forecast?.profit||0,forecast?.rev||0)
+    );
     // Reserve space after the last actual point, without adding a fictitious month.
     const tail=forecast&&!bars?Math.min(14,100/n):0;
     const step=bars?100/n:n===1?100:(100-tail)/(n-1);
     const x=i=>n===1?50:(i+(bars ? .5 : 0))*step;
-    const axis=[top,top*2/3,top/3,0,...(bottom?[bottom]:[])].map(v=>
+    const axis=ticks.map(v=>
       `<div class="rd-gridline${v===0?' rd-zero':''}" style="top:${y(v)}%"><span class="${moneyTick(v).length>5?'rd-long-tick':''}">${moneyTick(v)}</span></div>`).join('');
     const colour=(id,value)=>'rd-'+id+(value<0?' rd-negative':'');
     const marker=(i,value,cls)=>`<i aria-hidden="true" class="rd-dot ${colour(cls,value)}" style="left:${x(i)}%;top:${y(value)}%"></i>`;

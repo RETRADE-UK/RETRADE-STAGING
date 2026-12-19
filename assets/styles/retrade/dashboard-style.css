@@ -37,13 +37,15 @@ html[data-home=retrade] body.rt #p-summary .rd-dash{
  & .rd-hero .rd-totals .rd-readout>span{display:flex;align-items:center;gap:8px;font-size:clamp(.82rem,3.6cqi,.96rem);font-weight:500;letter-spacing:-.014em;color:var(--rd-label)}
  & .rd-hero .rd-totals .rd-key{width:9px;height:11px;border-radius:2.5px}
  & .rd-hero .rd-totals .rd-readout strong{
-   font-size:clamp(1.32rem,9.1cqi,2.82rem);letter-spacing:-.055em;line-height:1.16;
+   --headline:clamp(1.32rem,9.1cqi,2.82rem);min-height:calc(1.16 * var(--headline));
+   font-size:var(--headline);letter-spacing:-.055em;line-height:1.16;
    font-weight:650;font-variant-numeric:proportional-nums;white-space:nowrap;overflow-wrap:normal
  }
  & .rd-hero .rd-totals.rd-huge .rd-readout strong{font-size:clamp(1.05rem,6.8cqi,2.15rem)}
  & .rd-hero .rd-totals .rd-pence{font-size:.71em;color:var(--rd-label);letter-spacing:-.035em}
- & .rd-hero .rd-chart{flex:1 0 auto;height:clamp(218px,17.7vw,286px);padding:0;margin:18px 0 12px;position:relative}
- & .rd-hero .rd-walk{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 -5px}
+ /* Keep the plot independent of the category count in the neighbouring card. */
+ & .rd-hero .rd-chart{flex:none;height:clamp(268px,18vw,286px);padding:0;margin:18px 0 12px;position:relative}
+ & .rd-hero .rd-walk{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:auto 0 -5px}
  & .rd-walk .rd-rates-toggle{display:inline-flex;align-items:center;min-height:44px;color:var(--rd-label);font-size:.89rem;font-weight:550;gap:6px}
  & .rd-walk .rd-rates-toggle .rd-key{width:8px;height:8px;border-radius:50%;margin-right:1px}
  & .rd-walk .rd-rates-toggle:hover{color:var(--rd-ink)}
@@ -112,14 +114,14 @@ html[data-home=retrade] body.rt #p-summary .rd-dash{
  @media(max-width:860px){
     & .rd-donut{width:min(35%,144px);margin:0 8px 0 0;align-self:center}
     & .rd-distribution{flex-direction:row;align-items:center;margin-top:6px;gap:16px}
-    & .rd-hero .rd-chart{height:clamp(195px,34vw,250px)}
+    & .rd-hero .rd-chart{height:clamp(238px,32vw,268px)}
     & .rd-stock-price{margin-top:10px}
     & .rd-category-list button{min-height:40px}
  }
  @media(max-width:700px){
     --rd-gap:14px;--panel-pad:clamp(14px,4.35vw,21px);
     & .rd-heading{margin:0}
-    & .rd-hero .rd-chart{height:clamp(175px,49vw,238px);margin-block:12px 6px}
+    & .rd-hero .rd-chart{height:clamp(190px,49vw,238px);margin-block:12px 6px}
     & .rd-hero .rd-totals{gap:10px}
     & .rd-hero .rd-totals .rd-readout{gap:5px}
     & .rd-hero .rd-totals .rd-readout>span{font-size:.84rem;gap:6px}

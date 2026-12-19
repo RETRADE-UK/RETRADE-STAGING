@@ -12215,12 +12215,12 @@ function _renderChartInto(svgEl,labels,revData,profitData,handlers,opts){
   const yRange=(yMax-yMin)||1;
   const xStep=n>1?innerW/(n-1):0;
   const sx=i=>n>1?pad.l+i*xStep:pad.l+innerW/2;
-  const sy=v=>pad.t+innerH-((v-yMin)/yRange)*innerH;
+  // Sales and its projected endpoints share the Dashboard’s linear scale.
+  const trend=opts.trendScale?.(rawMax,rawMin);
+  const sy=trend?v=>pad.t+innerH*trend.y(v)/100:v=>pad.t+innerH-((v-yMin)/yRange)*innerH;
 
-  // Y tick values span the complete negative-to-positive range.
-  const tickVals=[];
-  for(let i=0;i<=yTicks;i++)tickVals.push(yMin+((yMax-yMin)*i/yTicks));
-  const fmtY=v=>{
+  const tickVals=trend?trend.ticks:Array.from({length:yTicks+1},(_,i)=>yMin+yRange*i/yTicks);
+  const fmtY=trend?trend.format:v=>{
     if(v===0)return '£0';
     if(Math.abs(v)>=1000)return '£'+(v/1000).toFixed(v%1000===0?0:1)+'k';
     return '£'+Math.round(v);

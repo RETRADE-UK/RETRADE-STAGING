@@ -93,7 +93,15 @@
 .rt #p-stock .age-bar{height:6px;border:0;border-radius:4px;}
 .rt #p-stock .sort-select,.rt #p-monthly .sort-select{min-height:40px;font-weight:500;}
 .rt #p-monthly :is(.monthly-profitability-card,.money-flow-card,.mcard){box-shadow:none!important;border-radius:var(--workspace-radius)!important;}
-.rt #p-monthly .monthly-charts-row{gap:var(--workspace-gap)!important;}
+/* The loading and populated Sales views share the space beside the sidebar. */
+.rt #p-monthly .monthly-charts-row{display:flex;flex-wrap:wrap;gap:var(--workspace-gap)!important;}
+.rt #p-monthly .monthly-profitability-card{flex:2 1 480px;container-type:inline-size;position:relative;}
+.rt #p-monthly .money-flow-card{flex:1 1 310px;}
+.rt #p-monthly #monthly-profitability-svg{height:clamp(220px,168px + 25cqi,360px);min-height:220px;flex:1 0 auto;}
+.rt #p-monthly .rt-performance-header .page-actions{justify-content:flex-end;width:auto;}
+.rt #p-monthly .rt-performance-header .monthly-period-select{
+  field-sizing:content;text-align:right;text-align-last:right;padding-right:30px;
+}
 .rt #p-monthly #month-list .item-row{min-height:80px;}
 
 /* Remaining workspaces: consistent card edges, section spacing and typography. */
@@ -184,7 +192,7 @@
   .rt #p-monthly .rt-performance-header .page-title{font-size:20px!important;}
   .rt #p-monthly .rt-performance-header .page-actions{gap:6px;flex-wrap:nowrap;}
   .rt #p-monthly .rt-performance-header .btn{font-size:11px!important;padding:8px!important;}
-  .rt #p-monthly .rt-performance-header select{font-size:12px!important;width:126px;min-width:0;padding:0 23px 0 8px!important;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 12 12'%3E%3Cpath fill='%239a96a0' d='M6 9L1 4h10z'/%3E%3C/svg%3E");background-position:right 8px center;height:44px;}
+  .rt #p-monthly .rt-performance-header select{font-size:12px!important;max-width:126px;min-width:0;padding:0 23px 0 8px!important;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 12 12'%3E%3Cpath fill='%239a96a0' d='M6 9L1 4h10z'/%3E%3C/svg%3E");background-position:right 8px center;height:44px;}
   .rt #p-summary .summary-period-sel{font-size:13px!important;padding-left:34px!important;padding-right:26px!important;max-width:55%;}
   .rt #p-accounts .rt-inline-header>.btn{white-space:nowrap;}
 }
@@ -192,7 +200,7 @@
   .rt #p-monthly button.month-picker-title{padding-left:28px;padding-right:24px;background-position:left 7px center,right 7px center;}
   .rt #p-monthly .rt-performance-header .page-title{font-size:17px!important;}
   .rt #p-monthly .rt-performance-header{gap:5px;}
-  .rt #p-monthly .rt-performance-header select{width:108px;font-size:11px!important;padding-left:6px!important;padding-right:18px!important;}
+  .rt #p-monthly .rt-performance-header select{max-width:108px;font-size:11px!important;padding-left:6px!important;padding-right:23px!important;}
   .rt #p-monthly .rt-performance-header .btn{font-size:10px!important;padding:6px!important;}
   .rt :is(#p-stock,#p-monthly) .rt-overview .card.kpi{padding:12px;}
   .rt :is(#p-stock,#p-monthly) .rt-overview .kpi-value{font-size:22px!important;}

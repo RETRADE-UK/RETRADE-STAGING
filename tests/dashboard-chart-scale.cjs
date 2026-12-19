@@ -58,3 +58,25 @@ for(const target of [2,3,4]){
 }
 for(const [v,l] of [[2000,'£2k'],[25,'£25'],[50,'£50'],[75,'£75'],[.01,'£0.01'],[-.01,'−£0.01']])assert.equal(api.fmtAxisMoney(v),l);
 console.log('PASS '+checked+' chart scales: independent bounds, readable ticks, refunds/losses/forecasts and zero');
+
+// The signed-in trend axis uses the same scale for gains and losses.
+const window={};
+vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../src/retrade/performance.js'),'utf8'),{window});
+for(const high of [0,.01,.05,1,70,290,300,1999.99,3450,1e6]){
+ for(const low of [0,-.01,-.05,-2.5,-30,-100,-300,-5000,-1e6]){
+  const {ticks,y}=window.retradeTrendScale(high,low);
+  assert(y(high)>=0&&y(low)<=100+1e-7,'Include both extremes');
+  assert(ticks.includes(0)&&ticks.length<=6,'Keep zero and limit grid density');
+  assert(ticks.every((t,i)=>Number.isFinite(y(t))&&y(t)>=-1e-7&&y(t)<=100+1e-7&&(!i||y(t)-y(ticks[i-1])>12)),
+   'Grid labels need room at '+high+' and '+low);
+  if(high&&low){
+   const unit=Math.min(high,-low);
+   assert(Math.abs(y(unit)+y(-unit)-2*y(0))<1e-7,'Equal gains and losses have equal heights');
+  }
+ }
+}
+const small=window.retradeTrendScale(290,-2.5);
+assert(small.y(0)>99&&small.y(0)<100&&!small.ticks.some(t=>t<0),'Small loss cannot consume a whole grid interval');
+assert.deepEqual(window.retradeTrendScale(269,0).ticks,small.ticks,'Similar peaks keep the same grid');
+assert.equal(window.retradeTrendScale(0,-500).y(0),0,'The entire plot is available for loss-only data');
+console.log('PASS signed-in trend scales from pennies to millions, mixed signs and loss-only periods');

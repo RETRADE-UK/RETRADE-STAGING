@@ -332,7 +332,9 @@
     function niceBound(v){v=Math.abs(v);if(v<=0)return 0;var mag=Math.pow(10,Math.floor(Math.log10(v))),norm=v/mag;return (norm<=1?1:norm<=2?2:norm<=5?5:10)*mag;}
     var yMax=niceBound(rawMax)||100,yMin=rawMin<0?-niceBound(rawMin):0;if(yMin===yMax){yMin=0;yMax=100;}
     var yr=(yMax-yMin)||1,step=n>1?innerW/(n-1):0;
-    return {W:W,H:H,pad:pad,innerW:innerW,sx:function(i){return n>1?pad.l+i*step:pad.l+innerW/2;},sy:function(v){return pad.t+innerH-((num(v)-yMin)/yr)*innerH;}};
+    var trend=opts.trendScale&&opts.trendScale(rawMax,rawMin);
+    return {W:W,H:H,pad:pad,innerW:innerW,sx:function(i){return n>1?pad.l+i*step:pad.l+innerW/2;},
+      sy:function(v){return trend?pad.t+innerH*trend.y(num(v))/100:pad.t+innerH-((num(v)-yMin)/yr)*innerH;}};
   }
   function svgCircle(x,y,r,fill,stroke,cls){
     var c=document.createElementNS(NS,'circle');c.setAttribute('class',cls);c.setAttribute('cx',x.toFixed(1));c.setAttribute('cy',y.toFixed(1));c.setAttribute('r',r);c.setAttribute('fill',fill);c.setAttribute('stroke',stroke||fill);return c;
@@ -367,9 +369,9 @@
     var monthRE=/^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)(\s+\d{2})?$/;
     var labels=all.filter(function(t){return monthRE.test(String(t.textContent||'').trim())&&isFinite(parseFloat(t.getAttribute('x')));});
     labels.forEach(function(t){t.style.display='';});
-    if(width>=620||labels.length<3)return;
+    if(labels.length<3)return;
     labels.sort(function(a,b){return parseFloat(a.getAttribute('x'))-parseFloat(b.getAttribute('x'));});
-    var minGap=width<430?44:40,kept=[];
+    var minGap=labels.some(function(t){return /\d/.test(t.textContent);})?55:width<430?44:40,kept=[];
     labels.forEach(function(t,i){
       var x=parseFloat(t.getAttribute('x'));
       if(i===0||i===labels.length-1){kept.push(t);return;}

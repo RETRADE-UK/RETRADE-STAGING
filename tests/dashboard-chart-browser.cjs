@@ -62,6 +62,23 @@ const {open,settled}=require('./startup-browser.cjs');
    assert.deepEqual(await summaries(),labels);
    await colours();
 
+   // A longer figure and a taller neighbouring list cannot shift the plot.
+   const positions=await page.evaluate(()=>{
+    const home=window.renderRetradeHome, result=[];
+    try{
+     for(const count of [1,5]){
+      const byCat=Array.from({length:count},(_,i)=>({cat:'Type '+i,sold:1,totalRev:100,totalProfit:40}));
+      const revenue=count===1?1615.89:100000.99;
+      window.renderRetradeHome=(el,m)=>home(el,{...m,stats:{...m.stats,byCat},grossStats:{...m.grossStats,revenue}});
+      renderSummary();
+      const rect=document.querySelector('#p-summary .rd-chart').getBoundingClientRect();
+      result.push([rect.top,rect.height]);
+     }
+    }finally{window.renderRetradeHome=home;renderSummary();}
+    return result;
+   });
+   assert(positions[0].every((v,i)=>Math.abs(v-positions[1][i])<1),'Stable chart bounds at '+width+'px '+JSON.stringify(positions));
+
    // The top four can include a genuine Other alongside the remaining categories.
    if([320,390,944,1440].includes(width)){
     const result=await page.evaluate(()=>{
@@ -164,7 +181,8 @@ const {open,settled}=require('./startup-browser.cjs');
      nested:profit.every((p,i)=>income[i].left<p.left&&p.right<income[i].right&&Math.abs(center(p)-center(income[i]))<.5),
      scale:Math.abs(income[1].height-2*profit[1].height)<.5&&Math.abs(profit[1].bottom-zero)<.5,
      marker:Math.abs(center(refund[0])-center(income[1]))<.5&&Math.abs(zero-refund[0].top-refund[0].height/2-income[1].height/4)<.5,
-     loss:Math.abs(profit[0].top-zero)<1&&profit[0].bottom>zero&&Math.abs(income[0].bottom-zero)<1,
+     loss:Math.abs(profit[0].top-zero)<1&&profit[0].bottom>zero&&Math.abs(income[0].bottom-zero)<1&&
+      Math.abs(profit[0].height-income[0].height/100)<.2&&columns[0].bottom-zero<34,
      blank:all.every(r=>r.right<=columns[2].left||r.left>=columns[2].right)};
    });
    assert.deepEqual(layout,{counts:[4,3,3,1],separated:true,nested:true,scale:true,marker:true,loss:true,blank:true});
