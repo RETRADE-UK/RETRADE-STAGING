@@ -62,8 +62,11 @@ async function check(browser) {
     for (const [action, field] of [['list','qa-item'],['sourced','sqa-title']]) {
       await addButton.tap();
       await page.locator('#fab-option-'+action).tap();
+      assert.equal(await page.evaluate(()=>document.activeElement.id),field,'The opening tap focuses the name immediately');
       await page.setViewportSize({width:390,height:360});
       await page.waitForFunction(() => innerHeight===360);
+      // WebKit updates the visual viewport and sticky header on the next frame.
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
       assert(await page.evaluate(id=>{
         const panel=document.getElementById('slide-panel');
         const name=document.getElementById(id);
@@ -241,16 +244,20 @@ async function check(browser) {
         // Keep a real scroll range even on tall tablets with a short dashboard.
         const page=document.getElementById('p-summary'),original=page.style.minHeight;
         const start=scrollY;
-        if(document.documentElement.scrollHeight<=innerHeight)page.style.minHeight=(innerHeight+140)+'px';
+        if(document.documentElement.scrollHeight<=innerHeight){
+          page.style.minHeight=(innerHeight+140)+'px';
+          await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+        }
+        const add=document.querySelector('#fab-dial .fab-main'),before=add.getBoundingClientRect();
         scrollTo({top:start?0:120,behavior:'instant'});
         await new Promise(requestAnimationFrame);
-        const add=document.querySelector('#fab-dial .fab-main'),r=add.getBoundingClientRect();
-        const result={moved:scrollY!==start,visible:add.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),x:r.x,y:r.y};
+        const r=add.getBoundingClientRect();
+        const result={moved:scrollY!==start,visible:add.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),dx:r.x-before.x,dy:r.y-before.y};
         page.style.minHeight=original;
         scrollTo({top:start,behavior:'instant'});
         return result;
       });
-      assert(scrolled.moved&&scrolled.visible&&Math.abs(scrolled.x-floating.x)<1&&Math.abs(scrolled.y-floating.y)<1,
+      assert(scrolled.moved&&scrolled.visible&&Math.abs(scrolled.dx)<1&&Math.abs(scrolled.dy)<1,
         'The dashboard scrolls under Add at '+width+'px '+JSON.stringify({floating,scrolled}));
       await addButton.tap();
       const menu = await page.locator('#fab-dial-options').boundingBox();

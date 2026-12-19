@@ -230,24 +230,28 @@ if(require.main===module)(async () => {
         assert.equal(await page.evaluate(() => document.documentElement.classList.contains('rt-app-cold')), false, 'Repeated session event must not restart cold motion');
       }
       await page.evaluate(()=>setSummaryPeriod('current_fy'));
-      await page.waitForFunction(()=>document.querySelector('#p-summary .rc-projection'));
-      if(!options.reduced)await page.waitForFunction(selector=>document.querySelector(selector+' .rc-forecasts')?.getAnimations().length>0,chart);
-      const sequence=await page.evaluate(selector=>{
+      // Sample the reveal in the same frame as the first projected bars.
+      const sequence=await (await page.waitForFunction(selector=>{
         const plot=document.querySelector(selector);
+        if(!plot?.querySelector('.rc-projection'))return false;
         const reveal=node=>node.getAnimations().find(a=>a.id==='retrade-trend');
         const actualEnd=Math.max(0,...[...plot.querySelectorAll('.rc-bars')].map(b=>reveal(b)?.effect.getComputedTiming().endTime||0));
         const shell=plot.querySelector('.rc-forecasts'),a=reveal(shell),delay=a?.effect.getTiming().delay||0;
         let earlyOpacity=null;if(a){a.pause();a.currentTime=Math.max(0,delay-1);earlyOpacity=Number(getComputedStyle(shell).opacity);a.play();}
         const dial=document.getElementById('fab-dial'),token=dial.__rtVisibilityToken;_syncFabVisibility();_syncFabVisibility();
         return {actualEnd,delay,earlyOpacity,noFabReplay:token===dial.__rtVisibilityToken};
-      },chart);
+      },chart)).jsonValue();
       const last=page.locator(chart+' .rd-hit').last();
       assert.match(await last.getAttribute('aria-label'),/Month forecast/);
       await last.focus();
       assert.match(await page.locator(chart+' .rd-tooltip').innerText(),/Month forecast/);
       assert(sequence.noFabReplay,'Repeated FAB sync must not restart motion');
       if(options.reduced)assert.equal(sequence.actualEnd+sequence.delay,0);
-      else{assert(sequence.actualEnd>0);assert(sequence.delay>=sequence.actualEnd+100,'Forecast must start after every actual bar settles: '+JSON.stringify(sequence));assert.equal(sequence.earlyOpacity,0,'Forecast stays invisible through actual reveal');}
+      else{
+        assert(sequence.actualEnd>0,'Actual sales reveal when motion is enabled');
+        assert(sequence.delay>=sequence.actualEnd+100,'Forecast must start after every actual bar settles: '+JSON.stringify(sequence));
+        assert.equal(sequence.earlyOpacity,0,'Forecast stays invisible through actual reveal');
+      }
       assert.deepEqual(errors, []);
       assert.deepEqual(missingAssets,[],'Every requested local asset must exist');
       console.log('PASS authenticated', JSON.stringify(options));

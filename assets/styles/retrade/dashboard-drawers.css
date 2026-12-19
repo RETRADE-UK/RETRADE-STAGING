@@ -90,6 +90,8 @@ html[data-theme] body.rt #slide-panel #panel-content button.home-entry:after{
 
 /* Staging has no shared dialogs stylesheet yet. Keep the sheet surface
    local to the dashboard, leaving the other editors unchanged. */
+/* Suppress the off-screen shadow without hiding the next editor's input. */
+html[data-theme] body.rt #slide-panel:not(.on){box-shadow:none!important}
 html[data-theme] body.rt #slide-panel.rt-drawer{
   --sheet-field:color-mix(in srgb,var(--rd-soft) 80%,var(--rd-panel));
   --sheet-rule:color-mix(in srgb,var(--rd-ink) 10%,transparent);
