@@ -6976,6 +6976,8 @@ let _panelPrevFocus=null;
 // Only the dashboard ledger and the details opened from it use the new
 // responsive sheet. Leave other routes on their existing gesture handler.
 function _syncDashboardDrawer(panel,enter){
+  // The isolated landing examples use the core without dashboard sheets.
+  if(!window.rtSheets)return;
   if(panel.querySelector('.home-ledger')||(!enter&&panel.classList.contains('rt-drawer'))){
     window.rtSheets.present(panel,()=>closePanel(),enter);
   }else{
@@ -7033,7 +7035,7 @@ function closePanel(skipReturn){
   panel._panelMeta=null;
   const overlay=document.getElementById('panel-overlay');
   overlay.classList.remove('on');
-  window.rtSheets.reset(panel);
+  window.rtSheets?.reset(panel);
   panel.classList.remove('dragging','on');
   panel.inert=true;
   PANEL_STACK=[];
