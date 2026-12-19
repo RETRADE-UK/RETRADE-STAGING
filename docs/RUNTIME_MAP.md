@@ -1,3 +1,17 @@
+## Dashboard and appearance, 19 December 2026
+
+Build `20261219-dashboard-1-staging` loads `src/retrade/sheets.js` before the dashboard.
+The dashboard uses `dashboard-plot.js` for the nested Bars and Line views.
+The sales view retains its own renderer. `dashboard-style.js` loads before
+the application starts and handles first sign-in and Settings → Appearance.
+The dashboard defaults to Tint. The choice is scoped to the signed-in
+account in this browser, independent of the app theme.
+
+The matching dashboard-drawers, dashboard-plot and dashboard-style CSS
+load after the existing app styles. Add uses a fixed viewport position
+above 600px. Phones retain the centre action in the bottom navigation.
+The shell, public asset list and service worker use the same build tag.
+
 ## Personal monitors, 18 December 2026
 
 Build `20261218-personal-monitors-1-staging` adds two files to the

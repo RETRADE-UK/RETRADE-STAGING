@@ -141,7 +141,9 @@ const types = {'.html':'text/html', '.js':'text/javascript', '.css':'text/css', 
     await period.waitFor();
     assert.equal(await period.getAttribute('value'), '7d', 'Signing in resets a previous dashboard range');
     await period.click();
-    await page.getByRole('dialog',{name:'Reporting period'}).getByRole('button',{name:'Last 14 days'}).click();
+    const ranges = page.getByRole('menu',{name:'Reporting period'});
+    await ranges.getByRole('menuitemradio',{name:'Last 14 days'}).click();
+    await ranges.waitFor({state:'hidden'});
     await page.waitForFunction(() => !document.querySelector('[data-rt-period-pending]'));
     assert.equal(await period.getAttribute('value'), '14d', 'The chosen range remains usable during the session');
     // Login updates the URL before the workspace finishes its first data load.

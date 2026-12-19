@@ -1302,8 +1302,7 @@ function _applyResolvedTheme(resolved){
   // V2 Session 4a: _updateChartTheme removed — SVG chart uses CSS vars and themes automatically
   _syncThemeColorMeta(resolved);
 }
-function _updateThemePrefButtons(){
-  const pref=getThemePref();
+function _updateThemePrefButtons(pref=getThemePref()){
   document.querySelectorAll('.theme-pref-segmented button[data-theme-pref]').forEach(function(b){
     b.classList.toggle('is-active',b.getAttribute('data-theme-pref')===pref);
     b.setAttribute('aria-pressed',b.getAttribute('data-theme-pref')===pref?'true':'false');
@@ -2098,6 +2097,7 @@ if(!PREVIEW_MODE_ENABLED){
 function enablePreviewMode(){
   _previewMode = true;
   _currentUserId = 'preview-user';
+  window.retradeDashboardStyle?.begin(_currentUserId,false);
   localStorage.setItem(PREVIEW_STORAGE_KEY,'1');
   LEGACY_PREVIEW_STORAGE_KEYS.forEach(function(k){ if(k!==PREVIEW_STORAGE_KEY) localStorage.removeItem(k); });
   DB = _buildPreviewDB();
@@ -2346,6 +2346,7 @@ function showLoginScreen(){
 }
 
 function showNewPasswordScreen(){
+  window.retradeDashboardStyle?.reset();
   var ov=document.getElementById('auth-overlay'); if(ov)ov.style.display='flex';
   _setAuthScreen('newpass');
   var err=document.getElementById('newpass-error'); if(err)err.style.display='none';
@@ -2412,6 +2413,7 @@ async function doResetPassword(){
 }
 
 async function doSignOut(){
+  window.retradeDashboardStyle?.reset();
   _clearWorkspaceReadCache();
   // Revoke this browser's push capability before ending the account session.
   if('serviceWorker' in navigator){
@@ -4832,6 +4834,7 @@ async function retryAppLoad(){
   const uid=_currentUserId;
   if(await initDB()&&uid===_currentUserId){
     await _hydrateUserSettings(uid);
+    window.retradeDashboardStyle?.ready(uid,'profile');
     await _startRealtimeSync();
   }
 }
@@ -5325,6 +5328,7 @@ function _replayDashboardMotionAfterLoading(page){
 }
 
 function finishRealLayoutLoading(tab){
+  const layoutOwner=_currentUserId;
   const safe=tab||_realLayoutLoadingTab||'summary';
   const page=document.getElementById('p-'+safe);
   if(page)_markLoadingRegions(page);
@@ -5339,6 +5343,7 @@ function finishRealLayoutLoading(tab){
     _realLayoutLoadingTab=null;
     _realLayoutFinishTimer=null;
     if(typeof _syncFabVisibility==='function')_syncFabVisibility();
+    window.retradeDashboardStyle?.ready(layoutOwner,'layout');
     if(safe==='summary'){
       var bootReveal=!!(document.documentElement&&document.documentElement.classList.contains('rt-app-cold'));
       if(bootReveal&&typeof _playDashboardBootReveal==='function'){
@@ -6968,6 +6973,20 @@ function updatePanelNav(){
   }
 }
 let _panelPrevFocus=null;
+// Only the dashboard ledger and the details opened from it use the new
+// responsive sheet. Leave other routes on their existing gesture handler.
+function _syncDashboardDrawer(panel,enter){
+  // The isolated landing examples use the core without dashboard sheets.
+  if(!window.rtSheets)return;
+  if(panel.querySelector('.home-ledger')||(!enter&&panel.classList.contains('rt-drawer'))){
+    window.rtSheets.present(panel,()=>closePanel(),enter);
+  }else{
+    window.rtSheets.reset(panel);
+    panel.classList.remove('rt-drawer','rt-sheet');
+    panel.querySelector(':scope > .rt-side-grip')?.remove();
+    panel.removeAttribute('data-rt-swiped');
+  }
+}
 function openPanel(title,content,pushHistory,_meta){
   const panel=document.getElementById('slide-panel');
   const wasAlreadyOpen=panel.classList.contains('on');
@@ -7001,6 +7020,7 @@ function openPanel(title,content,pushHistory,_meta){
     lockBodyScroll();
   }
   updatePanelNav();
+  _syncDashboardDrawer(panel,!wasAlreadyOpen);
   const focusGeneration=panel._panelFocusGeneration=(panel._panelFocusGeneration||0)+1;
   setTimeout(function(){
     if(panel._panelFocusGeneration!==focusGeneration||!panel.classList.contains('on')||panel.inert||panel.contains(document.activeElement))return;
@@ -7015,6 +7035,7 @@ function closePanel(skipReturn){
   panel._panelMeta=null;
   const overlay=document.getElementById('panel-overlay');
   overlay.classList.remove('on');
+  window.rtSheets?.reset(panel);
   panel.classList.remove('dragging','on');
   panel.inert=true;
   PANEL_STACK=[];
@@ -7055,6 +7076,7 @@ function panelBack(){
   document.getElementById('panel-title').textContent=prev.title;
   document.getElementById('panel-content').innerHTML=prev.content;
   panel._panelMeta=prev._meta||null;
+  _syncDashboardDrawer(panel,false);
   panel.scrollTop=prev.scrollTop||0;
   updatePanelNav();
 }
@@ -7065,7 +7087,7 @@ function initPanelSwipe(){
   let startX=0,startY=0,curDx=0,tracking=false,active=false,lastX=0,lastT=0,vx=0;
 
   panel.addEventListener('touchstart',function(e){
-    if(!panel.classList.contains('on'))return;
+    if(!panel.classList.contains('on')||panel.classList.contains('rt-drawer'))return;
     const t=e.touches[0];if(!t)return;
     if(e.target.closest('input,textarea,select,button,a'))return;
     active=true;tracking=false;curDx=0;vx=0;
@@ -12737,6 +12759,7 @@ function renderSummary(){
           id:ev.item.id,item:ev.item.item,month:ev.month,category:ev.item.category,
           saleNo:Math.max(1,Number(ev.sale)||1),saleDate:ev.saleDate||'',
           amount:Number(b.salePrice)||0,sourceItem:ev.item,
+          grossRevenue:b.salePrice+b.postage,returned:!!ev.snapshot?.isReturned,
           profit:Number(b.netProfit)||0,roi:ev.roi,margin:ev.margin,platform:b.platform||''
         };
       });
@@ -12813,6 +12836,7 @@ function renderSummary(){
     if(document.documentElement.dataset.home==='retrade' && window.renderRetradeHome){
       window.__summaryByCat=stats.byCat||[];
       window.renderRetradeHome(el,{
+        saleEvents:_summaryRangeEvents,
         period:SUMMARY_PERIOD,periods,range,stats,deltas,grossStats,grossDeltas,sold,
         activeStockCount,activeStockVal,listedInPeriod,sumAgeBuckets,
         labels:chartLabels,revenue:chartRev,profit:chartProfit,refunds:chartReturns,actions:chartClickHandlers,
@@ -21811,6 +21835,7 @@ if(_routedAuthPage())window.addEventListener('popstate',function(){
   }
 
   const showLogin=function(){
+    window.retradeDashboardStyle?.reset();
     overlay.classList.remove('rt-auth-leaving');
     // Restore auth inputs (they may have been neutralized after a previous
     // successful sign-in and a subsequent sign-out).
@@ -21872,6 +21897,7 @@ if(_routedAuthPage())window.addEventListener('popstate',function(){
     }
 
     _currentUserId=sess.user.id;
+    if(!_initialLoadDone)window.retradeDashboardStyle?.begin(_currentUserId,true);
     if(typeof window.__rtPrepareLoginHandoff==='function')window.__rtPrepareLoginHandoff();
     showApp();
     const _av=document.getElementById('user-avatar');
@@ -21884,6 +21910,7 @@ if(_routedAuthPage())window.addEventListener('popstate',function(){
     try{
       if(await initDB()===false||sess.user.id!==_currentUserId){_initialLoadDone=false;return false;}
       await _hydrateUserSettings(sess.user.id);
+      window.retradeDashboardStyle?.ready(sess.user.id,'profile');
       await _startRealtimeSync();
       return true;
     }catch(e){
@@ -21963,6 +21990,7 @@ if(_routedAuthPage())window.addEventListener('popstate',function(){
   } else if(session){
     if(typeof disablePreviewMode==='function') disablePreviewMode();
     _currentUserId = session.user.id;
+    window.retradeDashboardStyle?.begin(_currentUserId,!_isSameSession());
     showApp();
     // Set avatar initial
     const _av=document.getElementById('user-avatar');
@@ -21971,6 +21999,7 @@ if(_routedAuthPage())window.addEventListener('popstate',function(){
     if(typeof _refreshSideNavUser==='function') _refreshSideNavUser();
     if(await initDB()!==false&&session.user.id===_currentUserId){
       await _hydrateUserSettings(session.user.id);
+      window.retradeDashboardStyle?.ready(session.user.id,'profile');
       await _startRealtimeSync();
     }
   } else {
