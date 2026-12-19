@@ -443,6 +443,7 @@ window.__rtRegisterView("stock", {
         :`<div class="item-table" id="stock-list">${(()=>{return items.length?items.map(i=>renderStockRow(i.month,i)).join(''):(STOCK_SEARCH?'<div class="inlist-empty">No stock matches \u201c'+esc(STOCK_SEARCH)+'\u201d</div>':'');})()}</div>`}`}`;
   const stockPage=document.getElementById('p-stock');
   stockPage.innerHTML=html;
+  _paintItemRows(stockPage,window.__stockItems,'stock');
   // Keep the existing age distribution immediately below the state filters.
   const ageBar=stockPage.querySelector('.age-bar-wrap');
   const stateFilters=stockPage.querySelector('.stock-state-seg');

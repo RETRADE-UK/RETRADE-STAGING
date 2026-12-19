@@ -1,3 +1,13 @@
+## Studio item artwork, 19 December 2026
+
+Build `20261219-studio-1-staging` loads `src/retrade/item-match.js` before `item-photo.js`.
+A working upload takes priority. Otherwise a local rule matches the listing title,
+then the category (including legacy names), then a generic parcel. The 150 transparent
+WebPs in `assets/items/studio/` are allowed by `config/assets.js` and cached on demand.
+Data Saver lists and failed image requests use a small inline copy of the same parcel.
+Artwork stays out of records and exports. Keep IDs, image paths, the public manifest
+and matching fixtures in sync. Run `npm run check` to verify coverage and sizes.
+
 ## Dashboard and Sales charts, 19 December 2026
 
 Build `20261219-trends-1-staging` keeps the money scale linear across
@@ -43,9 +53,6 @@ shares under 4% or a long tail and opens the matching revenue or units list.
 The current FY line ends with a dotted projection when the month is
 incomplete and the shared estimate differs from the amount so far.
 
-`src/retrade/item-photo.js` chooses local examples or inline category icons
-when a photo is missing. `config/assets.js` allows 43 individual WebPs for
-on-demand caching. These illustrations never enter item records or exports.
 The Add forms focus the first name input during the opening gesture. Long
 expense labels keep their full text while the visible row uses an ellipsis.
 

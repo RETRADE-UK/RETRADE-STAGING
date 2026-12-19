@@ -509,7 +509,7 @@ window.__rtRegisterView("item", {
   html+='<button class="btn btn-secondary ip-act-btn ip-act-danger" onclick="deleteItem(\''+m+'\',\''+id+'\')">'+icon('trash',15)+'</button>';
   html+='</div></details>';
   html+='</div>'; // close ip-topbar-row1
-  html+='<div class="ip-topbar-row2">';
+  html+='<div class="ip-topbar-row2"><span class="rt-item-preview"></span>';
   html+='<div class="ip-title-wrap">';
   html+='<div class="ip-title" onclick="startTitleEdit(\''+m+'\',\''+id+'\')" title="Click to rename">'+esc(i.item)+'</div>';
   html+='<div class="ip-meta-chips">';
@@ -761,6 +761,7 @@ window.__rtRegisterView("item", {
   html+='</div>'; // ip-content
   html+='</div>'; // item-full-page
   page.innerHTML=html;
+  _paintItemPreview(page,i);
   page.querySelectorAll('.ip-token[onclick]:not(button),.ip-title[onclick],.ip-section-header:not(button)').forEach(function(el){
     el.setAttribute('role','button');el.tabIndex=0;
     el.addEventListener('keydown',function(e){if(e.target===el&&(e.key==='Enter'||e.key===' ')){e.preventDefault();el.click();}});
@@ -783,9 +784,6 @@ window.__rtRegisterView("item", {
   const totalCapital=(_fixedAccountAmount(i)!=null?_fixedAccountAmount(i):(i.costPrice||0))+partsCost;
   const ageStr=ageDays===null?'unknown':ageDays+' day'+(ageDays===1?'':'s');
   const back=`<button class="btn btn-secondary" onclick="exitItemPage()" style="margin-bottom:10px;font-size:13px">\u2190 Back</button>`;
-  const photo=i.photo
-    ?`<div style="margin:0 auto 16px;max-width:280px;border-radius:12px;overflow:hidden;border:1px solid var(--border);"><img src="${i.photo}" alt="Stock photo" style="width:100%;display:block;"></div>`
-    :`<div style="margin:0 auto 16px;max-width:280px;height:140px;border-radius:12px;border:1.5px dashed var(--border);display:flex;align-items:center;justify-content:center;color:var(--text-secondary);font-size:13px;">No photo</div>`;
   const metaTags=(i.category||i.source||i.location)
     ?`<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px;">`
       +(i.category?`<span style="font-size:12px;background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:3px 9px;color:var(--text-secondary);">${esc(i.category)}</span>`:'')
@@ -804,7 +802,7 @@ window.__rtRegisterView("item", {
         <span class="item-badge sourced" style="font-size:11px;padding:4px 9px;">sourced</span>
         <span style="font-size:12px;color:var(--text-secondary);">${i.gid||''}</span>
       </div>
-      ${photo}
+      <div class="rt-item-preview rt-item-large"></div>
       <h1 style="font-family:var(--font-display);font-size:26px;font-weight:800;letter-spacing:-0.02em;margin:0 0 10px;">${esc(i.item||'Untitled stock item')}</h1>
       ${metaTags}
       <div class="ip-tokens" style="grid-template-columns:1fr 1fr;margin-bottom:18px;">
@@ -856,6 +854,7 @@ window.__rtRegisterView("item", {
       </div>
     </div>`;
   page.innerHTML=html;
+  _paintItemPreview(page,i);
 }
 });
 })();
