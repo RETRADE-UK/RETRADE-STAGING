@@ -247,6 +247,7 @@ window.__rtRegisterView("sales", {
     `}
   `;
   document.getElementById('p-monthly').innerHTML=html;
+  _paintItemRows(document.getElementById('p-monthly'),visible,'sales');
   _refreshMonthSelection();
   _paintSelBar('month');
 },

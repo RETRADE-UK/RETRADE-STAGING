@@ -6586,6 +6586,55 @@ function highlightMatch(text,q){
   return result;
 }
 
+// The list owns the slots. Photo records stay out of the HTML and selection
+// mode keeps its checkboxes. Only match long lists as rows approach the screen.
+const _itemRowObservers=new WeakMap();
+function _paintItemRows(host,items,kind){
+  if(!host||!window.itemPhoto?.visual)return;
+  _itemRowObservers.get(host)?.disconnect();
+  _itemRowObservers.delete(host);
+  const stock=kind==='stock',sales=kind==='sales';
+  const slots=host.querySelectorAll(stock?'[data-stock-item] .item-row-inner > .status-dot':
+    sales?'#month-list > [data-sale-key] .item-row-inner > .status-dot':'.rt-item-thumb');
+  if(!slots.length)return;
+  const records=stock?new Map(items.map(i=>[String(i.id),i])):
+    sales?new Map(items.map(e=>[_monthEventKey(e),e.item])):null;
+  const pending=new WeakMap();
+  const observer=slots.length>24&&typeof IntersectionObserver==='function'?
+    new IntersectionObserver(entries=>{
+      for(const {target,isIntersecting} of entries){
+        if(!isIntersecting||!pending.has(target))continue;
+        observer.unobserve(target);
+        if(target.isConnected)target.prepend(window.itemPhoto.visual(pending.get(target)));
+        pending.delete(target);
+      }
+    },{rootMargin:'240px 0px'}):null;
+  if(observer)_itemRowObservers.set(host,observer);
+  slots.forEach((slot,index)=>{
+    let holder=slot,item=items[index];
+    if(records){
+      const row=slot.closest('.item-row');
+      item=records.get(stock?row.dataset.stockItem:row.dataset.saleKey);
+      if(!item)return;
+      holder=document.createElement('span');
+      holder.className='rt-item-thumb';
+      slot.replaceWith(holder);
+      holder.append(slot);
+    }
+    holder.setAttribute('aria-hidden','true');
+    if(observer){pending.set(holder,item);observer.observe(holder);}
+    else holder.prepend(window.itemPhoto.visual(item));
+  });
+}
+
+function _paintItemPreview(root,item){
+  const slot=root?.querySelector('.rt-item-preview');
+  if(!slot||!window.itemPhoto?.visual)return;
+  slot.setAttribute('role','img');
+  slot.setAttribute('aria-label','Item photo');
+  slot.replaceChildren(window.itemPhoto.visual(item,kind=>slot.setAttribute('aria-label','Showing '+kind)));
+}
+
 function showSearchDropdown(q){
   const dd=document.getElementById('search-dropdown');
   const input=document.getElementById('global-search');
@@ -6611,10 +6660,9 @@ function showSearchDropdown(q){
   }
   const rows=shown.map((i,idx)=>{
     const status=i.scrappedAt?(i.scrapReason==='donated'?'donated':'scrapped'):i.isReturned?'returned':i.resaleSalePrice?'resold':i.dateSold?'sold':i.condition==='spares'?'spares':'active';
-    const catGlyph=catIcon(i.category,18);
     const price=i.salePrice?fmt(i.salePrice):'—';
     return`<div class="search-result" data-idx="${idx}" onclick="selectSearchResult(${idx})" onmouseenter="setSearchActive(${idx})">
-      <div class="sr-icon">${catGlyph}</div>
+      <div class="sr-icon rt-item-thumb"></div>
       <div class="sr-body">
         <div class="sr-name">${highlightMatch(i.item,q)}</div>
         <div class="sr-meta">
@@ -6628,6 +6676,7 @@ function showSearchDropdown(q){
   }).join('');
   const footer=extra>0?`<div class="search-footer" style="cursor:pointer" onclick="openSearchPage('${esc(q)}')">See all ${_searchResults.length} results for "${esc(q)}" →</div>`:'';
   dd.innerHTML=rows+footer;
+  _paintItemRows(dd,shown,'search');
   dd.classList.add('open');
 }
 
@@ -6853,11 +6902,10 @@ function renderSearchResults(q){
     const status=i.scrappedAt?(i.scrapReason==='donated'?'donated':'scrapped'):i.isReturned?'returned':i.resaleSalePrice?'resold':i.dateSold?'sold':i.condition==='spares'?'spares':'listed';
     const profit=(i.dateSold||i.resaleSalePrice)&&!i.isReturned?calcGrossProfit(i):null;
     const margin=calcMargin(i);
-    const catGlyph=catIcon(i.category,16);
     return`<div class="item-row" onclick="openItemPage('${i.month}','${i.id}','p-search')">
       <div class="item-main">
         <div class="item-header">
-          <div class="item-name">${catGlyph} ${esc(i.item)}</div>
+          <span class="rt-item-thumb"></span><div class="item-name">${esc(i.item)}</div>
           <div class="item-badge ${status}">${status}</div>${_personalLabel(i)}
           ${i.gid?`<div style="font-size:12px;color:var(--muted);font-family:monospace">${i.gid}</div>`:''}
         </div>
@@ -6899,6 +6947,7 @@ function renderSearchResults(q){
     <div style="border-top:1px solid var(--border)">
       ${total>0?rows:noResults}
     </div>`;
+  _paintItemRows(page,results,'search');
 }
 
 function exitSearchPage(){
@@ -13833,6 +13882,7 @@ function _changeMonthListPage(step){
   if(!list)return;
   monthListPage+=step;
   list.innerHTML=_renderMonthList(window.__monthItems||[]);
+  _paintItemRows(document.getElementById('p-monthly'),window.__monthItems||[],'sales');
   _refreshMonthSelection();
   const status=list.querySelector('.month-list-pager span');
   if(status){status.focus({preventScroll:true});status.scrollIntoView({block:'start'});}
@@ -13880,7 +13930,6 @@ function renderItemRow(m,i){
       (_canScrap(i)?'<button onclick="event.stopPropagation();toggleDD(\'dd-'+i.id+'\');openScrapModal(\''+m+'\',\''+i.id+'\')" style="color:var(--warn)">'+icon('dispose',14)+' Dispose</button>':'')+
         '<button class="danger" onclick="event.stopPropagation();deleteItem(\''+m+'\',\''+i.id+'\')">'+icon('trash',14)+' Delete</button>'+
       '</div></div>';
-    const photoHTML=i.photo?'<div class="stock-row-thumb" style="width:38px;height:38px;border-radius:6px;background:#0007 center/cover no-repeat url(\''+i.photo+'\');flex-shrink:0;border:1px solid var(--border);"></div>':'';
     const _tc=(i.costPrice||0)+calcPartsCost(i);
     const _hasParts=calcPartsCost(i)>0;
     const _costStr='<div class="item-row-price">'+fmt(_tc)+(_hasParts?' <span style="font-size:10px;opacity:0.6">all-in</span>':'')+'</div>';
@@ -13890,7 +13939,6 @@ function renderItemRow(m,i){
       '<div class="item-main">'+
         '<div class="item-row-inner">'+
           stockLeftSlot+
-          photoHTML+
           '<div class="item-row-body">'+
             '<div class="item-row-name">'+esc(i.item||'Untitled stock item')+'</div>'+
             '<div class="item-row-meta">'+_personalLabel(i)+
@@ -14070,16 +14118,13 @@ function openItemDetail(m,id,noHistory){
     const ageStr=ageDays===null?'unknown':ageDays+' day'+(ageDays===1?'':'s');
     const _panelPartsCost=calcPartsCost(i);
     const _panelTotalCapital=(i.costPrice||0)+_panelPartsCost;
-    const photo=i.photo
-      ?`<div style="margin:0 auto 12px;max-width:240px;border-radius:10px;overflow:hidden;border:1px solid var(--border)"><img src="${i.photo}" alt="Stock photo" style="width:100%;display:block"></div>`
-      :'';
     const html=`
       <div style="display:flex;align-items:center;gap:8px;margin-bottom:14px">
         <span class="item-badge sourced" style="font-size:11px;padding:4px 9px">UNLISTED</span>
         ${i.gid?`<span style="font-size:11px;color:var(--muted);font-family:monospace">${i.gid}</span>`:''}
         ${i.category?`<span style="font-size:11px;color:var(--muted)">· ${esc(i.category)}</span>`:''}
       </div>
-      ${photo}
+      <div class="rt-item-preview rt-item-large"></div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:16px">
         <div class="ip-token locked">
           <div class="ip-token-label">${_panelPartsCost>0?'Total capital':'Buy price'}</div>
@@ -14120,6 +14165,7 @@ function openItemDetail(m,id,noHistory){
     `;
     const pushHistory=document.getElementById('slide-panel').classList.contains('on')&&!noHistory;
     openPanel(i.item,html,pushHistory);
+    _paintItemPreview(document.getElementById('panel-content'),i);
     return;
   }
 
@@ -14234,6 +14280,7 @@ function openItemDetail(m,id,noHistory){
 
   const html=`
     <div style="display:flex;align-items:center;gap:8px;margin-bottom:14px;flex-wrap:wrap">
+      <span class="rt-item-preview"></span>
       <div class="item-badge ${status}">${status}</div>
       ${i.gid?`<div style="font-size:11px;color:var(--muted);font-family:monospace">${i.gid}</div>`:''}
       ${i.category?`<div style="font-size:11px;color:var(--muted)">· ${esc(i.category)}</div>`:''}
@@ -14251,6 +14298,7 @@ function openItemDetail(m,id,noHistory){
   `;
   const pushHistory=document.getElementById('slide-panel').classList.contains('on')&&!noHistory;
   openPanel(i.item,html,pushHistory);
+  _paintItemPreview(document.getElementById('panel-content'),i);
 }
 
 // Selection actions share one row. Monthly keys identify the exact sale/return
@@ -16054,6 +16102,7 @@ function _liveStockSearch(q){
   const shown=q?base.filter(function(i){return _selItemMatchesSearch(i,q);}):base;
   window.__stockItems=shown;
   el.innerHTML=shown.length?shown.map(function(i){return renderStockRow(i.month,i);}).join(''):('<div class="inlist-empty">No stock matches \u201c'+esc(q)+'\u201d</div>');
+  _paintItemRows(document.getElementById('p-stock'),shown,'stock');
   const cnt=document.getElementById('stock-search-count'); if(cnt)cnt.textContent=q?(shown.length+' of '+base.length):'';
   _refreshStockSelection();
   _paintSelBar('stock');
@@ -16066,6 +16115,7 @@ function _liveMonthSearch(q){
   const shown=q?base.filter(function(e){return _selItemMatchesSearch(e.item,q);}):base;
   window.__monthItems=shown;
   if(el)el.innerHTML=shown.length?_renderMonthList(shown):('<div class="inlist-empty">No sales match \u201c'+esc(q)+'\u201d</div>');
+  if(el)_paintItemRows(document.getElementById('p-monthly'),shown,'sales');
   const cnt=document.getElementById('month-search-count'); if(cnt)cnt.textContent=q?(shown.length+' of '+base.length):'';
   _refreshMonthSelection();
   _paintSelBar('month');
