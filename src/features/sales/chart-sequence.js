@@ -80,20 +80,6 @@
     ['rt-sales-sequence-v2-css','rt-sales-sequence-v3-css','rt-sales-sequence-v31-css','rt-sales-sequence-v32-css','rt-sales-forecast-hard-gate-css','rt-line-motion-v1455'].forEach(function(id){var n=document.getElementById(id);if(n)n.remove();});
     var s=document.createElement('style');s.id='rt-sales-sequence-v32-css';
     s.textContent='\
-/* Sales layout: keep the plot wide on desktop, stack before it becomes cramped, and give each viewport a deliberate chart height. */\
-#p-monthly .monthly-charts-row{align-items:stretch!important}\
-#p-monthly .monthly-profitability-card{align-self:stretch!important;position:relative}\
-#p-monthly #monthly-profitability-svg{flex:1 1 auto!important;min-height:0!important;max-height:none!important;height:clamp(285px,26vw,350px)!important}\
-@media(min-width:861px){#p-monthly .monthly-charts-row{grid-template-columns:minmax(0,1.72fr) minmax(310px,.92fr)!important}}\
-@media(max-width:860px){\
- #p-monthly .monthly-charts-row{grid-template-columns:minmax(0,1fr)!important;gap:14px!important}\
- #p-monthly #monthly-profitability-svg{height:clamp(280px,39vw,360px)!important}\
-}\
-@media(max-width:700px){\
- #p-monthly .monthly-charts-row{gap:12px!important}\
- #p-monthly #monthly-profitability-svg{height:clamp(225px,62vw,280px)!important}\
-}\
-@media(max-width:430px){#p-monthly #monthly-profitability-svg{height:clamp(220px,68vw,255px)!important}}\
 /* Sequence owns the history paths so older generic chart animations cannot leave a line hidden. */\
 #p-monthly #monthly-profitability-svg.rt-sales-sequence .rt-sales-history-line{opacity:1!important;visibility:visible!important;animation:none!important;transition:none!important}\
 #p-monthly #monthly-profitability-svg.rt-sales-sequence{--rt-sales-point-ms:135ms}\

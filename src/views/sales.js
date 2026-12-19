@@ -475,7 +475,7 @@ window.__rtRegisterView("sales", {
   // The breakdown determines the shared card height; measure after it is populated.
   renderMonthlyMoneyFlow();
   const _box=svg.getBoundingClientRect();
-  const _W=Math.max(320,Math.round(_box.width)||800);
+  const _W=Math.max(220,Math.round(_box.width)||800);
   const _H=Math.max(200,Math.round(_box.height)||360);
   const per=_monthlyPeriodResolve(MONTHLY_PERIOD);
   const now=new Date(),curStart=new Date(now.getFullYear(),now.getMonth(),1);
@@ -509,9 +509,9 @@ window.__rtRegisterView("sales", {
   }
 
   _renderChartInto(svg,labels,netRevenue,netProfit,[],{
-    W:_W,H:_H,
-    pad:{t:18,r:16,b:44,l:60},
-    fontSize:13,
+    W:_W,H:_H,trendScale:window.retradeTrendScale,
+    pad:{t:18,r:showYear?28:17,b:36,l:60},
+    fontSize:_W<400?12:13,
     yTicks:4,
     maxXLabels:_W<520?6:(keys.length>18?12:keys.length),
     profitDotR:_W<520?2.8:2.6,revDotR:_W<520?3.0:2.8,

@@ -10,22 +10,6 @@
     const unit = a >= 1e6 ? 1e6 : a >= 1000 ? 1000 : 1;
     return (value<0?'−':'') + '£' + +(a/unit).toFixed(2) + (unit===1e6?'m':unit===1e3?'k':'');
   };
-  // Prefer a readable step size and leave as little blank headroom as possible.
-  function scale(hi,lo,compact) {
-    let result, best=Infinity;
-    const span=Math.max(.01,hi-lo);
-    const target=compact?3:4;
-    const base=10**Math.floor(Math.log10(span/target));
-    for(const factor of [1,1.5,2,2.5,3,4,5,6,8,10,15,20]) {
-      const step=Math.max(.01,Math.round(factor*base*100)/100);
-      const up=Math.ceil(hi/step-1e-9), down=Math.ceil(-lo/step-1e-9);
-      const count=up+down;
-      if(count>target+1)continue;
-      const score=(count*step-span)/span+.105*Math.abs(count-target);
-      if(score<best){result={step,up,down};best=score}
-    }
-    return result;
-  }
   // Monotone cubic interpolation. Do not draw a profit or loss beyond the actual samples.
   function path(pts){
     const slopes=pts.slice(1).map((p,i)=>p[1]-pts[i][1]);
@@ -44,7 +28,7 @@
   // The dashboard grid is replaced on sync. Keep a single reveal timeline on
   // the page so a redraw continues the current animation without replaying it.
   const reveals=new WeakMap();
-  function reveal(plot,svg,baseline){
+  function reveal(plot){
     const owner=plot.closest('#p-summary')||plot;
     if(owner!==plot&&!owner.classList.contains('on'))return;
     const key=[window.__rtViewNavigationEpoch,plot.dataset.period,plot.dataset.plotMode].join('|');
@@ -53,17 +37,7 @@
     const start=previous?.key===key?previous.start:now;
     reveals.set(owner,{key,start});
     if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
-    function animate(selector,frames,duration,delay=0){
-      const el=svg.querySelector(selector);
-      if(!el?.animate||!el.firstElementChild||now-start>=duration+delay)return;
-      const animation=el.animate(frames,{id:'retrade-trend',duration,delay,fill:'backwards',easing:'cubic-bezier(.2,.75,.28,1)'});
-      animation.startTime=start;
-    }
-    const full='inset(-6px -6px -6px -6px)';
-    animate('.rc-bars',[{clipPath:`inset(${baseline}% -6px ${100-baseline}% -6px)`},{clipPath:full}],360);
-    animate('.rc-traces',[{clipPath:'inset(-6px 101% -6px -6px)'},{clipPath:full}],440);
-    animate('.rc-refunds',[{opacity:0},{opacity:1}],200,210);
-    animate('.rc-forecasts',[{opacity:0},{opacity:1}],200,560);
+    window.revealTrendPlot(plot,start);
   }
   let uid=0;
   window.paintNestedRevenueChart=function(host,trend,chart='bars'){
@@ -132,16 +106,15 @@
       const font=w<295?11:w<440?11.5:12.5;
       measure.font='450 '+font+'px '+getComputedStyle(plot).fontFamily;
       const size=s=>Math.ceil(measure.measureText(s).width);
-      const scaleY=scale(hi,lo,compact);
-      const count=scaleY.up+scaleY.down;
-      const ticks=Array.from({length:count+1},(_,i)=>tick((scaleY.up-i)*scaleY.step));
-      const left=Math.max(...ticks.map(size))+(compact?10:14);
+      const axis=window.retradeTrendScale(hi,lo);
+      const ticks=axis.ticks.map(tick);
+      // Keep the plot aligned across typical day, month and annual amounts.
+      const left=Math.max(compact?43:54,Math.max(...ticks.map(size))+(compact?10:14));
       const right=w-4;
       top=Math.ceil(font*.6)+2;
       const bottom=h-(compact?26:31);
-      const dy=(bottom-top)/count;
-      base=top+scaleY.up*dy;
-      y=v=>base-v/scaleY.step*dy;
+      y=v=>top+(bottom-top)*axis.y(v)/100;
+      base=y(0);
       const tail=predict&&line ? Math.min((right-left)*.135,(right-left)/n) : 0;
       step=(right-left-tail)/n;
       const inset=line && n>1?Math.min(step/2,8):step/2;
@@ -151,8 +124,8 @@
       bounds.push(w);
       let grid='',shapes='',projections='',dates='';
       for(let k=0;k<ticks.length;k++){
-        const gy=top+k*dy;
-        grid+=`<path class="${k===scaleY.up?'rd-zero':''}" d="M${left} ${gy}H${right}" stroke="var(--rd-line,#283143)" stroke-width="1" opacity="${k===scaleY.up?1:.68}"/><text x="${left-(compact?8:12)}" y="${gy+font*.34}" text-anchor="end">${ticks[k]}</text>`;
+        const gy=y(axis.ticks[k]),zero=axis.ticks[k]===0;
+        grid+=`<path class="${zero?'rd-zero':''}" d="M${left} ${gy}H${right}" stroke="var(--rd-line,#283143)" stroke-width="1" opacity="${zero?1:.68}"/><text x="${left-(compact?8:12)}" y="${gy+font*.34}" text-anchor="end">${ticks[k]}</text>`;
       }
       const short=labels.map((label,i)=>{
         if(trend.period==='7d'&&w<470&&trend.range?.from)
@@ -293,7 +266,7 @@
     let waiting=document.body.classList.contains('rt-real-layout-loading')&&!window.__rtLaunchPerf?.revealAt;
     function startReveal(){
       waiting=false;
-      if(plot.isConnected&&h)reveal(plot,svg,100*base/h);
+      if(plot.isConnected&&h)reveal(plot);
     }
     if(waiting)window.addEventListener('retrade:boot-reveal',startReveal,{once:true});
     draw();

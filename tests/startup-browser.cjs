@@ -235,7 +235,7 @@ if(require.main===module)(async () => {
         const plot=document.querySelector(selector);
         if(!plot?.querySelector('.rc-projection'))return false;
         const reveal=node=>node.getAnimations().find(a=>a.id==='retrade-trend');
-        const actualEnd=Math.max(0,...[...plot.querySelectorAll('.rc-bars')].map(b=>reveal(b)?.effect.getComputedTiming().endTime||0));
+        const actualEnd=Math.max(0,...[...plot.querySelectorAll('.rc-bar')].map(b=>reveal(b)?.effect.getComputedTiming().endTime||0));
         const shell=plot.querySelector('.rc-forecasts'),a=reveal(shell),delay=a?.effect.getTiming().delay||0;
         let earlyOpacity=null;if(a){a.pause();a.currentTime=Math.max(0,delay-1);earlyOpacity=Number(getComputedStyle(shell).opacity);a.play();}
         const dial=document.getElementById('fab-dial'),token=dial.__rtVisibilityToken;_syncFabVisibility();_syncFabVisibility();

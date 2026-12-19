@@ -85,9 +85,21 @@ const {open,settled}=require('./startup-browser.cjs');
     assert(Math.abs(stockBox.x-salesBox.x)<1&&Math.abs(stockBox.width-salesBox.width)<1,'Sales and Stock use the same margins at '+width);
     await page.evaluate(()=>backToMonthlyGrid(false));
     await page.waitForTimeout(500);
-    if(width>860){
-     const chart=await page.locator('.monthly-profitability-card').boundingBox(),flow=await page.locator('.money-flow-card').boundingBox();
-     assert(Math.abs(chart.y-flow.y)<1&&Math.abs(chart.height-flow.height)<1,'Performance cards align at '+width);
+    const layout=await page.locator('#p-monthly').evaluate(root=>{
+     const box=s=>root.querySelector(s).getBoundingClientRect().toJSON();
+     const row=root.querySelector('.monthly-charts-row');
+     return {chart:box('.monthly-profitability-card'),flow:box('.money-flow-card'),plot:box('#monthly-profitability-svg'),
+      row:box('.monthly-charts-row'),gap:parseFloat(getComputedStyle(row).columnGap),
+      header:box('.rt-performance-header'),picker:box('#monthly-period-select'),
+      align:getComputedStyle(root.querySelector('#monthly-period-select')).textAlign};
+    });
+    const {chart,flow,plot,row,gap,header,picker,align}=layout;
+    assert(Math.abs(header.right-picker.right)<1&&align==='right','Period tucks into the right edge at '+width);
+    assert(plot.height>=220&&plot.width>=chart.width-50,'Performance uses the available card at '+width);
+    if(row.width>=480+310+gap){
+     assert(chart.width>=480&&Math.abs(chart.y-flow.y)<1&&Math.abs(chart.height-flow.height)<1,'Performance cards align at '+width);
+    }else{
+     assert(flow.y>=chart.bottom&&Math.abs(chart.width-row.width)<1,'Performance stacks before the chart becomes cramped at '+width);
     }
 
    }

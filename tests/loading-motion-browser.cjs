@@ -6,6 +6,36 @@ const {open,settled}=require('./startup-browser.cjs');
  const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_EXECUTABLE?{executablePath:process.env.CHROMIUM_EXECUTABLE}:{}),args:['--no-sandbox']});
  try{
   const {page,context,errors}=await open(browser,{signedIn:true,mobile:true});await settled(page);
+  // Signed-in charts must reveal their actual values when a period changes.
+  // Inspect the Web Animations timeline itself, not a delayed screen capture.
+  const home=await page.evaluate(async()=>{
+   const tick=()=>new Promise(r=>requestAnimationFrame(r));
+   const find=sel=>document.querySelector('#p-summary '+sel).getAnimations().find(a=>a.id==='retrade-trend');
+   setSummaryPeriod('7d');setSummaryPeriod('14d');await tick();await tick();
+   const first=find('.rc-bar[data-series=r]'),amount=find('.rd-primary strong');
+   const rise=first.effect.getKeyframes().map(k=>k.clipPath);
+   const key=first.startTime;
+   const timing=first.effect.getTiming();
+   const arrivals=[...document.querySelectorAll('#p-summary .rc-bar[data-series=r]')].map(el=>
+    el.getAnimations().find(a=>a.id==='retrade-trend').effect.getTiming().delay);
+   renderSummary();
+   const resumed=find('.rc-bar[data-series=r]')?.startTime===key;
+   document.querySelector('#p-summary [data-chart=line]').click();
+   const line=find('.rc-traces'),end=document.querySelector('#p-summary .rd-hit:last-of-type');
+   const colours=['income','profit'].map(k=>getComputedStyle(document.querySelector('#p-summary .rd-totals .rd-'+k)).color);
+   return {colours,rise,resumed,arrivals,duration:timing.duration,sweepTime:line.effect.getTiming().duration,amount:amount.effect.getKeyframes()[0].opacity,period:end.closest('.rd-plot').dataset.period,
+     sweep:line.effect.getKeyframes().map(x=>x.clipPath),note:end.getAttribute('aria-description'),
+     dotted:document.querySelector('#p-summary .rd-forecast-line')?.getAttribute('stroke-dasharray')};
+  });
+  assert.equal(home.period,'14d');
+  assert(home.rise[0]&&home.rise[0]!==home.rise.at(-1),'Nested bars reveal from a common baseline');
+  assert.equal(home.duration,425);
+  assert.equal(home.sweepTime,730);
+  assert(home.arrivals.at(-1)>home.arrivals[0]&&home.arrivals.at(-1)-home.arrivals[0]<=391,'Gradual, bounded stagger');
+  assert(home.resumed&&Number(home.amount)<1,'Figures reveal and a sync redraw preserves progress');
+  assert(home.sweep[0]&&home.sweep[0]!==home.sweep[1],'The line is revealed progressively');
+  assert.equal(home.dotted,undefined,'The daily line ends at the final actual');
+  assert.equal(home.note,null,'The daily endpoint has no forecast for screen readers');
   // A first route that finishes quickly must not build/flash a skeleton.
   await page.evaluate(()=>{goToTab('stock');});
   await page.waitForFunction(()=>!document.querySelector('#p-stock').hasAttribute('aria-busy'));
