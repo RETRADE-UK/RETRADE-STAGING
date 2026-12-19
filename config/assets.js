@@ -1,7 +1,7 @@
 /* Runtime asset contract. Ordered classic scripts: do not alphabetise.
  * Shared by the browser loader, service worker and validation tools. */
 globalThis.RT_ASSETS = Object.freeze({
-  "build": "20261218-personal-monitors-1-staging",
+  "build": "20261219-dashboard-1-staging",
   "environment": "staging",
   "entry": [
     "src/platform/local-recovery.js",
@@ -13,7 +13,10 @@ globalThis.RT_ASSETS = Object.freeze({
     "src/retrade/quick-add.js",
     "src/retrade/home.js",
     "src/retrade/performance.js",
-    "src/retrade/dashboard.js"
+    "src/retrade/sheets.js",
+    "src/retrade/dashboard-plot.js",
+    "src/retrade/dashboard.js",
+    "src/retrade/dashboard-style.js"
   ],
   "core": "src/core/application.js",
   "launch": "src/platform/launch.js",
@@ -100,7 +103,10 @@ globalThis.RT_ASSETS = Object.freeze({
     "assets/styles/retrade/navigation.css",
     "assets/styles/retrade/item-photo.css",
     "assets/styles/retrade/dashboard.css",
-    "assets/styles/retrade/studio.css"
+    "assets/styles/retrade/studio.css",
+    "assets/styles/retrade/dashboard-drawers.css",
+    "assets/styles/retrade/dashboard-plot.css",
+    "assets/styles/retrade/dashboard-style.css"
   ],
   "reportLibraries": {
     "excel": "assets/vendor/sheetjs-0.20.3/xlsx.full.min.js",

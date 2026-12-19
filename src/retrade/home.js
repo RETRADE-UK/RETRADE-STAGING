@@ -30,9 +30,11 @@
       details=line(revenue?'Refunds':'Returns and adjustments',fmt(change))+
         line(revenue?'Net revenue':'Profit after adjustments',fmt(adjusted));
     }
+    if(revenue)details+='<p>Gross revenue includes any postage you receive. Refunds appear separately on the date you paid them.</p>';
+    else if(!margin)details+='<p>Gross profit deducts item and parts costs, selling fees, packing, delivery and any partner share from revenue. It excludes refunds and overheads.</p>';
     const delta=grossDeltas?.[key];
-    if(!revenue&&Number.isFinite(delta)&&(!margin||g.revenue)){
-      details+=line(esc(deltas?.label||'Change from previous period'),(delta>0?'+':'')+delta.toFixed(1)+(margin?' pp':'%'));
+    if(Number.isFinite(delta)&&(!margin||g.revenue)){
+      details+=line(esc(deltas?.label?.replace('prev ','previous ')||'Change from previous period'),(delta>0?'+':'')+delta.toFixed(1)+(margin?' pp':'%'));
     }
     const rows=events.filter(ev=>!margin||!ev.isReturnAdjustment).map(ev=>{
       const refund=ev.isReturnAdjustment,breakdown=_saleBreakdown(ev);

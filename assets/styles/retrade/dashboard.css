@@ -28,7 +28,7 @@ html[data-home=retrade] body.rt #p-summary{
   font:400 1rem/1.4 var(--font-body);
   font-variant-numeric:tabular-nums;letter-spacing:-.018em;
   --rd-gap:clamp(16px,1.55vw,24px);--rd-pad:clamp(20px,1.85vw,30px);
-  --age0:#54d2b4;--age1:#799dfe;--age2:#f2b33d;--age3:#ff8593;
+  --age0:var(--rd-chart-profit);--age1:var(--rd-chart-revenue);--age2:var(--ring2);--age3:var(--rd-chart-loss);
   color:var(--rd-ink);
 }
 .rt :is(.rd-dash,.rd-period-sheet) :is(h1,h2,h3,p,button) {margin:0;padding:0;text-transform:none;background:none;border:0;line-height:1.3;color:inherit;font-family:inherit;box-shadow:none}
@@ -104,10 +104,6 @@ html[data-home=retrade] body.rt #p-summary{
 .rt .rd-plot .rd-hit[aria-disabled=true]{cursor:default}
 .rd-columns .rd-dates span:last-child:not(:first-child){transform:translateX(-50%)}
 .rd-projection{position:absolute;border:1px dashed currentColor;background:color-mix(in srgb,currentColor 9%,transparent);border-radius:4px 4px 0 0;pointer-events:none}
-@media(prefers-reduced-motion:no-preference){
-  .rd-projection{animation:rd-projection-in .22s ease-out .36s both}
-  @keyframes rd-projection-in{from{opacity:0}to{opacity:1}}
-}
 .rd-guide{position:absolute;top:0;bottom:0;width:1px;background:color-mix(in srgb,var(--rd-label) 50%,transparent);pointer-events:none}
 .rd-tooltip{position:absolute;top:-12px;z-index:3;padding:13px 14px;border-radius:13px;background:var(--rd-hint);border:1px solid var(--rd-line);box-shadow:0 8px 25px #01081825;pointer-events:none;display:grid;gap:7px 12px;grid-template-columns:1fr auto;font-size:.822rem;white-space:nowrap}
 html[data-theme=light] .rd-tooltip{background:var(--rd-panel)}
@@ -137,47 +133,92 @@ html[data-theme=light] .rd-tooltip{background:var(--rd-panel)}
 .rd-category-list button span{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 .rd-category-list button b,.rd-age-list b{margin-left:auto;font-weight:600}
 .rd-category-list .rd-key{width:10px;height:10px;border-radius:3px}
-.rt .rd-sales,.rt .rd-stock,.rt .rd-more,.rt .rd-cats{padding-top:calc(var(--rd-pad) - 5px)}
+.rt .rd-sales,.rt .rd-stock,.rt .rd-cats{padding-top:calc(var(--rd-pad) - 5px)}
 .rd-list-tabs{display:flex;gap:20px;align-items:center}
 .rt .rd-card .rd-list-tabs button{min-height:44px;letter-spacing:-.035em}
 .rt .rd-card .rd-list-tabs button[aria-pressed=false]{color:var(--rd-weak);font-weight:500}
 .rd-rows{margin-block:7px -8px;flex:1;display:grid;grid-auto-rows:minmax(68px,auto)}
 .rt .rd-card .rd-sale{display:grid;grid-template-columns:46px 1fr .44fr .46fr 16px;align-items:center;gap:14px;width:100%;min-width:0;padding-block:12px;border-radius:0}
-.rt .rd-sale+.rd-sale,.rt .rd-more>button+button{border-top:1px solid var(--rd-line)}
+.rt .rd-sale+.rd-sale{border-top:1px solid var(--rd-line)}
 .rd-photo{width:46px;height:46px;overflow:hidden;background:var(--rd-soft);border-radius:10px;flex:none}
 .rd-product,.rd-photo>img{display:block;aspect-ratio:1;width:100%;height:auto;object-fit:cover;border-radius:inherit}
+.rd-product.rd-placeholder>svg{width:46%;height:46%}
 .rd-product.rd-placeholder{display:grid;place-items:center;background:var(--rd-soft);color:var(--rd-weak)}
 .rd-sale>span:is(.rd-item,.rd-sale-price,.rd-earned){display:grid;gap:4px;min-width:0}
 .rd-sale .rd-item b{font-size:.95rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rd-sale small{font-weight:400;color:var(--rd-weak);font-size:.813rem;line-height:1.25;letter-spacing:-.003em}
 .rd-sale-price,.rd-earned{text-align:right;letter-spacing:-.025em}
-.rd-sale>svg,.rd-more>button svg,.rd-added>svg{margin-left:auto;color:var(--rd-weak)}
+.rd-sale>svg,.rd-added>svg{margin-left:auto;color:var(--rd-weak)}
 .rd-stock-price{display:grid;grid-template-columns:1.2fr 1fr;gap:6px;margin:21px 0 11px}
 .rt .rd-stock-price button{display:grid;gap:5px;border-radius:0}
 .rt .rd-stock-price button+button{border-left:1px solid var(--rd-line);padding-left:22px}
-.rt .rd-added,.rt .rd-more>button{display:flex;align-items:center;gap:8px;min-height:54px;font-weight:500;font-size:.9375rem;color:var(--rd-label);border-radius:0}
-.rd-added b,.rd-more>button b{margin-left:auto;color:var(--rd-ink);font-weight:600;font-size:1rem}
-.rd-added b+svg,.rd-more b+svg{margin-left:1px}
+.rt .rd-added{display:flex;align-items:center;gap:8px;min-height:54px;font-weight:500;font-size:.9375rem;color:var(--rd-label);border-radius:0}
+.rd-added b{margin-left:auto;color:var(--rd-ink);font-weight:600;font-size:1rem}
+.rd-added b+svg{margin-left:1px}
 .rt .rd-stock h3{border-top:1px solid var(--rd-line);padding-top:20px;margin-top:7px}
-.rd-age-bar{display:flex;gap:4px;min-height:8px;border-radius:10px;overflow:hidden;margin:16px 0 11px}
-.rd-age-bar span{border-radius:2px}
+.rd-age-bar{display:flex;gap:3px;min-height:9px;border-radius:3px;overflow:hidden;margin:16px 0 11px}
 .rd-age-list{display:grid;grid-template-columns:repeat(2,1fr);gap:2px 25px}
 .rt .rd-age-list button{font-size:.875rem;font-weight:400;gap:8px;letter-spacing:-.01em;min-height:43px;color:var(--rd-label)}
 .rd-age-list b{color:var(--rd-ink)}
-.rt .rd-more>button{font-size:.94rem;flex:1;flex-wrap:nowrap;padding-block:9px}
-.rt .rd-more summary{display:flex;align-items:center;justify-content:space-between;cursor:pointer;list-style:none;min-height:44px;font-weight:620;letter-spacing:-.025em}
-.rt .rd-more summary::-webkit-details-marker{display:none}
-.rt .rd-more summary svg{color:var(--rd-label)}
-.rt .rd-more[open] summary svg{transform:rotate(180deg)}
-.rt .rd-more>button{width:100%}
-.rt .rd-more{align-self:start}
-.rt .rd-more summary:focus-visible{outline:2px solid var(--rd-stroke);outline-offset:2px}
+.rt .rd-stock h3{display:flex;justify-content:space-between;align-items:baseline}
+.rt .rd-stock h3 span{color:var(--rd-weak);font-size:.82rem;font-weight:500}
+.rd-sale-stats{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,304px),1fr));gap:14px;grid-column:1/-1;min-width:0
+}
+.rt .rd-sale-stats section{
+  display:flex;flex-direction:column;min-width:0;container-type:inline-size;
+  padding:6px clamp(14px,2vw,22px) 15px;border-radius:16px;
+  background:color-mix(in srgb,var(--rd-panel) 70%,var(--rd-bg));
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--rd-line) 78%,transparent)
+}
+.rt .rd-sale-stats header{
+  display:flex;align-items:center;justify-content:space-between;gap:5px;
+  background:none;border:0;padding:0;margin:0;position:static;min-height:44px
+}
+.rt .rd-sale-stats h2{font-size:clamp(1rem,5.4cqi,1.15rem);font-weight:650;letter-spacing:-.035em}
+.rt .rd-sale-stats button{
+  display:flex;gap:5px;align-items:flex-start;justify-content:center;flex-direction:column;
+  min-height:44px;min-width:0;font-size:clamp(.75rem,4.2cqi,.925rem);font-weight:450;color:var(--rd-label)
+}
+.rt .rd-sale-stats button:hover{color:var(--rd-ink)}
+.rt .rd-sale-stats header button{flex-direction:row;align-items:center;gap:3px;color:var(--rd-weak);font-size:clamp(.75rem,4.2cqi,.875rem)}
+.rt .rd-sale-stats b{
+  color:var(--rd-ink);font-size:clamp(1.7rem,10cqi,2.15rem);font-weight:650;letter-spacing:-.05em;line-height:1.14;overflow-wrap:anywhere
+}
+.rt .rd-sale-stats b small{font-size:.66em;font-weight:600;letter-spacing:-.035em}
+.rt .rd-sale-stats .rd-unit-profit{align-items:baseline;flex-flow:row wrap;justify-content:flex-start;gap:4px 10px;margin:8px 0 18px}
+.rt .rd-unit-profit b{color:var(--rd-gain)}
+.rt .rd-unit-profit.rd-negative b{color:var(--rd-loss)}
+.rd-unit-prices,.rd-speed{display:flex;justify-content:space-between;gap:8px}
+.rd-unit-prices{margin-top:auto;padding-bottom:2px}
+.rt .rd-unit-prices b{font-size:clamp(1rem,6.6cqi,1.4rem);letter-spacing:-.035em;font-weight:600}
+.rt .rd-sale-stats :is(.rd-unit-prices,.rd-speed) button:last-child{align-items:flex-end;text-align:right}
+.rd-speed{margin:8px 0 12px}
+.rt .rd-velocity p{margin:auto 0 0;color:var(--rd-weak);font-size:.875rem}
+.rd-timeline{position:relative;display:flex;margin:auto -10px -3px}
+.rd-timeline:before{content:'';position:absolute;inset:12px calc(50% / var(--slots)) auto;height:1px;background:color-mix(in srgb,var(--rd-weak) 34%,transparent)}
+.rt .rd-sale-stats .rd-timeline>*{
+  position:relative;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;
+  min-height:44px;padding-bottom:4px;white-space:nowrap;font-size:clamp(.69rem,3.94cqi,.8125rem);line-height:16px;font-weight:450;color:var(--rd-weak)
+}
+.rd-timeline i{
+  display:flex;align-items:center;justify-content:center;position:absolute;top:12px;transform:translateY(-50%);
+  font-size:.6875rem;letter-spacing:-.018em;font-style:normal;font-weight:650;
+  width:24px;height:24px;border-radius:50%;color:var(--rd-bg);background:var(--rd-chart-revenue)
+}
+.rd-timeline .rd-late i{background:var(--ring2);color:#121b28}
+.rd-timeline i:empty{width:9px;height:9px}
+.rd-timeline button:is(:hover,:focus-visible) i{box-shadow:0 0 0 4px color-mix(in srgb,var(--rd-weak) 16%,transparent)}
+@container(max-width:300px){
+  .rd-unit-prices,.rd-speed{gap:5px}
+  .rt .rd-sale-stats .rd-timeline>*{letter-spacing:-.045em}
+}
 @media (hover:hover){
   .rt .rd-period:hover,.rt .rd-toggle button:hover{background:var(--rd-soft)}
-  .rt .rd-sale:hover,.rt .rd-more button:hover,.rt .rd-category-list button:hover,.rt .rd-age-list button:hover{background:color-mix(in srgb,var(--rd-ink) 3%,transparent)}
+  .rt .rd-sale:hover,.rt .rd-category-list button:hover,.rt .rd-age-list button:hover{background:color-mix(in srgb,var(--rd-ink) 3%,transparent)}
   .rt .rd-card :is(.rd-link,.rd-kpi,.rd-primary,.rd-added,.rd-stock-price button):hover{opacity:.8}
 }
-@media(prefers-reduced-motion:no-preference){.rd-plot,.rd-distribution{animation:rd-appear .24s ease-out}@keyframes rd-appear{from{opacity:.3;transform:translateY(3px)}}}
+@media(prefers-reduced-motion:no-preference){.rd-distribution{animation:rd-appear .24s ease-out}@keyframes rd-appear{from{opacity:.3;transform:translateY(3px)}}}
 @media(min-width:1500px){.rd-dash{--rd-gap:24px}.rd-grid{grid-template-columns:minmax(0,1.9fr) minmax(360px,1fr)}.rd-donut{width:235px}}
 @media(min-width:1000px) and (max-width:1200px), (min-width:861px) and (max-width:979px){
   .rd-grid{grid-template-columns:minmax(0,1.55fr) minmax(274px,1fr)}
@@ -203,7 +244,7 @@ html[data-theme=light] .rd-tooltip{background:var(--rd-panel)}
   .rt .rd-category-list button{min-height:44px}
   .rd-stock-price{margin-top:14px}
   .rd-rows{grid-auto-rows:auto}
-  .rd-hero,.rd-cats,.rd-stock,.rd-sales,.rd-more{min-width:0}
+  .rd-hero,.rd-cats,.rd-stock,.rd-sales{min-width:0}
 }
 @media(max-width:700px){
   html[data-home=retrade] body.rt #p-summary{padding:16px clamp(12px,3.6vw,22px) calc(94px + var(--rt-safe-bottom))!important}
@@ -277,8 +318,6 @@ html[data-theme=light] .rd-tooltip{background:var(--rd-panel)}
 .rd-sale small,.rd-sale .rd-earned,.rd-sale-price{white-space:nowrap}
 .rd-sale .rd-item small{overflow:hidden;text-overflow:ellipsis}
 .rd-sale .rd-earned{min-width:max-content}
-.rt .rd-more>button span{min-width:0}
-.rt .rd-more>button b{white-space:nowrap}
 @media(max-width:700px){
   .rd-cats .rd-category-list button span{white-space:normal;text-wrap:pretty;overflow-wrap:anywhere}
   .rd-kpi:first-child{padding-right:5px!important}
@@ -295,7 +334,6 @@ html[data-theme=light] .rd-tooltip{background:var(--rd-panel)}
   .rt .rd-card button.rd-sale{grid-template-columns:37px minmax(0,1fr) auto;gap:8px}
   .rd-photo{width:37px;height:37px}
   .rt .rd-age-list button{font-size:.82rem;gap:6px}
-  .rt .rd-more>button{font-size:.875rem}
 }
 @media(min-width:1000px) and (max-width:1100px){
   .rd-grid{grid-template-columns:minmax(0,1.54fr) minmax(280px,1fr)}
@@ -311,7 +349,7 @@ html[data-theme=light] .rd-tooltip{background:var(--rd-panel)}
   .rd-kpis{padding-block:17px}
 }
 
-body.rt-real-layout-loading #p-summary[data-loading=true] .rd-dash :is(.rd-rows,.rd-age-bar,.rd-age-list,.rd-distribution,.rd-chart,.rd-compare,.rd-primary strong,.rd-more b,.rd-kpi strong,.rd-stock-price strong,.rd-added b){
+body.rt-real-layout-loading #p-summary[data-loading=true] .rd-dash :is(.rd-rows,.rd-age-bar,.rd-age-list,.rd-distribution,.rd-chart,.rd-compare,.rd-primary strong,.rd-sale-stats,.rd-kpi strong,.rd-stock-price strong,.rd-added b){
   visibility:hidden
 }
 

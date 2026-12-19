@@ -201,9 +201,9 @@ async function check(browser) {
         const colour=selector=>getComputedStyle(document.querySelector(selector)).color;
         return ['.rd-dash','.rd-heading h1','.rd-kpi strong'].map(colour);
       },theme);
-      assert.deepEqual(inks,Array(3).fill(theme==='light'?'rgb(26, 29, 36)':'rgb(246, 247, 250)'));
+      assert.deepEqual(inks,Array(3).fill(theme==='light'?'rgb(32, 32, 30)':'rgb(246, 247, 250)'));
     }
-    for (const [width,height] of [[601,700],[768,390],[1440,900]]) {
+    for (const [width,height] of [[601,700],[730,888],[991,1324],[768,390],[1024,800],[1440,900],[1920,1080]]) {
       await page.setViewportSize({width,height});
       await page.waitForFunction(w => innerWidth===w && document.querySelector('#bottom-nav').offsetHeight === 0, width);
       await page.evaluate(async()=>{
@@ -213,16 +213,45 @@ async function check(browser) {
       const floating = await addButton.boundingBox();
       assert.equal(await addButton.evaluate(el => !!el.closest('#nav,#side-nav')), false);
       assert.equal(await page.locator('#fab-dial').evaluate(el => getComputedStyle(el).position),'fixed');
-      const right=width-floating.x-floating.width,bottom=height-floating.y-floating.height;
-      assert(right>=28 && right<=60 && bottom>=28 && bottom<=36,'Floating Add sits in from the corner');
-      assert(floating.width >= 44 && floating.width === floating.height);
-      // Below 701px .rd-grid uses display:contents, so measure its visible children.
-      const clearance=await page.evaluate(()=>{
-        const add=document.querySelector('#fab-dial .fab-main').getBoundingClientRect();
-        const cards=[...document.querySelectorAll('#p-summary .rd-grid > section')];
-        return add.left-Math.max(...cards.map(card=>card.getBoundingClientRect().right));
+      // A reserved scrollbar can occupy part of innerWidth, including on WebKit.
+      // Measure the same fixed containing block that the floating button uses.
+      const viewportEdge=await page.evaluate(()=>{
+        const edge=document.createElement('div');
+        edge.style.cssText='position:fixed;right:0;top:0;width:0;height:0;';
+        document.body.append(edge);
+        const right=edge.getBoundingClientRect().right;
+        edge.remove();
+        return right;
       });
-      assert(Number.isFinite(clearance)&&clearance>=8, 'Dashboard clearance at '+width+'px was '+clearance+'px');
+      const right=viewportEdge-floating.x-floating.width,bottom=height-floating.y-floating.height;
+      assert(Math.abs(right-36)<1 && Math.abs(bottom-24)<1,'Fixed Add at '+width+'px, right='+right+' bottom='+bottom);
+      assert(floating.width >= 44 && floating.width === floating.height);
+      // Measure inside the page so the desktop sidebar and scrollbar are excluded.
+      const layout=await page.evaluate(()=>{
+        const host=document.getElementById('p-summary').getBoundingClientRect();
+        const dash=document.querySelector('#p-summary .rd-dash').getBoundingClientRect();
+        return {left:dash.left-host.left,right:host.right-dash.right,
+          width:dash.width,edge:dash.right,foot:host.bottom-dash.bottom};
+      });
+      assert(layout.width>0 && Math.abs(layout.left-layout.right)<1,'Uneven dashboard gutters at '+width+'px '+JSON.stringify(layout));
+      if(width<1600)assert(layout.edge>floating.x,'Add must float over the page at '+width+'px');
+      assert(layout.foot>=height-floating.y,'The last row must scroll above Add at '+width+'px');
+
+      const scrolled=await page.evaluate(async()=>{
+        // Keep a real scroll range even on tall tablets with a short dashboard.
+        const page=document.getElementById('p-summary'),original=page.style.minHeight;
+        const start=scrollY;
+        if(document.documentElement.scrollHeight<=innerHeight)page.style.minHeight=(innerHeight+140)+'px';
+        scrollTo({top:start?0:120,behavior:'instant'});
+        await new Promise(requestAnimationFrame);
+        const add=document.querySelector('#fab-dial .fab-main'),r=add.getBoundingClientRect();
+        const result={moved:scrollY!==start,visible:add.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),x:r.x,y:r.y};
+        page.style.minHeight=original;
+        scrollTo({top:start,behavior:'instant'});
+        return result;
+      });
+      assert(scrolled.moved&&scrolled.visible&&Math.abs(scrolled.x-floating.x)<1&&Math.abs(scrolled.y-floating.y)<1,
+        'The dashboard scrolls under Add at '+width+'px '+JSON.stringify({floating,scrolled}));
       await addButton.tap();
       const menu = await page.locator('#fab-dial-options').boundingBox();
       const headerBottom = await page.locator('#nav').evaluate(el => el.getBoundingClientRect().bottom);
